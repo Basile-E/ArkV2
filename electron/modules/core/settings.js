@@ -64,7 +64,7 @@ class SettingsManager {
       downloadDirectory: "",
       additionalDirectories: [],
       watchingFolders: [],
-      defaultOpenPage: "home",
+      defaultOpenPage: "library",
       compatMode: false,
       behaviorAfterDownload: "none",
       showOldDownloadLinks: false,
@@ -115,7 +115,7 @@ class SettingsManager {
       // Per-game Discord choice by game name: "show" or "hide"
       rpcGameVisibility: {},
       // Live count opt-in: null until the user has been asked
-      livePing: null,
+      livePing: false,
       gameSource: "steamrip",
       autoCreateShortcuts: true,
       smoothTransitions: true,
@@ -183,7 +183,7 @@ class SettingsManager {
       fetchPageCount: 50,
       localRefreshWorkers: 8,
       homeSearch: true,
-      backgroundIndexSync: true,
+      backgroundIndexSync: false,
       autoRefreshEnabled: false,
       autoRefreshInterval: "7",
       autoRefreshMethod: "shared",

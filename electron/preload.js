@@ -22,6 +22,7 @@ const preloadIpc = createPreloadIpcTransport(ipcRenderer);
 //=============================================================================
 contextBridge.exposeInMainWorld("electron", {
   getArkServerUrl: () => ipcRenderer.sendSync("arkv2-server-origin"),
+  notifyStartupReady: () => ipcRenderer.send("arkv2-startup-ready"),
   plugins: {
     list: () => ipcRenderer.invoke("plugins-list"),
     registry: force => ipcRenderer.invoke("plugins-registry", force),

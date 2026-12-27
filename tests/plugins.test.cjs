@@ -118,7 +118,7 @@ async function withPlugins(run, routes = {}, electron = {}, settings = {}) {
     response.end(fs.readFileSync(file));
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-  process.env.ASCENDARA_PLUGIN_REGISTRY = `http://127.0.0.1:${server.address().port}`;
+  process.env.ARKV2_PLUGIN_REGISTRY = `http://127.0.0.1:${server.address().port}`;
 
   const handlers = {};
   const realLoad = Module._load;
@@ -149,7 +149,7 @@ async function withPlugins(run, routes = {}, electron = {}, settings = {}) {
     Module._load = realLoad;
     delete require.cache[PLUGINS];
     delete require.cache[LUDUSAVI];
-    delete process.env.ASCENDARA_PLUGIN_REGISTRY;
+    delete process.env.ARKV2_PLUGIN_REGISTRY;
     server.close();
     fs.rmSync(userData, { recursive: true, force: true });
   }
@@ -233,7 +233,7 @@ test("a plugin with permissions can download, extract and run a program", async 
       fs.writeFileSync(path.join(folder, "index.js"), "module.exports = {};");
       await invoke("plugins-set-enabled", "emulator-helper", true);
       const call = (...args) => invoke("plugins-call", "emulator-helper", ...args);
-      const base = process.env.ASCENDARA_PLUGIN_REGISTRY;
+      const base = process.env.ARKV2_PLUGIN_REGISTRY;
 
       await assert.rejects(call("download", `${base}/tool.zip`, "tool.zip"), /https/);
       // The test server is plain http, so stand in for the download.

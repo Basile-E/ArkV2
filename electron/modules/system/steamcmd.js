@@ -21,12 +21,13 @@ const STEAMCMD_UNIX_URL = isMac
   ? "https://steamcdn-a.akamaihd.net/client/installer/steamcmd_osx.tar.gz"
   : "https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz";
 
-let electronDl = null;
-
-// Initialize electron-dl
-(async () => {
-  electronDl = await import("electron-dl");
-})();
+let electronDlPromise;
+// Download support is optional; do not import the ESM module at application startup.
+const getElectronDl = () =>
+  (electronDlPromise ??= import("electron-dl").catch(error => {
+    electronDlPromise = null;
+    throw error;
+  }));
 
 /**
  * Fetch Steam Workshop item details
@@ -145,7 +146,9 @@ function registerSteamCMDHandlers() {
         });
 
         // Download steamcmd.exe
-        await electronDl.download(BrowserWindow.getFocusedWindow(), steamCMDUrl, {
+        await (
+          await getElectronDl()
+        ).download(BrowserWindow.getFocusedWindow(), steamCMDUrl, {
           directory: steamCMDDir,
           filename: "steamcmd.exe",
         });

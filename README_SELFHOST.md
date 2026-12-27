@@ -2,21 +2,39 @@
 
 Cette migration conserve le moteur de bibliothèque et les helpers Ascendara sous leurs noms internes afin de ne pas casser les chemins de données existants. L'application utilise une configuration ArkV2 indépendante. Les crédits et licences d'origine restent en place.
 
-## Développement sur macOS
+## Démarrage rapide sur macOS
 
-Prérequis : Xcode Command Line Tools, Node.js 22.14+ (Node 24 recommandé), Yarn Classic 1.22.22, Python 3 avec venv, Rust/Cargo. Pour Apple Silicon, le build Highball utilise Swift et les outils Xcode.
+Le mode développement et le paquet desktop léger ne nécessitent **ni Rust, ni Python, ni Docker, ni Homebrew**. Utiliser Node.js 24 LTS (par exemple via NVM ou l'installateur officiel) et Yarn Classic 1.22.22. Si Homebrew a une installation Node cassée, sélectionner NVM avec `nvm use 24` avant de lancer Yarn.
 
 ```bash
-xcode-select --install
-brew install node@24 python rust
-npm install --global yarn@1.22.22
 cd /Users/user/Documents/ArkV2
+git pull --ff-only
+nvm use 24  # seulement si Node a été installé avec NVM
 yarn install --frozen-lockfile
-yarn test:selfhost
 yarn start
 ```
 
-Le mode développement lance Vite et Electron. Pour les fonctions qui nécessitent les helpers natifs, compile d'abord les helpers avec les scripts de distribution.
+Cette commande lance Vite et la fenêtre native Electron. Dans un navigateur ordinaire, l'adresse de Vite affiche volontairement une explication : les fonctions de bibliothèque nécessitent Electron. Le compte ArkV2, le catalogue et le serveur ne sont pas requis pour ouvrir l'application. Au premier lancement, choisir éventuellement un dossier et ouvrir la bibliothèque.
+
+Si la fenêtre ne s'affiche pas ou affiche une erreur, consulter les logs :
+
+```bash
+tail -n 100 "$HOME/Library/Application Support/ArkV2/debug.log"
+cat "$HOME/Library/Application Support/ArkV2/startup.log"
+```
+
+### Application Finder (.app) sans compilation native
+
+```bash
+yarn dist-mac-app
+open "$(find dist/desktop -type d -name 'ArkV2.app' -print -quit)"
+```
+
+Pour produire aussi un installateur DMG : `yarn dist-mac-app --dmg`. Le paquet ad-hoc est destiné au développement local, sans notarisation Apple. Déplacer `ArkV2.app` dans Applications pour la lancer depuis Finder sans terminal, Vite ou serveur. La configuration du serveur distant reste facultative. Ce paquet **n'inclut pas les helpers natifs** de téléchargement/installation, notifications avancées, traduction, rapports de crash, suivi des succès et Highball ; pour ces fonctions, compiler le paquet complet. Les versions de test peuvent aussi être téléchargées dans les artifacts du workflow "ArkV2 macOS desktop preview" lorsque son smoke test est réussi.
+
+### Paquet complet
+
+Prérequis supplémentaires : Xcode Command Line Tools, Python 3 avec venv, Rust/Cargo (Rustup recommandé), et les outils Swift pour Highball sur Apple Silicon. Voir `README_MAC_BUILD.md`.
 
 ```bash
 yarn dist-mac --check
@@ -26,7 +44,7 @@ yarn dist-mac-arm64        # Apple Silicon
 # yarn dist-mac-intel      # Intel
 ```
 
-Les résultats sont dans `dist/`. Les noms historiques Ascendara sont conservés dans le packaging. Pour une distribution signée/notarisée, suivre README_MAC_BUILD.md avec **tes propres** certificats Apple ; aucun secret ou enregistrement Ascendara n'est requis. Windows : `yarn dist`. Linux : `yarn dist-linux`. Compiler sur le système cible. Le seul rendu Vite : `yarn build`.
+Les résultats complets sont dans `dist/`. Le nom macOS est ArkV2, les noms techniques des helpers et le schéma historique sont conservés. Le nouveau nom de bundle peut créer un profil Electron distinct ; ne pas supprimer l'ancien profil (les chemins historiques `.ascendara` restent utilisés). Pour une distribution signée/notarisée, suivre README_MAC_BUILD.md avec **tes propres** certificats Apple ; aucun secret ou enregistrement Ascendara n'est requis. Windows : `yarn dist`. Linux : `yarn dist-linux`. Compiler sur le système cible. Le seul rendu Vite : `yarn build`.
 
 ## Démarrer le serveur
 

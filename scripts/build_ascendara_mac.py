@@ -183,6 +183,9 @@ def build_arch(arch, args, identity):
     # Highball supports Apple Silicon only; Intel builds keep the system Wine fallback.
     highball = build_highball.build(staging / 'Highball') if arch == 'arm64' else None
     config = json.loads((ROOT / 'package.json').read_text())['build']
+    config['productName'] = 'ArkV2'
+    config['appId'] = 'com.arkv2.desktop'
+    config['dmg'].pop('background', None)
     config['mac']['extraResources'] = [
         {'from': 'readme/logo/png/ascendara_512x.png', 'to': 'icon.png'},
         {'from': 'THIRD_PARTY_NOTICES.md', 'to': 'THIRD_PARTY_NOTICES.md'},

@@ -1014,7 +1014,7 @@ function registerMiscHandlers() {
     const configPath = path.join(os.homedir(), ".config", "Ascendara by tagoWorks");
     const files = {
       "downloadmanager.log": [appDataPath, configPath],
-      "debug.log": [appDataPath],
+      "debug.log": [path.join(app.getPath("appData"), "ArkV2"), appDataPath],
       "gamehandler.log": [appDataPath],
     };
     const home = os.homedir();

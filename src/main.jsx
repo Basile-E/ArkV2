@@ -1,16 +1,18 @@
-import { fixAnimationClock } from "@/lib/animationClock.js";
-import { initializeConsole } from "@/lib/consoleIntro.js";
-import { loadRemoteIcon } from "@/hooks/useAppIcon";
-import { loadPlugins } from "@/lib/plugins.js";
-
-import ReactDOM from "react-dom/client";
-import App from "./app";
-import "./app.css";
-import "./i18n";
-
-fixAnimationClock();
-initializeConsole();
-// Start fetching early; the logo itself only changes once boot has finished.
-loadRemoteIcon();
-ReactDOM.createRoot(document.getElementById("root")).render(<App />);
-loadPlugins().catch(error => console.error("[Plugins] Could not load plugins", error));
+// Keep this module independent of React and all native-dependent imports.
+// An ordinary Chrome tab cannot use the privileged desktop IPC bridge.
+if (!window.electron?.hasAdmin || !window.electron?.getSettings) {
+  const desktop = /Electron\//.test(navigator.userAgent);
+  window.__ARKV2_BOOT__?.fail(
+    desktop
+      ? "The Electron preload bridge did not initialize. Check the ArkV2 debug log."
+      : "ArkV2 is a desktop application. Open ArkV2.app in Finder, or run yarn start from the project directory. A normal browser cannot access Electron's local library.",
+    desktop ? "ArkV2 preload failed" : "Open ArkV2 on your Mac"
+  );
+} else {
+  import("./renderer.jsx")
+    .then(({ startRenderer }) => startRenderer())
+    .catch(error => {
+      console.error("[ArkV2] Renderer startup failed:", error);
+      window.__ARKV2_BOOT__?.fail(error?.message || String(error));
+    });
+}

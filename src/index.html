@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Ascendara</title>
+    <title>ArkV2</title>
     <script>
       // Runs before first paint so the boot screen starts out with the
       // theme, colors and logo from the last launch instead of switching
@@ -61,6 +61,29 @@
         height: 128px;
         animation: boot-pulse 2s ease-in-out infinite;
       }
+      .initial-loader[data-failed="true"] {
+        background: #171923;
+        color: #f5f5f7;
+      }
+      .startup-error {
+        max-width: 520px;
+        padding: 32px;
+        text-align: center;
+        font:
+          16px/1.6 system-ui,
+          sans-serif;
+      }
+      .startup-error h1 {
+        font-size: 24px;
+      }
+      .startup-error button {
+        background: #fff;
+        color: #171923;
+        padding: 10px 20px;
+        border: 0;
+        border-radius: 8px;
+        cursor: pointer;
+      }
       @keyframes boot-pulse {
         0%,
         100% {
@@ -77,10 +100,56 @@
   <body>
     <div id="root"></div>
     <div class="initial-loader" id="initial-loader">
-      <img alt="Loading" />
+      <img alt="Loading ArkV2" />
+      <section class="startup-error" hidden role="alert">
+        <h1 id="startup-error-title">ArkV2 could not start</h1>
+        <p id="startup-error-message"></p>
+        <button id="startup-reload" type="button">Retry</button>
+      </section>
     </div>
     <script>
-      document.querySelector("#initial-loader img").src = window.__ASCENDARA_BOOT_ICON__;
+      (function () {
+        var loader = document.getElementById("initial-loader");
+        loader.querySelector("img").src = window.__ASCENDARA_BOOT_ICON__;
+        var settled = false;
+        var timeout = setTimeout(function () {
+          report.fail(
+            "The interface did not initialize within 90 seconds. Restart ArkV2 or check the startup log."
+          );
+        }, 90000);
+        var report = {
+          complete: function () {
+            settled = true;
+            clearTimeout(timeout);
+            loader.style.display = "none";
+          },
+          fail: function (message, title) {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeout);
+            console.error("[ArkV2] Startup:", message);
+            loader.dataset.failed = "true";
+            loader.style.display = "flex";
+            loader.style.opacity = "1";
+            loader.querySelector("img").hidden = true;
+            loader.querySelector(".startup-error").hidden = false;
+            document.getElementById("startup-error-title").textContent =
+              title || "ArkV2 could not start";
+            document.getElementById("startup-error-message").textContent = String(
+              message
+            ).slice(0, 1000);
+          },
+        };
+        window.__ARKV2_BOOT__ = report;
+        document.getElementById("startup-reload").addEventListener("click", function () {
+          location.reload();
+        });
+        window.addEventListener("error", function (event) {
+          // Ignore image/resource failures; the app can work without optional assets.
+          if (event.error && !document.getElementById("root").childElementCount)
+            report.fail(event.error.message);
+        });
+      })();
     </script>
     <script type="module" src="/main.jsx"></script>
   </body>

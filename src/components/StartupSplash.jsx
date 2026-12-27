@@ -68,6 +68,15 @@ const StartupSplash = ({ iconData, exiting, onDone, fallback = null }) => {
     if (!exiting) return;
     let cancelled = false;
     const root = document.documentElement;
+    let completed = false;
+    const finish = () => {
+      if (cancelled || completed) return;
+      completed = true;
+      clearTimeout(safetyTimer);
+      root.classList.remove("splash-active", "boot-reveal");
+      onDone?.();
+    };
+    const safetyTimer = setTimeout(finish, 4000);
 
     // Without motion the splash just fades out over the app, which is already
     // in place: no logo flight, menu bar pop-in or dock slide.
@@ -80,10 +89,11 @@ const StartupSplash = ({ iconData, exiting, onDone, fallback = null }) => {
         })
       );
       Promise.all(fade.map(a => a.finished.catch(() => {}))).then(() => {
-        if (!cancelled) onDone?.();
+        finish();
       });
       return () => {
         cancelled = true;
+        clearTimeout(safetyTimer);
       };
     }
 
@@ -175,14 +185,17 @@ const StartupSplash = ({ iconData, exiting, onDone, fallback = null }) => {
         );
       await Promise.all([...animations, ...popIns].map(a => a.finished.catch(() => {})));
       if (cancelled) return;
-      root.classList.remove("splash-active", "boot-reveal");
-      onDone?.();
+      finish();
     };
 
-    run();
+    run().catch(error => {
+      console.warn("[ArkV2] Startup animation failed:", error);
+      finish();
+    });
 
     return () => {
       cancelled = true;
+      clearTimeout(safetyTimer);
       root.classList.remove("splash-active", "boot-reveal");
     };
   }, [exiting]);

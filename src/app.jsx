@@ -48,12 +48,8 @@ import { useSettingsSearch } from "@/hooks/useSettingsSearch";
 import { onDownloadStallChange } from "@/hooks/useDownloadStall";
 import { markBootComplete, useAppIcon } from "@/hooks/useAppIcon";
 import StartupSplash from "@/components/StartupSplash";
-import {
-  afterBoot,
-  syncIndexDuringBoot,
-  takeBootIndexSync,
-  whenBootReady,
-} from "@/lib/loadGate";
+import ArkWelcome from "@/pages/ArkWelcome";
+import { afterBoot, whenBootReady } from "@/lib/loadGate";
 import { useLibrarySearch } from "@/hooks/useLibrarySearch";
 import {
   initializeStatusService,
@@ -113,7 +109,7 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { Toaster, toast } from "sonner";
-import Home from "./pages/Home";
+
 // Search is rendered persistently in Layout, not via Routes
 import i18n from "./i18n";
 import {
@@ -168,8 +164,6 @@ const REPLAY_MIN_AGE_MS = 21 * 24 * 60 * 60 * 1000;
 // Pause between one startup dialog closing and the next opening
 const STARTUP_DIALOG_GAP_MS = 400;
 
-const pagePreloads = [];
-
 // Code-split page that renders synchronously once its chunk has loaded.
 // React.lazy alone suspends on every first render, even for a warmed chunk,
 // and React holds a Suspense fallback for ~300ms. Page transitions would then
@@ -182,7 +176,6 @@ function lazyPage(load) {
       return module;
     });
   const Page = React.lazy(preload);
-  pagePreloads.push(preload);
   return function LazyPage(props) {
     // Decided once per mount so a chunk finishing mid-render can't swap the
     // tree under a page and reset its state.
@@ -197,6 +190,7 @@ function lazyPage(load) {
 }
 
 const pageLoaders = {
+  home: () => import("./pages/Home"),
   download: () => import("./pages/Download"),
   downloads: () => import("./pages/Downloads"),
   extraLanguages: () => import("./pages/ExtraLanguages"),
@@ -211,10 +205,10 @@ const pageLoaders = {
   externalSources: () => import("./pages/ExternalSources"),
   settings: () => import("./pages/Settings"),
   themeStudio: () => import("./pages/ThemeStudio"),
-  welcome: () => import("./pages/Welcome"),
   bigPicture: () => import("./pages/BigPicture"),
 };
 
+const Home = lazyPage(pageLoaders.home);
 const DownloadPage = lazyPage(pageLoaders.download);
 const Downloads = lazyPage(pageLoaders.downloads);
 const ExtraLanguages = lazyPage(pageLoaders.extraLanguages);
@@ -229,7 +223,7 @@ const FolderView = lazyPage(pageLoaders.folderView);
 const ExternalSources = lazyPage(pageLoaders.externalSources);
 const Settings = lazyPage(pageLoaders.settings);
 const ThemeStudio = lazyPage(pageLoaders.themeStudio);
-const Welcome = lazyPage(pageLoaders.welcome);
+
 const BigPicture = lazyPage(pageLoaders.bigPicture);
 
 // Keep every entry point to a game's download page subject to the same Options
@@ -259,9 +253,10 @@ function RetroRedirect() {
   return <Navigate to={`/library?${params}`} replace />;
 }
 
-// Warm every page chunk in the background while the splash screen is up so
-// navigating between pages renders instantly instead of flashing a fallback.
-pagePreloads.forEach(preload => preload().catch(() => {}));
+// Avoid compiling every optional route while the window is still opening.
+afterBoot().then(() => {
+  setTimeout(() => pageLoaders.library().catch(() => {}), 1000);
+});
 
 // Check for trial expiration warning and show dialog
 const TrialWarningChecker = () => {
@@ -468,15 +463,12 @@ const AutomaticIndexRefresher = () => {
       }
     };
 
-    // This mounts before boot starts the launch sync (see syncIndexDuringBoot),
-    // so wait for boot and finish that sync's bookkeeping instead of syncing a
-    // second time. Without one, sync shortly after launch as before.
+    // The catalog is optional. Start synchronization only after the UI is up.
     let cancelled = false;
     let timeout = null;
     afterBoot().then(() => {
       if (cancelled) return;
-      const bootSync = takeBootIndexSync();
-      timeout = setTimeout(() => sync(bootSync), bootSync ? 0 : 3000);
+      timeout = setTimeout(() => sync(), 3000);
     });
     const interval = setInterval(sync, 6 * 60 * 60 * 1000);
     return () => {
@@ -1272,6 +1264,7 @@ const AppRoutes = () => {
   const [showWelcome, setShowWelcome] = useState(null);
   const [isNewInstall, setIsNewInstall] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [startupError, setStartupError] = useState(null);
   const [hasInitialRedirect, setHasInitialRedirect] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [isInstalling, setIsInstalling] = useState(false);
@@ -1429,17 +1422,18 @@ const AppRoutes = () => {
 
       console.log("Starting app initialization...");
 
-      // Check if running in admin mode
-      const hasAdmin = await window.electron.hasAdmin();
-      setIsAdmin(hasAdmin);
-      if (hasAdmin) {
-        console.log("Running in admin mode - blocking app usage");
-        await ensureMinLoadingTime();
-        setIsLoading(false);
-        return;
-      }
-
       try {
+        // Check if running in admin mode
+        const hasAdmin = await window.electron.hasAdmin();
+        setIsAdmin(hasAdmin);
+        if (hasAdmin) {
+          console.log("Running in admin mode - blocking app usage");
+          await ensureMinLoadingTime();
+          setIsLoading(false);
+          window.__ARKV2_BOOT__?.complete();
+          return;
+        }
+
         // Set up game protocol URL listener
         const handleGameProtocol = async (event, payload) => {
           const gameID = typeof payload === "string" ? payload : payload?.gameID;
@@ -1533,26 +1527,28 @@ const AppRoutes = () => {
         };
         unsubscribePlayRef.current =
           window.electron.onProtocolPlayGame?.(handlePlayProtocol);
-        try {
-          const pendingPlays = await window.electron.getPendingPlayGames?.();
-          for (const game of pendingPlays || []) {
-            await handlePlayProtocol(null, { game });
-          }
-        } catch (error) {
-          console.error("Error reading pending play links:", error);
-        }
-
-        // Drain any game protocol URLs that arrived while the app was starting up
-        try {
-          const pendingGameIds = await window.electron.getPendingGameUrls?.();
-          if (Array.isArray(pendingGameIds) && pendingGameIds.length > 0) {
-            for (const pendingId of pendingGameIds) {
-              await handleGameProtocol(null, { gameID: pendingId });
+        void (async () => {
+          try {
+            const pendingPlays = await window.electron.getPendingPlayGames?.();
+            for (const game of pendingPlays || []) {
+              await handlePlayProtocol(null, { game });
             }
+          } catch (error) {
+            console.error("Error reading pending play links:", error);
           }
-        } catch (error) {
-          console.error("Error reading pending game protocol URLs:", error);
-        }
+
+          // Drain any game protocol URLs that arrived while the app was starting up
+          try {
+            const pendingGameIds = await window.electron.getPendingGameUrls?.();
+            if (Array.isArray(pendingGameIds) && pendingGameIds.length > 0) {
+              for (const pendingId of pendingGameIds) {
+                await handleGameProtocol(null, { gameID: pendingId });
+              }
+            }
+          } catch (error) {
+            console.error("Error reading pending game protocol URLs:", error);
+          }
+        })();
 
         // Check if we're forcing a loading screen from settings
         const forceLoading = localStorage.getItem("forceLoading");
@@ -1631,17 +1627,6 @@ const AppRoutes = () => {
         }
 
         const hasLaunched = await checkAndSetWelcomeStatus();
-        // hasLaunched is false on every cold start, so gate on the welcome
-        // flow instead (it sets the index up itself)
-        const welcomeShowing =
-          !(await window.electron.isV7()) ||
-          (!hasLaunched && (await window.electron.isNew()));
-        if (!welcomeShowing) {
-          // Pick up a newer game index while the splash is still up, so Home
-          // doesn't load the old one and then refresh in front of the user.
-          const bootSync = await syncIndexDuringBoot(await window.electron.getSettings());
-          if (bootSync?.updated) gameService.clearMemoryCache();
-        }
         const isWindows = await window.electron.isOnWindows();
         if (hasLaunched && isWindows) {
           const isWatchdogActive = await window.electron.isWatchdogRunning();
@@ -1658,9 +1643,8 @@ const AppRoutes = () => {
         setIsLoading(false);
       } catch (error) {
         console.error("Error in app initialization:", error);
-        await ensureMinLoadingTime();
+        setStartupError(error?.message || String(error));
         setIsLoading(false);
-        setShowWelcome(false);
       }
     };
 
@@ -1681,6 +1665,20 @@ const AppRoutes = () => {
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!isLoading && !isUpdating) return;
+    const timer = setTimeout(() => {
+      setStartupError(
+        "Local initialization did not respond within 25 seconds. Restart ArkV2 and check its startup log."
+      );
+    }, 25000);
+    return () => clearTimeout(timer);
+  }, [isLoading, isUpdating]);
+
+  useEffect(() => {
+    if (startupError) window.__ARKV2_BOOT__?.fail(startupError);
+  }, [startupError]);
 
   // Signed in: load Ascend's overview in the background once the app is up,
   // so opening Ascend shows it straight away
@@ -1782,14 +1780,13 @@ const AppRoutes = () => {
     isBrokenVersion && "brokenVersion",
     showWatcherWarn && "watcher",
     showChangelog && "changelog",
-    showFirstIndexDialog && "firstIndex",
+    // The catalog is not required for a local library.
     showBranchWelcome && "branchWelcome",
     appBranch && liveUpdateOffer && "liveUpdateOffer",
-    askLivePing && "livePing",
+    // Live count is disabled in ArkV2.
     askReviewSpecs && "reviewSpecs",
     replayOffer && "replay",
-    showSupportDialog && "support",
-    testimonialInstalledAt && "testimonial",
+    // Do not display inherited support/testimonial prompts.
   ].filter(Boolean);
   const inWelcomeOrTour =
     !!showWelcome || location.pathname === "/welcome" || isTourActive;
@@ -1832,7 +1829,7 @@ const AppRoutes = () => {
   }, [firstPageReady, user?.uid]);
 
   useEffect(() => {
-    if (isLoading || isUpdating || isInstalling) return;
+    if (startupError || isLoading || isUpdating || isInstalling) return;
     let cancelled = false;
     whenBootReady().then(() => {
       if (!cancelled) setFirstPageReady(true);
@@ -1840,11 +1837,11 @@ const AppRoutes = () => {
     return () => {
       cancelled = true;
     };
-  }, [isLoading, isUpdating, isInstalling]);
+  }, [startupError, isLoading, isUpdating, isInstalling]);
 
   useEffect(() => {
     // Remove the initial loader once React is ready
-    if (!isLoading && !isUpdating && !isInstalling) {
+    if (!startupError && !isLoading && !isUpdating && !isInstalling) {
       const loader = document.getElementById("initial-loader");
       if (loader) {
         loader.style.transition = "opacity 0.3s";
@@ -1854,7 +1851,7 @@ const AppRoutes = () => {
         }, 300);
       }
     }
-  }, [isLoading, isUpdating, isInstalling]);
+  }, [startupError, isLoading, isUpdating, isInstalling]);
 
   const handleWelcomeComplete = async (withTour = false) => {
     setWelcomeData({ isNew: false, isV7: true });
@@ -1875,7 +1872,7 @@ const AppRoutes = () => {
       console.warn("Failed to persist tour intent:", e);
     }
 
-    navigate("/", { replace: true });
+    navigate(withTour ? "/" : "/library", { replace: true });
     setShowWelcome(false);
   };
 
@@ -1891,7 +1888,9 @@ const AppRoutes = () => {
       console.log("Is broken version:", isBroken);
       setIsBrokenVersion(isBroken);
     };
-    checkVersion();
+    checkVersion().catch(error =>
+      console.warn("[ArkV2] Version check failed:", error.message)
+    );
   }, []);
 
   // Developer tools can replay the welcome flow from Settings
@@ -2215,6 +2214,8 @@ const AppRoutes = () => {
     };
   }, [showWelcome]);
 
+  if (startupError) return null;
+
   if (isAdmin) {
     return <AdminWarningScreen />;
   }
@@ -2233,6 +2234,9 @@ const AppRoutes = () => {
       onDone={() => {
         setSplashDone(true);
         markBootComplete();
+        window.__ARKV2_BOOT__?.complete();
+        document.documentElement.dataset.arkv2Ready = "true";
+        window.electron?.notifyStartupReady?.();
       }}
       fallback={<PageLoading />}
     />
@@ -2288,13 +2292,7 @@ const AppRoutes = () => {
               <Route path="/extralanguages" element={<ExtraLanguages />} />
               <Route
                 path="*"
-                element={
-                  <Welcome
-                    isNewInstall={isNewInstall}
-                    welcomeData={welcomeData}
-                    onComplete={handleWelcomeComplete}
-                  />
-                }
+                element={<ArkWelcome onComplete={handleWelcomeComplete} />}
               />
             </Routes>
           </motion.div>
@@ -2427,6 +2425,7 @@ class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, errorInfo) {
     console.error("Fatal error caught by ErrorBoundary:", error, errorInfo);
+    window.__ARKV2_BOOT__?.fail(error?.message || String(error));
     track("app_crash", {
       error: `${error?.name || "Error"}: ${error?.message || ""}`,
       component: errorInfo?.componentStack?.trim().split("\n")[0],
@@ -2596,12 +2595,9 @@ function App() {
                       <ContextMenu />
                       <ScrollToTop />
 
-
                       <DownloadStallNotifier />
 
                       <DiscordRPCTracker />
-
-
 
                       <GiantBombMigrationWarning />
                       <AutomaticIndexRefresher />

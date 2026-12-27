@@ -5,10 +5,11 @@
 
 const fs = require("fs-extra");
 const path = require("path");
+const { formatWithOptions } = require("node:util");
 const { app } = require("electron");
 
 // Get the app data path for the log file
-const logPath = path.join(app.getPath("appData"), "Ascendara by tagoWorks", "debug.log");
+const logPath = path.join(app.getPath("appData"), "ArkV2", "debug.log");
 
 // Ensure log directory exists
 if (!fs.existsSync(path.dirname(logPath))) {
@@ -17,12 +18,13 @@ if (!fs.existsSync(path.dirname(logPath))) {
 
 const logStream = fs.createWriteStream(logPath, { flags: "a" });
 const originalConsole = { ...console };
+logStream.on("error", error =>
+  originalConsole.warn("[ArkV2] Log file unavailable:", error.message)
+);
 
 const formatMessage = args => {
   const timestamp = new Date().toISOString();
-  return `[${timestamp}] ${args
-    .map(arg => (typeof arg === "object" ? JSON.stringify(arg) : arg))
-    .join(" ")}\n`;
+  return `[${timestamp}] ${formatWithOptions({ depth: 2, colors: false }, ...args)}\n`;
 };
 
 // `end()` makes the stream unwritable before the close event fires, so checking

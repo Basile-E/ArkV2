@@ -84,7 +84,7 @@ function showLoadFailure(
       </style>
     </head>
     <body>
-      <h1>Failed to Load Ascendara</h1>
+      <h1>Failed to Load ArkV2</h1>
       <p>Error: ${safeDescription} (${errorCode})</p>
       <p>This may be caused by:</p>
       ${causes.map(cause => `<p>• ${cause}</p>`).join("\n      ")}
@@ -137,7 +137,7 @@ function createWindow() {
 
   const iconFile = process.platform !== "win32" ? "icon.png" : "icon.ico";
   const mainWindow = new BrowserWindow({
-    title: "Ascendara",
+    title: "ArkV2",
     icon: path.join(__dirname, "../..", iconFile),
     width: windowWidth,
     height: windowHeight,
@@ -175,58 +175,47 @@ function createWindow() {
   // with a `--hidden` argument (set via app.setLoginItemSettings' `args`
   // option in settings.js) so we keep the window hidden instead of showing it.
   let windowShown = false;
-  mainWindow.once("ready-to-show", () => {
-    console.log("ready-to-show event fired");
+  const hasProtocolArg = process.argv.some(
+    arg =>
+      typeof arg === "string" &&
+      arg
+        .trim()
+        .replace(/^["']+|["']+$/g, "")
+        .startsWith("ascendara://")
+  );
+  const shouldStartHidden = process.argv.includes("--hidden") && !hasProtocolArg;
+  const reveal = () => {
+    if (windowShown || mainWindow.isDestroyed()) return;
     windowShown = true;
-    const hasProtocolArg = process.argv.some(
-      arg =>
-        typeof arg === "string" &&
-        arg
-          .trim()
-          .replace(/^["']+|["']+$/g, "")
-          .startsWith("ascendara://")
-    );
-    const shouldStartHidden = process.argv.includes("--hidden") && !hasProtocolArg;
-
     if (shouldStartHidden) {
       mainWindowHidden = true;
       require("./discord-rpc").setAppHidden(true);
       mainWindow.webContents.setBackgroundThrottling(true);
-      console.log("Window kept hidden due to --hidden flag");
-    } else {
-      mainWindow.show();
-      mainWindowHidden = false;
-      console.log("Window shown via ready-to-show event");
+      return;
     }
-  });
-
-  // Fallback for Linux: if ready-to-show doesn't fire within 3 seconds, show the window anyway
-  // This handles cases where the event might not fire properly on some Linux configurations
-  if (process.platform === "linux") {
-    setTimeout(() => {
-      if (
-        !mainWindow.isDestroyed() &&
-        !windowShown &&
-        !process.argv.includes("--hidden")
-      ) {
-        console.log("ready-to-show timeout - forcing window show on Linux");
-        mainWindow.show();
-        mainWindowHidden = false;
-      }
-    }, 3000);
-  }
+    mainWindow.show();
+    mainWindowHidden = false;
+    mainWindow.focus();
+    console.log("[ArkV2] Window shown");
+  };
+  mainWindow.once("ready-to-show", reveal);
+  const revealTimer = setTimeout(reveal, 3000);
+  revealTimer.unref?.();
+  mainWindow.once("closed", () => clearTimeout(revealTimer));
 
   // Adding hash to URL
   const urlSuffix = startInBigPicture ? "#/bigpicture" : "";
 
   const targetUrl = isDev
-    ? "http://localhost:5173" + urlSuffix
+    ? "http://127.0.0.1:5173" + urlSuffix
     : "http://localhost:46859" + urlSuffix;
 
   console.log(`Loading window from: ${targetUrl}`);
   const loadApp = () => {
     registerTrustedWebContents(mainWindow.webContents, new URL(targetUrl).origin);
-    mainWindow.loadURL(targetUrl);
+    Promise.resolve(mainWindow.loadURL(targetUrl)).catch(error => {
+      console.error("[ArkV2] Renderer load failed:", error.message);
+    });
   };
   // This page is trusted as the app. When another program holds the port, that page
   // is not ours.
@@ -272,6 +261,10 @@ function createWindow() {
 
   mainWindow.webContents.on("dom-ready", () => {
     console.log("Window DOM ready");
+  });
+
+  mainWindow.webContents.on("preload-error", (_event, file, error) => {
+    console.error("[ArkV2] Preload failed:", file, error);
   });
 
   // Handle load failures (e.g., local server not running)
@@ -650,7 +643,10 @@ function registerWindowHandlers() {
 
   // Get audio asset as base64 data URL
   ipcMain.handle("get-audio-asset", (_, filename) => {
-    if (typeof filename !== "string" || !/^sounds\/(ascend[1-4]|bigpicture)\.mp3$/.test(filename)) {
+    if (
+      typeof filename !== "string" ||
+      !/^sounds\/(ascend[1-4]|bigpicture)\.mp3$/.test(filename)
+    ) {
       throw new Error("Unknown audio asset");
     }
     const fs = require("fs-extra");

@@ -37,8 +37,8 @@
     "dev": "vite --mode development",
     "build": "vite build",
     "build-react": "vite build && electron-builder --config.extraMetadata.main=electron/app.js",
-    "electron": "electron ./electron/app.js --no-sandbox",
-    "start": "concurrently \"vite\" \"wait-on tcp:5173 && electron ./electron/app.js --no-sandbox\"",
+    "electron": "electron ./electron/app.js",
+    "start": "concurrently --kill-others --names vite,electron \"vite\" \"wait-on --timeout 120000 http-get://127.0.0.1:5173/ && electron ./electron/app.js\"",
     "dist": "python3 ./scripts/build_ascendara.py",
     "dist-linux": "python3 ./scripts/build_ascendara_linux.py",
     "buildwithelectron": "electron-builder --config.extraMetadata.main=electron/app.js",
@@ -53,7 +53,9 @@
     "dist-mac-intel": "python3 ./scripts/build_ascendara_mac.py --arch x64",
     "dist-mac-all": "python3 ./scripts/build_ascendara_mac.py --arch both",
     "server": "node server/server.cjs",
-    "test:selfhost": "node --test tests/arkServer.test.cjs tests/livePing.test.cjs"
+    "test:selfhost": "node --test tests/arkServer.test.cjs tests/livePing.test.cjs",
+    "dist-mac-app": "node scripts/package-mac-app.cjs",
+    "test:startup": "node --test tests/startup.test.cjs tests/plugins.test.cjs"
   },
   "dependencies": {
     "@radix-ui/react-accordion": "^1.2.3",

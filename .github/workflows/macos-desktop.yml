@@ -1,0 +1,55 @@
+name: ArkV2 macOS desktop preview
+on:
+  push:
+    branches: [arkv2/selfhost-migration]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arkv2-desktop-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  macos-desktop:
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      HUSKY: '0'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --global yarn@1.22.22
+      - run: yarn install --frozen-lockfile
+      - run: yarn test:startup
+      - run: yarn dist-mac-app
+      - name: Smoke test native app without a backend
+        timeout-minutes: 4
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$(find dist/desktop -type d -name 'ArkV2.app' -print -quit)"
+          test -n "$APP"
+          codesign --verify --deep --strict "$APP"
+          mkdir -p "$RUNNER_TEMP/arkv2-smoke-home"
+          export ARKV2_SMOKE_PROFILE="$RUNNER_TEMP/arkv2-smoke-home"
+          export HOME="$ARKV2_SMOKE_PROFILE"
+          export ARKV2_SERVER_URL=http://127.0.0.1:8787
+          "$APP/Contents/MacOS/ArkV2" --arkv2-smoke-test --safe-mode
+      - name: Archive Finder application
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$(find dist/desktop -type d -name 'ArkV2.app' -print -quit)"
+          test -n "$APP"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "ArkV2-macOS-$(uname -m).zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ArkV2-macOS-desktop
+          path: ArkV2-macOS-*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

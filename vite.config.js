@@ -5,6 +5,12 @@ import { execSync } from "child_process";
 import pkg from "./package.json";
 
 const plugins = [react()];
+let revision = "local";
+try {
+  revision = execSync("git rev-parse HEAD", { stdio: ["ignore", "pipe", "ignore"] })
+    .toString()
+    .trim();
+} catch {}
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -13,12 +19,14 @@ export default defineConfig({
   envDir: __dirname,
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
-    __APP_REVISION__: JSON.stringify(execSync("git rev-parse HEAD").toString()),
+    __APP_REVISION__: JSON.stringify(revision),
   },
   root: path.join(__dirname, "src"),
   base: "./",
   server: {
+    host: "127.0.0.1",
     port: 5173,
+    strictPort: true,
     proxy: {
       "/api/igdb": {
         target: "https://api.igdb.com/v4",

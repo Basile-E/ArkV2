@@ -21,12 +21,13 @@ const {
 const { updateTimestampFile } = require("../core/utils");
 
 let installedTools = [];
-let electronDl = null;
-
-// Initialize electron-dl
-(async () => {
-  electronDl = await import("electron-dl");
-})();
+let electronDlPromise;
+// Download support is optional; do not import the ESM module at application startup.
+const getElectronDl = () =>
+  (electronDlPromise ??= import("electron-dl").catch(error => {
+    electronDlPromise = null;
+    throw error;
+  }));
 
 /**
  * Check which tools are installed
@@ -189,7 +190,9 @@ function registerToolHandlers() {
     const toolPath = path.join(toolDirectory, toolExecutable);
 
     try {
-      await electronDl.download(BrowserWindow.getFocusedWindow(), toolUrls[tool], {
+      await (
+        await getElectronDl()
+      ).download(BrowserWindow.getFocusedWindow(), toolUrls[tool], {
         directory: toolDirectory,
         filename: toolExecutable,
         onProgress: progress => {

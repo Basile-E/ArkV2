@@ -1,0 +1,42 @@
+const { isTrustedIpcSender } = require("../core/security");
+
+// Opt-in CI smoke test: the ordinary renderer signals only after its startup
+// splash is gone. Verify the actual BrowserWindow is visible and the first-run
+// screen was committed, not merely that the local HTML server answers.
+function registerStartupSmokeTest({
+  app,
+  ipcMain,
+  argv = process.argv,
+  timeoutMs = 90000,
+}) {
+  const smoke = argv.includes("--arkv2-smoke-test");
+  let done = false;
+  let timer;
+  const finish = (ok, message) => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    console.log(`[ArkV2 smoke] ${ok ? "PASS" : "FAIL"}: ${message}`);
+    app.exit(ok ? 0 : 1);
+  };
+  if (smoke)
+    timer = setTimeout(() => finish(false, "renderer did not become ready"), timeoutMs);
+  ipcMain.on("arkv2-startup-ready", async event => {
+    if (!isTrustedIpcSender(event)) return;
+    console.log("[ArkV2] Renderer startup complete");
+    if (!smoke || done) return;
+    try {
+      const { BrowserWindow } = require("electron");
+      const win = BrowserWindow.fromWebContents(event.sender);
+      // Give React one frame to finish its post-splash commit.
+      await new Promise(resolve => setTimeout(resolve, 300));
+      const ready = await event.sender.executeJavaScript(
+        `Boolean(document.documentElement.dataset.arkv2Ready === 'true' && document.querySelector('[data-arkv2-screen="welcome"]') && !document.querySelector('#initial-loader[data-failed="true"]'))`
+      );
+      finish(Boolean(ready && win?.isVisible()), "first-run UI and native window");
+    } catch (error) {
+      finish(false, error.message);
+    }
+  });
+}
+module.exports = { registerStartupSmokeTest };
