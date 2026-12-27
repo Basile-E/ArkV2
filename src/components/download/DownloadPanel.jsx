@@ -201,7 +201,7 @@ function StepList({ steps }) {
 }
 
 const FILES_UNAVAILABLE_DOCS_URL =
-  "https://ascendara.app/docs/troubleshooting/common-issues#game-files-are-not-available";
+  "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md";
 
 /**
  * Shown instead of the download card when a game has no download links at all,
@@ -644,7 +644,7 @@ export default function DownloadPanel({
                       type="button"
                       className="block text-xs text-primary hover:underline"
                       onClick={() =>
-                        window.electron.openURL("https://ascendara.app/extension")
+                        window.electron.openURL("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md")
                       }
                     >
                       {t("download.downloadOptions.getExtension")}
@@ -742,7 +742,7 @@ export default function DownloadPanel({
                   </p>
                   <button
                     onClick={() =>
-                      window.electron.openURL("https://ascendara.app/protect-yourself")
+                      window.electron.openURL("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md")
                     }
                     className="mt-2 inline-flex items-center gap-1.5 text-left text-xs text-primary hover:underline"
                   >
@@ -781,7 +781,7 @@ export default function DownloadPanel({
             <Button
               variant="link"
               className="mt-2 h-auto gap-1.5 p-0 text-xs"
-              onClick={() => window.electron.openURL("https://ascendara.app/extension")}
+              onClick={() => window.electron.openURL("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md")}
             >
               {t("browserDownload.getExtension")}
               <ExternalLink className="h-3 w-3" aria-hidden="true" />

@@ -85,7 +85,7 @@ const SupportDialog = ({ onClose }) => {
   };
 
   const handleFeedback = () => {
-    window.electron.openURL("https://ascendara.app/feedback");
+    window.electron.openURL("https://github.com/Basile-E/ArkV2/issues");
   };
 
   const actions = {

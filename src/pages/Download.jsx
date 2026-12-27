@@ -1912,7 +1912,7 @@ function PublicDownloadPage() {
   };
 
   const handleShareLink = async () => {
-    const shareLink = `https://ascendara.app/game/${gameData.gameID}`;
+    const shareLink = `https://github.com/Basile-E/ArkV2`;
     await navigator.clipboard.writeText(shareLink);
     setShowShareCopySuccess(true);
     setTimeout(() => setShowShareCopySuccess(false), 2000);
@@ -2437,7 +2437,7 @@ function PublicDownloadPage() {
               className="text-primary hover:underline"
               onClick={() =>
                 window.electron.openURL(
-                  "https://ascendara.app/news/xbox-series-compatibility-layer-vodka"
+                  "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
                 )
               }
             >

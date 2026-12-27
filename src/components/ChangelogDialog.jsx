@@ -394,7 +394,7 @@ const ChangelogDialog = ({
             variant="ghost"
             size="sm"
             className="text-muted-foreground hover:text-foreground"
-            onClick={() => window.electron.openURL("https://ascendara.app/changelog")}
+            onClick={() => window.electron.openURL("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md")}
           >
             <ExternalLink className="mr-2 h-4 w-4" />
             {t("app.changelog.fullChangelog")}

@@ -91,7 +91,6 @@ import {
   DownloadFolderCheckResult,
   DOWNLOAD_FOLDER_CHECK_DOCS,
 } from "@/components/DownloadFolderCheck";
-import { API_URL } from "@/config/api";
 
 const DEPENDENCIES = [
   {
@@ -328,7 +327,7 @@ function AscendLogo() {
   }
   return (
     <img
-      src="https://www.ascendara.app/ascend.png"
+      src="/icon.png"
       alt=""
       draggable={false}
       onError={() => setFailed(true)}
@@ -592,7 +591,6 @@ const Welcome = ({ welcomeData, onComplete }) => {
   const setupSteps = useMemo(
     () => [
       "about",
-      "referral",
       "directory",
       ...(isOnWindows
         ? ["protectDirectories", "verifyDirectory", "dependencies"]
@@ -881,45 +879,7 @@ const Welcome = ({ welcomeData, onComplete }) => {
     }
   };
 
-  const handleReferralContinue = async () => {
-    // Only report once, even if the user comes back to this step
-    if (referralSending) return;
-    // Report skips too so every new user is counted
-    const sourceToSend =
-      referralSource === "other"
-        ? customReferral || "other"
-        : referralSource || "skipped";
-    if (!referralSent) {
-      setReferralSending(true);
-      try {
-        const authHeaders = await window.electron.getAuthHeaders();
-        const tokenResponse = await fetch(`${API_URL}/auth/token`, {
-          headers: authHeaders,
-        });
-
-        if (tokenResponse.ok) {
-          const { token } = await tokenResponse.json();
-          const payload = { source: sourceToSend };
-          if (referralLink) {
-            payload.link = referralLink;
-          }
-          await fetch(`${API_URL}/app/downloadedfrom`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify(payload),
-          });
-        }
-      } catch (error) {
-        console.error("Failed to send referral source:", error);
-      }
-      setReferralSent(true);
-      setReferralSending(false);
-    }
-    handleNext();
-  };
+  const handleReferralContinue = () => handleNext();
 
   const containerVariants = {
     hidden: { opacity: 0 },
@@ -1512,7 +1472,7 @@ const Welcome = ({ welcomeData, onComplete }) => {
                             type="button"
                             onClick={e => {
                               e.stopPropagation();
-                              window.electron.openURL("https://ascendara.app/terms");
+                              window.electron.openURL("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md");
                             }}
                             className="inline text-primary hover:underline"
                           >
@@ -1540,7 +1500,7 @@ const Welcome = ({ welcomeData, onComplete }) => {
                             type="button"
                             onClick={e => {
                               e.stopPropagation();
-                              window.electron.openURL("https://ascendara.app/privacy");
+                              window.electron.openURL("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md");
                             }}
                             className="inline text-primary hover:underline"
                           >
@@ -1697,7 +1657,7 @@ const Welcome = ({ welcomeData, onComplete }) => {
                       <button
                         type="button"
                         onClick={() =>
-                          window.electron.openURL("https://ascendara.app/ascend")
+                          window.electron.openURL("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md")
                         }
                         className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
                       >
@@ -1994,7 +1954,7 @@ const Welcome = ({ welcomeData, onComplete }) => {
                             className="inline-flex items-center text-primary hover:underline"
                             onClick={() =>
                               window.electron.openURL(
-                                "https://ascendara.app/docs/features/overview#protecting-directories-from-windows-defender"
+                                "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
                               )
                             }
                           >
@@ -2472,7 +2432,7 @@ const Welcome = ({ welcomeData, onComplete }) => {
                       <Button
                         variant="outline"
                         onClick={() =>
-                          window.electron.openURL("https://ascendara.app/extension")
+                          window.electron.openURL("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md")
                         }
                         className="mt-auto w-full text-primary hover:bg-primary/10"
                       >

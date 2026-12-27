@@ -518,7 +518,7 @@ export default function CompanionSection({
           <button
             type="button"
             className="inline-flex items-center gap-1 text-primary hover:underline"
-            onClick={() => window.electron.openURL("https://ascendara.app/webview")}
+            onClick={() => window.electron.openURL("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md")}
           >
             {t("common.learnMore")}
             <ExternalLink className="h-3 w-3" />

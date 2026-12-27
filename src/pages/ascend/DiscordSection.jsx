@@ -18,7 +18,7 @@ import SectionHeader from "./SectionHeader";
 import DiscordIcon from "./DiscordIcon";
 import { Panel } from "./primitives";
 
-const DISCORD_URL = "https://ascendara.app/discord";
+const DISCORD_URL = "https://github.com/Basile-E/ArkV2/issues";
 
 const PERKS = [
   // Gated perks only unlock once the account is verified on the server

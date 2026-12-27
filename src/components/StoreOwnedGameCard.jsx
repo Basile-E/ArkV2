@@ -259,7 +259,7 @@ export default function StoreOwnedGameCard({
                 icon={MessageSquareText}
                 title={t("common.giveFeedback")}
                 description={t("common.contextMenu.shareFeedbackDescription")}
-                onClick={fromMenu(() => window.electron.openURL("https://ascendara.app/feedback"))}
+                onClick={fromMenu(() => window.electron.openURL("https://github.com/Basile-E/ArkV2/issues"))}
               />
             </div>
           </div>

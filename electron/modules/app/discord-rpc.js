@@ -97,7 +97,7 @@ function publishActivity(force = false) {
             startTimestamp: session.startedAt,
             largeImageKey: "ascendara",
             largeImageText: "Ascendara",
-            buttons: [{ label: "Play on Ascendara", url: "https://ascendara.app/" }],
+            buttons: [{ label: "Play on Ascendara", url: "https://github.com/Basile-E/ArkV2" }],
           }
         : {
             state:
@@ -203,6 +203,8 @@ function destroyDiscordRPC() {
  * Initialize Discord RPC connection
  */
 async function initializeDiscordRPC() {
+  if (!clientId) return;
+  if (!clientId) return;
   if (isDev) {
     console.log("Discord RPC is disabled in development mode");
     return;

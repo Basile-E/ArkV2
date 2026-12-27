@@ -12,8 +12,8 @@ const crypto = require("crypto");
 const axios = require("axios");
 const { pipeline } = require("stream/promises");
 
-const RELEASES = "https://github.com/Ascendara/ascendara/releases/download";
-const RELEASE_API = "https://api.github.com/repos/Ascendara/ascendara/releases/tags";
+const RELEASES = "https://github.com/Basile-E/ArkV2/releases/download";
+const RELEASE_API = "https://api.github.com/repos/Basile-E/ArkV2/releases/tags";
 // Unchanged runs this small are downloaded with their neighbours instead of
 // splitting the request (an update needs ~10 requests instead of ~600).
 const MERGE_GAP = 64 * 1024;

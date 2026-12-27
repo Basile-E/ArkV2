@@ -218,7 +218,7 @@ const Navigation = memo(({ items }) => {
 
     items.push({
       path: "/ascend",
-      label: t("common.ascend"),
+      label: "ArkV2",
       icon: AtSign,
       color: "from-fuchsia-400 to-fuchsia-600",
     });

@@ -7,7 +7,7 @@ Use `yarn dist-mac` on a Mac. The script builds native Python helpers, the Rust 
 - Xcode command line tools (including Swift and Git), Node, Yarn, Python 3 with venv, and Rust/Cargo.
 - No external 7-Zip or UnRAR setup is required. `AscendaraDownloader` handles ZIP, 7z, and RAR extraction in-process using its Rust dependencies, and the packaged app does not ship a separate archive utility.
 - Installed JavaScript dependencies (`yarn install --frozen-lockfile`).
-- The existing build-signature secret in `build.config.json` or `BUILD_SECRET`. Register the resulting `electron/build-signature.json` with the release backend using the project's release process. The repository does not include the private registration script.
+- ArkV2 does not require an Ascendara build secret or release backend registration.
 
 ```sh
 brew install rust   # developer build dependency; includes Cargo
@@ -79,7 +79,7 @@ Run `yarn test`, `yarn test-downloader`, and `yarn build`. The downloader's Rust
 
 Before publishing, test the actual signed app from Finder on each supported architecture: onboarding, deep links, download/extraction/resume, native and Wine game launches, stopping games/playtime, notifications, translations, achievement monitoring, and Ludusavi backups. Verify the app using `codesign --verify --deep --strict` and `spctl --assess --type execute`. These live workflows and Apple notarization cannot be established by the unit tests alone.
 
-The current macOS build compiles archive support directly into `AscendaraDownloader`; it no longer stages a project-local `7zz` distribution. Signing, notarization, backend build registration, cross-architecture builds, and live app testing remain separate release checks.
+The current macOS build compiles archive support directly into `AscendaraDownloader`; it no longer stages a project-local `7zz` distribution. Signing, notarization, cross-architecture builds, and live app testing remain separate release checks.
 
 ## Extraction implementation
 

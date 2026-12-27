@@ -231,7 +231,7 @@ module.exports.fetchIcon = async (url, appID) => {
 
 async function getSteamData(appID, lang) {
   // Use backend API proxy instead of direct Steam API call
-  const url = `https://api.ascendara.app/api/proxy/steam/achievements?appid=${appID}&lang=${lang}`;
+  const url = `${process.env.ARKV2_SERVER_URL || "http://127.0.0.1:8787"}/api/proxy/steam/achievements?appid=${appID}&lang=${lang}`;
 
   const data = await fetchJson(url);
 
@@ -271,7 +271,7 @@ async function getSteamData(appID, lang) {
 // Games are matched to library folders by name, so use the store name.
 async function getStoreName(appID) {
   try {
-    const url = `https://api.ascendara.app/api/proxy/steam/appdetails?appids=${appID}`;
+    const url = `${process.env.ARKV2_SERVER_URL || "http://127.0.0.1:8787"}/api/proxy/steam/appdetails?appids=${appID}`;
     const data = await fetchJson(url);
     const name = data?.[appID]?.data?.name;
     if (name) return name;

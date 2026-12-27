@@ -1,3 +1,4 @@
+import { API_URL } from "@/config/api";
 /**
  * Download Sync Service
  * Handles syncing download data to monitor.ascendara.app for webapp viewing
@@ -194,7 +195,7 @@ const performSync = async (downloadsArray, force = false) => {
   if (user !== currentUser) return;
 
   // Sync to monitor endpoint
-  const response = await fetch("https://monitor.ascendara.app/downloads/sync", {
+  const response = await fetch(`${API_URL}/downloads/sync`, {
     method: "POST",
     signal: AbortSignal.timeout(15000),
     headers: {
@@ -250,7 +251,7 @@ export const checkDownloadCommands = async () => {
     console.log("[DownloadCommands] Checking for commands for user:", currentUser.uid);
 
     const response = await fetch(
-      `https://monitor.ascendara.app/downloads/commands/${currentUser.uid}`,
+      `${API_URL}/downloads/commands/${currentUser.uid}`,
       {
         method: "GET",
         signal: AbortSignal.timeout(15000),
@@ -322,7 +323,7 @@ export const acknowledgeCommand = async (
       status
     );
 
-    await fetch("https://monitor.ascendara.app/downloads/commands/acknowledge", {
+    await fetch(`${API_URL}/downloads/commands/acknowledge`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -356,7 +357,7 @@ export const notifyDownloadStart = async (downloadId, downloadName) => {
   try {
     const firebaseToken = await currentUser.getIdToken();
 
-    const response = await fetch("https://monitor.ascendara.app/downloads/notify-start", {
+    const response = await fetch(`${API_URL}/downloads/notify-start`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

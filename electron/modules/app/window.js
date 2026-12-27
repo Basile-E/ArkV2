@@ -10,7 +10,6 @@ const { initializeDiscordRPC } = require("./discord-rpc");
 const { getSettingsManager } = require("../core/settings");
 const {
   isAllowedAppNavigation,
-  isAllowedAuthPopup,
   isSafeExternalUrl,
   registerTrustedWebContents,
 } = require("../core/security");
@@ -55,7 +54,7 @@ const CONNECTION_TIMEOUT_CAUSES = [
   "A VPN or network filtering tool intercepting local connections",
   ...(process.platform === "win32"
     ? [
-        "If none of these help, try the portable version of Ascendara from <code>github.com/Ascendara/ascendara/releases/latest</code>. It runs from a different location, so firewall rules on the installed copy do not affect it",
+        "If none of these help, try the portable version of Ascendara from <code>github.com/Basile-E/ArkV2/releases/latest</code>. It runs from a different location, so firewall rules on the installed copy do not affect it",
       ]
     : []),
 ];
@@ -299,21 +298,6 @@ function createWindow() {
   mainWindow.webContents.on("will-redirect", guardNavigation);
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    // Allow Firebase/Google auth popups
-    if (isAllowedAuthPopup(url)) {
-      return {
-        action: "allow",
-        overrideBrowserWindowOptions: {
-          webPreferences: {
-            nodeIntegration: false,
-            contextIsolation: true,
-            sandbox: true,
-            webSecurity: true,
-            preload: "",
-          },
-        },
-      };
-    }
     // Open other external links in system browser
     if (isSafeExternalUrl(url)) {
       require("electron")

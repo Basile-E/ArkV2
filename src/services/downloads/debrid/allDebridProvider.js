@@ -6,7 +6,7 @@ export default {
   id: "alldebrid",
   name: "AllDebrid",
   apiKeyUrl: "https://alldebrid.com/apikeys/",
-  docsUrl: "https://ascendara.app/docs/downloads/alldebrid",
+  docsUrl: "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md",
   signIn: {
     start: signIn.startCodeSignIn,
     poll: signIn.pollCodeSignIn,

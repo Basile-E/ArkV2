@@ -52,7 +52,7 @@ let translationUpdateInProgress = false;
 let availableVersion = null;
 
 // Portable copies update by downloading the new portable build from the release.
-const PORTABLE_RELEASES_URL = "https://github.com/Ascendara/ascendara/releases/latest";
+const PORTABLE_RELEASES_URL = "https://github.com/Basile-E/ArkV2/releases/latest";
 
 // Live installers come straight from the GitHub release for that version; with
 // no version given, the latest live version is looked up first
@@ -65,12 +65,12 @@ async function liveInstallerUrl(version) {
   const file = isWindows
     ? `Ascendara.Setup.${version}.exe`
     : `Ascendara-${version}.AppImage`;
-  return `https://github.com/Ascendara/ascendara/releases/download/${version}/${file}`;
+  return `https://github.com/Basile-E/ArkV2/releases/download/${version}/${file}`;
 }
 
 // Each testing branch installs from its own prerelease (see testingReleaseTag)
 const testingReleaseUrl = branch =>
-  `https://api.github.com/repos/Ascendara/ascendara/releases/tags/${testingReleaseTag(branch)}`;
+  `https://api.github.com/repos/Basile-E/ArkV2/releases/tags/${testingReleaseTag(branch)}`;
 
 // A stalled connection is retried from where it stopped; the timeout is for
 // inactivity, not for the whole download
@@ -81,13 +81,7 @@ const runtimePlatform = process.platform;
 const isMac = runtimePlatform === "darwin";
 
 function automaticUpdateCapability() {
-  return getAutomaticUpdateCapability({
-    platform: runtimePlatform,
-    isPortable,
-    isDev,
-    isAppImage: Boolean(process.env.APPIMAGE),
-    execPath: process.execPath,
-  });
+  return { supported: false, reason: "ArkV2 uses manual updates from its own releases page." };
 }
 
 // The helper programs package.json ships in resources on Windows
@@ -453,6 +447,7 @@ async function checkReferenceLanguage() {
  * Download update in background
  */
 async function downloadUpdateInBackground() {
+  if (!automaticUpdateCapability().supported) throw new Error("Automatic updates are disabled.");
   if (updateDownloadInProgress) return;
   updateDownloadInProgress = true;
   let blockerId = null;
@@ -639,6 +634,7 @@ function registerUpdateHandlers() {
 
   ipcMain.handle("update-ascendara", async () => {
     try {
+      if (!automaticUpdateCapability().supported) throw new Error("Install ArkV2 updates manually from GitHub Releases.");
       if (isLatest) throw new Error("No update is available.");
       if (isPortable)
         throw new Error("Download the new portable version from the release page.");
@@ -713,6 +709,7 @@ function registerUpdateHandlers() {
  * both reinstall the whole app this way.
  */
 async function reinstallBranch(branch, progressChannel) {
+  if (!automaticUpdateCapability().supported) return { success: false, error: "Install ArkV2 builds manually from GitHub Releases." };
   const platform = isWindows ? "Windows" : isMac ? "macOS" : "Linux";
   try {
     const mainWindow = BrowserWindow.getAllWindows()[0];

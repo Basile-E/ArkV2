@@ -179,7 +179,7 @@ function MessagingNoticeDialog({ t, open, firstTime, onAccept, onDecline }) {
         </ul>
         <button
           type="button"
-          onClick={() => window.electron?.openURL("https://ascendara.app/ascend/privacy")}
+          onClick={() => window.electron?.openURL("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md")}
           className="w-fit text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
         >
           {t("ascend.messages.notice.policyLink", {

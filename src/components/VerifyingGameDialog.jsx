@@ -189,7 +189,7 @@ const VerifyingGameDialog = ({ game, open, onOpenChange }) => {
           className="inline-flex cursor-pointer items-center text-sm text-primary hover:underline"
           onClick={() => {
             window.electron.openURL(
-              "https://ascendara.app/docs/troubleshooting/common-issues#verification-issues"
+              "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
             );
           }}
         >

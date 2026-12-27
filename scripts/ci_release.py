@@ -11,7 +11,6 @@ import subprocess
 import sys
 import urllib.request
 from ci_build import ROOT, verify, version
-from register_build import register_build
 from release_notes import release_notes
 
 
@@ -28,7 +27,7 @@ def find_release(tag):
     """The release for a version, draft or published.
     A draft whose tag was deleted and pushed again is listed as "untagged-...", so match its name too."""
     return next((item for item in api('/releases?per_page=100')
-                 if item['tag_name'] == tag or item['name'] == 'Ascendara ' + tag), None)
+                 if item['tag_name'] == tag or item['name'] == 'ArkV2 ' + tag), None)
 
 
 def notes_for(tag, assets):
@@ -52,9 +51,9 @@ def main():
     # Drafts are invisible to the by-tag lookup, so list releases to catch one left by an earlier run.
     if find_release(tag):
         raise RuntimeError('Release already exists. Refusing to overwrite assets or repeat registration.')
-    release = api('/releases', 'POST', {'tag_name': tag, 'name': 'Ascendara ' + tag, 'draft': True,
+    release = api('/releases', 'POST', {'tag_name': tag, 'name': 'ArkV2 ' + tag, 'draft': True,
         'target_commitish': os.environ['GITHUB_SHA'],
-        'body': 'Build artifacts uploaded; backend registration checks are pending.'})
+        'body': 'Build artifacts uploaded; artifact verification is pending.'})
     print(f"Created draft release {release['id']}", flush=True)
     for manifest in manifests:
         folder = directory / manifest['target']
@@ -68,12 +67,10 @@ def main():
     expected = {item['name'].replace(' ', '.'): item['size'] for m in manifests for item in m['artifacts']}
     if {item['name']: item['size'] for item in assets} != expected:
         raise RuntimeError('Draft asset verification failed')
-    for manifest in manifests:
-        register_build(manifest['signature'])
     # The description comes from the changelog entry for this version, when there is one
     api(f"/releases/{release['id']}", 'PATCH', {
         'body': notes_for(tag, assets) or
-            'All four native builds, packaged signatures, artifact checksums, and backend registrations passed.',
+            'All four native builds, packaged metadata and artifact checksums passed.',
         'draft': os.environ.get('PUBLISH_RELEASE') != 'true'})
     print('All release checks passed.')
 
@@ -88,7 +85,7 @@ def write_notes():
     if not notes:
         raise RuntimeError(f'No changelog entry found for {tag}')
     # Setting the tag again reattaches a draft that lost it, so publishing uses the right one
-    api(f"/releases/{release['id']}", 'PATCH', {'tag_name': tag, 'name': 'Ascendara ' + tag, 'body': notes})
+    api(f"/releases/{release['id']}", 'PATCH', {'tag_name': tag, 'name': 'ArkV2 ' + tag, 'body': notes})
     print(f"Updated the description of release {release['id']}")
 
 

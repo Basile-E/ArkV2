@@ -265,7 +265,7 @@ const NotificationSoundSettings = ({ settings, onSettingChange }) => {
               <button
                 type="button"
                 className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                onClick={() => window.electron.openURL("https://ascendara.app/discord")}
+                onClick={() => window.electron.openURL("https://github.com/Basile-E/ArkV2/issues")}
               >
                 {t("settings.sounds.joinDiscord")}
                 <ExternalLink className="h-3 w-3" />

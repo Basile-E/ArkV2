@@ -314,7 +314,7 @@ const Ascend = () => {
 
           <div className="space-y-3">
             <Button
-              onClick={() => window.electron?.openURL("https://ascendara.app/")}
+              onClick={() => window.electron?.openURL("https://github.com/Basile-E/ArkV2")}
               className="h-11 w-full text-secondary"
             >
               <ExternalLink className="mr-2 h-4 w-4" />
@@ -367,7 +367,7 @@ const Ascend = () => {
             variant="outline"
             onClick={() =>
               window.electron.openURL(
-                "https://github.com/Ascendara/ascendara#-configure-firebase"
+                "https://github.com/Basile-E/ArkV2#-configure-firebase"
               )
             }
             className="gap-2"

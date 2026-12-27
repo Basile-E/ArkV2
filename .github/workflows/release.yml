@@ -1,4 +1,4 @@
-name: Build and release Ascendara
+name: Build and release ArkV2
 on:
   push:
     # Tags are the bare version (11.4.0): the macOS updater downloads from that tag name
@@ -11,11 +11,11 @@ on:
   workflow_dispatch:
     inputs:
       testing:
-        description: 'Publish as the rolling "testing" prerelease (never registered or offered to live users)'
+        description: 'Publish as the rolling "testing" prerelease (never offered to live users)'
         type: boolean
         default: false
       release:
-        description: 'Create a draft and register builds (select a matching version tag)'
+        description: 'Create a draft and verify builds (select a matching version tag)'
         type: boolean
         default: false
       publish:
@@ -131,8 +131,8 @@ jobs:
         env:
           RELEASE_MODE: ${{ needs.prepare.outputs.release }}
           TESTING_BUILD: ${{ needs.prepare.outputs.testing == 'true' && github.run_number || '' }}
-          ASCENDARA_SECRET_SEED: ${{ secrets.ASCENDARA_SECRET_SEED }}
-          REACT_APP_DISCKEY: ${{ vars.REACT_APP_DISCKEY }}
+
+
         run: python scripts/ci_build.py configure
       - name: Check signing configuration
         id: signing
@@ -166,7 +166,7 @@ jobs:
       - name: Build native application
         shell: bash
         env:
-          BUILD_SECRET: ${{ secrets.BUILD_SECRET }}
+
           RELEASE_MODE: ${{ needs.prepare.outputs.release }}
           SCRIPT: ${{ matrix.script }}
           NOTARIZE: ${{ steps.signing.outputs.notarize }}
@@ -177,20 +177,14 @@ jobs:
           APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ runner.os == 'macOS' && vars.APPLE_TEAM_ID || '' }}
-          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
-          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
-          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
-          VITE_FIREBASE_MEASUREMENT_ID: ${{ vars.VITE_FIREBASE_MEASUREMENT_ID }}
+
+
+
+
+
+
+
         run: |
-          if [ -z "$BUILD_SECRET" ]; then
-            if [ "$RELEASE_MODE" = true ]; then echo 'BUILD_SECRET is required for releases'; exit 1; fi
-            BUILD_SECRET="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
-            echo "::add-mask::$BUILD_SECRET"
-            export BUILD_SECRET
-          fi
           if [ "$SIGN_MAC" = true ]; then
             export ASCENDARA_MAC_SIGN_IDENTITY="$MAC_IDENTITY"
           elif [ "$RUNNER_OS" = macOS ]; then
@@ -264,11 +258,11 @@ jobs:
         with:
           name: mac-arm64
           path: release-artifacts/mac-arm64
-      - name: Create draft, upload, register, and optionally publish
+      - name: Create draft, upload, and optionally publish
         env:
           GH_TOKEN: ${{ github.token }}
-          ADMIN_POST_KEY: ${{ secrets.ADMIN_POST_KEY }}
-          # A pushed tag stops at a registered draft; only the manual toggle publishes
+
+          # A pushed tag stops at a verified draft; only the manual toggle publishes
           PUBLISH_RELEASE: ${{ inputs.publish == true }}
         run: python scripts/ci_release.py
   testing:

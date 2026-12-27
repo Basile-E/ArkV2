@@ -1,7 +1,8 @@
+import { API_URL } from "@/config/api";
 /** Keep the companion's installed library current and execute its launch queue. */
 import recentGamesService from "../library/recentGamesService";
 
-const MONITOR = "https://monitor.ascendara.app";
+const MONITOR = `${API_URL}`;
 let timer = null;
 let user = null;
 let busy = false;

@@ -35,7 +35,7 @@ const ALL_SIDECARS = [
     name: "Achievement Watcher",
     description: "Track and view game achievements",
     source:
-      "https://github.com/Ascendara/ascendara/tree/main/binaries/AscendaraAchievementWatcher/src",
+      "https://github.com/Basile-E/ArkV2/tree/main/binaries/AscendaraAchievementWatcher/src",
   },
   {
     id: "ludusavi",
@@ -54,7 +54,7 @@ const ALL_SIDECARS = [
     name: "Language Translator",
     description: "Automatically translate Ascendara UI text",
     source:
-      "https://github.com/Ascendara/ascendara/tree/main/binaries/AscendaraLanguageTranslation/src",
+      "https://github.com/Basile-E/ArkV2/tree/main/binaries/AscendaraLanguageTranslation/src",
   },
   {
     id: "downloader",
@@ -63,7 +63,7 @@ const ALL_SIDECARS = [
       "Ascendara's download manager for downloading files from source providers",
     builtIn: true,
     source:
-      "https://github.com/Ascendara/ascendara/tree/main/binaries/AscendaraDownloader/src",
+      "https://github.com/Basile-E/ArkV2/tree/main/binaries/AscendaraDownloader/src",
   },
   {
     id: "localrefresh",
@@ -71,7 +71,7 @@ const ALL_SIDECARS = [
     description: "Refresh Ascendara's index with the custom scraper",
     builtIn: true,
     source:
-      "https://github.com/Ascendara/ascendara/tree/main/binaries/AscendaraLocalRefresh/src",
+      "https://github.com/Basile-E/ArkV2/tree/main/binaries/AscendaraLocalRefresh/src",
   },
   {
     id: "gofilehelper",
@@ -79,7 +79,7 @@ const ALL_SIDECARS = [
     description: "Download and manage files from the GoFile provider",
     builtIn: true,
     source:
-      "https://github.com/Ascendara/ascendara/tree/main/binaries/AscendaraDownloader/src",
+      "https://github.com/Basile-E/ArkV2/tree/main/binaries/AscendaraDownloader/src",
   },
   {
     id: "crashreporter",
@@ -87,7 +87,7 @@ const ALL_SIDECARS = [
     description: "Ascendara's crash reporter GUI for handling crashes",
     builtIn: true,
     source:
-      "https://github.com/Ascendara/ascendara/tree/main/binaries/AscendaraCrashReporter/src",
+      "https://github.com/Basile-E/ArkV2/tree/main/binaries/AscendaraCrashReporter/src",
   },
   {
     id: "notification",
@@ -95,7 +95,7 @@ const ALL_SIDECARS = [
     description: "Ascendara's notification helper for handling notifications",
     builtIn: true,
     source:
-      "https://github.com/Ascendara/ascendara/tree/main/binaries/AscendaraNotificationHelper/src",
+      "https://github.com/Basile-E/ArkV2/tree/main/binaries/AscendaraNotificationHelper/src",
   },
   {
     id: "gamehandler",
@@ -103,7 +103,7 @@ const ALL_SIDECARS = [
     description: "Ascendara's game handler for handling game downloads",
     builtIn: true,
     source:
-      "https://github.com/Ascendara/ascendara/tree/main/binaries/AscendaraGameHandler/src",
+      "https://github.com/Basile-E/ArkV2/tree/main/binaries/AscendaraGameHandler/src",
   },
 ];
 

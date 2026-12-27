@@ -1,9 +1,3 @@
-/**
- * The Ascendara API every renderer request goes to. Set VITE_API_URL to point
- * a build at another server, such as a local copy of the API. The main
- * process reads the same variable in electron/modules/core/config.js.
- */
-export const API_URL = (import.meta.env.VITE_API_URL || "https://api.ascendara.app").replace(
-  /\/+$/,
-  ""
-);
+// Runtime-configured in Electron; Vite's standalone browser uses the local default.
+export const API_URL = globalThis.window?.electron?.getArkServerUrl?.() || "http://127.0.0.1:8787";
+export const PROJECT_URL = "https://github.com/Basile-E/ArkV2";

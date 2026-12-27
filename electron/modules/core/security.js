@@ -52,7 +52,8 @@ function isTrustedIpcSender(event) {
 
 function isSafeExternalUrl(rawUrl) {
   const parsed = parseHttpUrl(rawUrl);
-  return Boolean(parsed && !parsed.username && !parsed.password);
+  return Boolean(parsed && !parsed.username && !parsed.password &&
+    !/(^|\.)ascendara\.app$/i.test(parsed.hostname));
 }
 
 function isAllowedAuthPopup(rawUrl) {

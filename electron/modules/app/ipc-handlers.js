@@ -1055,49 +1055,9 @@ function registerMiscHandlers() {
   });
 
   // Upload support logs
-  ipcMain.handle("upload-support-logs", async (_, sessionToken, appToken) => {
-    try {
-      const appDataPath = app.getPath("appData");
-      const ascendaraPath = path.join(appDataPath, "Ascendara by tagoWorks");
-
-      const logFiles = {
-        "debug.log": path.join(ascendaraPath, "debug.log"),
-        "downloadmanager.log": path.join(ascendaraPath, "downloadmanager.log"),
-        "notificationhelper.log": path.join(ascendaraPath, "notificationhelper.log"),
-        "gamehandler.log": path.join(ascendaraPath, "gamehandler.log"),
-      };
-
-      const logs = {};
-      for (const [name, filePath] of Object.entries(logFiles)) {
-        try {
-          if (fs.existsSync(filePath)) {
-            const content = await fs.promises.readFile(filePath, "utf-8");
-            logs[name] = content.slice(-512000);
-          } else {
-            logs[name] = "[File not found]";
-          }
-        } catch (err) {
-          logs[name] = `[Error reading file: ${err.message}]`;
-        }
-      }
-
-      const response = await axios.post(
-        `${API_URL}/support/upload-logs`,
-        { session_token: sessionToken, logs },
-        {
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${appToken}`,
-          },
-        }
-      );
-
-      return { success: true, data: response.data };
-    } catch (error) {
-      console.error("Error uploading support logs:", error.message);
-      return { success: false, error: error.response?.data?.message || error.message };
-    }
-  });
+  ipcMain.handle("upload-support-logs", async () => ({
+    success: false, error: "Remote support log upload is disabled in ArkV2."
+  }));
 
   // Dialog handlers
   ipcMain.handle("open-directory-dialog", async () => {
@@ -2440,7 +2400,7 @@ function registerMiscHandlers() {
       fs.unlinkSync(path.join(app.getPath("userData"), "ascendarasettings.json"));
     } catch (error) {}
 
-    shell.openExternal("https://ascendara.app/uninstall");
+    shell.openExternal("https://github.com/Basile-E/ArkV2/issues");
 
     spawn(
       "powershell.exe",

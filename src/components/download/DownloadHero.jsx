@@ -355,7 +355,7 @@ export default function DownloadHero({
                     className="transition-colors hover:bg-muted hover:text-foreground"
                     onClick={() =>
                       window.electron.openURL(
-                        "https://ascendara.app/docs/troubleshooting/emulators"
+                        "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
                       )
                     }
                   >

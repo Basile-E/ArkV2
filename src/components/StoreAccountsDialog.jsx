@@ -139,7 +139,7 @@ export default function StoreAccountsDialog({
             <button
               type="button"
               className="inline-flex items-center text-sm font-medium text-primary hover:underline"
-              onClick={() => window.electron.openURL("https://ascendara.app/docs/features/importing#store-accounts")}
+              onClick={() => window.electron.openURL("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md")}
             >
               {t("common.learnMore")}
               <ExternalLink className="ml-1 h-3 w-3" />

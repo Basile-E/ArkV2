@@ -138,7 +138,7 @@ export default function CloudTorrentList({ cloud }) {
         <a
           onClick={() =>
             window.electron.openURL(
-              "https://ascendara.app/docs/downloads/debrid-services#following-cloud-torrents"
+              "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
             )
           }
           className="inline-flex cursor-pointer items-center text-primary hover:underline"

@@ -132,7 +132,7 @@ fn upload_crash_report() {
 }
 
 fn open_support() {
-    if webbrowser::open("https://ascendara.app/discord").is_err() {
+    if webbrowser::open("https://github.com/Basile-E/ArkV2/issues").is_err() {
         eprintln!("Failed to open support link");
     }
 }

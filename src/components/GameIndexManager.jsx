@@ -1683,7 +1683,7 @@ const GameIndexManager = ({
                   className="inline-flex cursor-pointer items-center text-sm text-primary hover:underline"
                   onClick={() =>
                     window.electron.openURL(
-                      "https://ascendara.app/docs/downloads/external-sources"
+                      "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
                     )
                   }
                 >
@@ -2932,7 +2932,7 @@ const GameIndexManager = ({
                   className="h-7 px-3 text-xs text-primary"
                   onClick={() => {
                     window.electron.openURL(
-                      "https://ascendara.app/docs/downloads/external-sources"
+                      "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
                     );
                   }}
                 >
@@ -3085,9 +3085,9 @@ const GameIndexManager = ({
                       className="h-6 px-2 text-xs"
                       onClick={() => {
                         if (window.electron?.openURL) {
-                          window.electron.openURL("https://ascendara.app/docs");
+                          window.electron.openURL("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md");
                         } else {
-                          window.open("https://ascendara.app/docs", "_blank");
+                          window.open("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md", "_blank");
                         }
                       }}
                     >

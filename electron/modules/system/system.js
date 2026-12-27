@@ -42,8 +42,8 @@ let gamesSizeInFlight = null;
 // Files antivirus software commonly flags in game downloads, used to check
 // whether a download folder is safe from quarantines.
 const VERIFY_DOWNLOAD_FILES = [
-  "https://cdn.ascendara.app/setup/1/OnlineFix64.dll",
-  "https://cdn.ascendara.app/setup/2/OnlineFix64.dll",
+  `${require("../core/config").API_URL}/setup/1/OnlineFix64.dll`,
+  `${require("../core/config").API_URL}/setup/2/OnlineFix64.dll`,
 ];
 const VERIFY_WATCH_MS = 5000;
 const VERIFY_POLL_MS = 250;
@@ -833,7 +833,7 @@ function registerSystemHandlers() {
         fs.mkdirSync(tempDir);
       }
 
-      const zipUrl = "https://cdn.ascendara.app/files/deps.zip";
+      const zipUrl = `${require("../core/config").API_URL}/files/deps.zip`;
       const zipPath = path.join(tempDir, "deps.zip");
       const res = await fetch(zipUrl);
       if (!res.ok) throw new Error(`Dependency download failed: ${res.status}`);

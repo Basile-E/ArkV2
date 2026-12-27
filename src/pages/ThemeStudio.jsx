@@ -863,7 +863,7 @@ function ThemeStudio() {
                   <a
                     className="inline-flex cursor-pointer items-center text-primary hover:underline"
                     onClick={() =>
-                      window.electron.openURL("https://ascendara.app/discord")
+                      window.electron.openURL("https://github.com/Basile-E/ArkV2/issues")
                     }
                   >
                     {t("settings.joinDiscord")}

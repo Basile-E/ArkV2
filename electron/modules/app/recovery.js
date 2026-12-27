@@ -11,7 +11,7 @@ const { appBranch, appVersion, isWindows } = require("../core/config");
 const MAX_RECOVERY_POINTS = 5;
 const RECOVERY_ID_PATTERN = /^settings-\d{13}$/;
 const GITHUB_RELEASES_URL =
-  "https://api.github.com/repos/Ascendara/ascendara/releases?per_page=15";
+  "https://api.github.com/repos/Basile-E/ArkV2/releases?per_page=15";
 const MAX_ROLLBACK_BYTES = 1024 * 1024 * 1024;
 const ALLOWED_ROLLBACK_DOWNLOAD_HOSTS = new Set([
   "github.com",

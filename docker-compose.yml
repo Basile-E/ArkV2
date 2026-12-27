@@ -1,0 +1,23 @@
+services:
+  arkv2:
+    build: ./server
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      ARKV2_ALLOW_REGISTRATION: "${ARKV2_ALLOW_REGISTRATION:-0}"
+      ARKV2_APP_VERSION: "${ARKV2_APP_VERSION:-12.4.2}"
+    volumes:
+      - arkv2-data:/data
+      - arkv2-public:/public
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+volumes:
+  arkv2-data:
+  arkv2-public:

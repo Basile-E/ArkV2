@@ -50,7 +50,7 @@ const STATUS_TONES = {
   },
 };
 
-const DOCS_URL = "https://ascendara.app/docs/downloads/debrid-services";
+const DOCS_URL = "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md";
 
 const apiKeyOf = (settings, provider) => settings[provider.apiKeySetting]?.trim() || "";
 

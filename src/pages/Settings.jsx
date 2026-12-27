@@ -816,7 +816,7 @@ function Settings() {
       if (isDevMode) {
         try {
           const response = await fetch(
-            "https://api.github.com/repos/Ascendara/ascendara/commits/development"
+            "https://api.github.com/repos/Basile-E/ArkV2/commits/development"
           );
           if (response.ok) {
             const data = await response.json();
@@ -1851,7 +1851,7 @@ function Settings() {
                                 className="cursor-pointer text-secondary hover:underline"
                                 onClick={() =>
                                   window.electron.openURL(
-                                    "https://ascendara.app/docs/features/overview#protecting-directories-from-windows-defender"
+                                    "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
                                   )
                                 }
                               >
@@ -1900,7 +1900,7 @@ function Settings() {
                             className="cursor-pointer text-primary hover:underline"
                             onClick={() =>
                               window.electron.openURL(
-                                "https://ascendara.app/docs/features/safekeep"
+                                "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
                               )
                             }
                           >
@@ -1987,7 +1987,7 @@ function Settings() {
                                 className="cursor-pointer text-sm text-primary hover:underline"
                                 onClick={() =>
                                   window.electron.openURL(
-                                    "https://ascendara.app/docs/features/safekeep#when-safekeep-isnt-working"
+                                    "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
                                   )
                                 }
                               >
@@ -2925,7 +2925,7 @@ function Settings() {
                             <a
                               onClick={() =>
                                 window.electron.openURL(
-                                  "https://ascendara.app/docs/features/game-backups"
+                                  "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
                                 )
                               }
                               className="cursor-pointer text-primary hover:underline"
@@ -4027,7 +4027,7 @@ function Settings() {
                       <a
                         onClick={() =>
                           window.electron.openURL(
-                            "https://ascendara.app/docs/features/overview#ascendara-timemachine"
+                            "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
                           )
                         }
                         className="inline-flex cursor-pointer items-center text-xs text-primary hover:underline"
@@ -4071,7 +4071,7 @@ function Settings() {
                         className="inline-flex cursor-pointer items-center text-xs text-primary hover:underline"
                         onClick={() =>
                           window.electron.openURL(
-                            "https://ascendara.app/docs/features/overview#ascendara-workshop-downloader"
+                            "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
                           )
                         }
                       >
@@ -4458,7 +4458,7 @@ function Settings() {
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
-                window.electron?.openURL("https://ascendara.app/ascend?ref=app");
+                window.electron?.openURL("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md");
                 setShowAscendPromoDialog(false);
               }}
             >
@@ -4560,7 +4560,7 @@ function Settings() {
               {t("settings.supportCodeDesc")}&nbsp;
               <a
                 className="cursor-pointer text-primary hover:underline"
-                onClick={() => window.electron.openURL("https://ascendara.app/discord")}
+                onClick={() => window.electron.openURL("https://github.com/Basile-E/ArkV2/issues")}
               >
                 {t("settings.joinDiscord")}
                 <ExternalLink className="mb-1 ml-1 inline-block h-3 w-3" />
@@ -4988,7 +4988,7 @@ function ReleaseCard({ t }) {
             type="button"
             onClick={() =>
               window.electron.openURL(
-                `https://github.com/ascendara/ascendara/commit/${revision}`
+                `https://github.com/Basile-E/ArkV2/commit/${revision}`
               )
             }
             title={t("settings.versionBadge.viewCommit")}

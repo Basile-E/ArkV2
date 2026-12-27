@@ -235,7 +235,7 @@ export default function AuthSection({
               <button
                 type="button"
                 onClick={() =>
-                  window.electron?.openURL("https://ascendara.app/ascend?ref=app")
+                  window.electron?.openURL("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md")
                 }
                 className="mt-1 inline-flex items-center gap-2 text-xs font-medium text-primary hover:underline"
               >
@@ -335,7 +335,7 @@ export default function AuthSection({
                             variant="ghost"
                             className="h-7 text-xs"
                             onClick={() =>
-                              window.electron?.openURL("https://discord.gg/ascendara")
+                              window.electron?.openURL("https://github.com/Basile-E/ArkV2/issues")
                             }
                           >
                             {t("account.errors.getSupport")}
@@ -370,7 +370,7 @@ export default function AuthSection({
                             variant="ghost"
                             className="h-7 text-xs"
                             onClick={() =>
-                              window.electron?.openURL("https://discord.gg/ascendara")
+                              window.electron?.openURL("https://github.com/Basile-E/ArkV2/issues")
                             }
                           >
                             {t("account.errors.getSupport")}
@@ -417,7 +417,7 @@ export default function AuthSection({
                             type="button"
                             onClick={() =>
                               window.electron?.openURL(
-                                "https://ascendara.app/docs/features/ascend#privacy,-security-&-abuse-prevention"
+                                "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
                               )
                             }
                             className="inline-flex cursor-pointer items-center text-[10px] font-medium text-primary hover:underline"
@@ -699,7 +699,7 @@ export default function AuthSection({
                       <button
                         type="button"
                         onClick={() =>
-                          window.electron?.openURL("https://ascendara.app/ascend/terms")
+                          window.electron?.openURL("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md")
                         }
                         className="font-medium text-primary hover:underline"
                       >
@@ -709,7 +709,7 @@ export default function AuthSection({
                       <button
                         type="button"
                         onClick={() =>
-                          window.electron?.openURL("https://ascendara.app/ascend/privacy")
+                          window.electron?.openURL("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md")
                         }
                         className="font-medium text-primary hover:underline"
                       >

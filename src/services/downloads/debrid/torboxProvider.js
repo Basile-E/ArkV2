@@ -4,8 +4,8 @@ import * as api from "../torboxService";
 export default {
   id: "torbox",
   name: "TorBox",
-  apiKeyUrl: "https://ascendara.app/docs/downloads/torbox-integration",
-  docsUrl: "https://ascendara.app/docs/downloads/torbox-integration",
+  apiKeyUrl: "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md",
+  docsUrl: "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md",
   getUserInfo: api.getUserInfo,
   describeAccount: (user, t) => ({
     name: user.email,

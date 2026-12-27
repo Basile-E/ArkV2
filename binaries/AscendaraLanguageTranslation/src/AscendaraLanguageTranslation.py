@@ -316,7 +316,7 @@ def translate_document(source, language, progress, existing=None, keys=None, wor
 
 
 def get_english_translations():
-    response = requests.get("https://api.ascendara.app/language/en", headers=HEADERS, timeout=30)
+    response = requests.get(os.environ.get("ARKV2_SERVER_URL", "http://127.0.0.1:8787").rstrip("/") + "/language/en", headers=HEADERS, timeout=30)
     response.raise_for_status()
     data = response.json()
     if not isinstance(data, dict) or not data:

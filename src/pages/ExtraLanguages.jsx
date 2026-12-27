@@ -198,7 +198,7 @@ function ExtraLanguages() {
           <a
             onClick={() =>
               window.electron.openURL(
-                "https://ascendara.app/docs/developer/language-translator"
+                "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
               )
             }
             className="inline-flex cursor-pointer items-center text-xs text-primary hover:underline"

@@ -1,12 +1,9 @@
 const https = require("https");
+const http = require("http");
+const { isUpstream } = require("../core/ark-server");
 const { API_URL } = require("../core/config");
 
-const ALLOWED_SERVICE_HOSTS = new Set([
-  "monitor.ascendara.app",
-  new URL(API_URL).hostname,
-  "cdn.ascendara.app",
-  "r2.ascendara.app",
-]);
+const ALLOWED_SERVICE_HOSTS = new Set([new URL(API_URL).hostname]);
 const ALLOWED_SERVICE_METHODS = new Set(["GET", "HEAD"]);
 const MAX_SERVICE_RESPONSE_BYTES = 1024 * 1024;
 const MIN_SERVICE_TIMEOUT_MS = 1000;
@@ -25,7 +22,7 @@ function normalizeServiceRequest(rawUrl, options = {}) {
     throw new TypeError("Service request URL must be a valid URL");
   }
 
-  if (parsedUrl.protocol !== "https:" || !ALLOWED_SERVICE_HOSTS.has(parsedUrl.hostname)) {
+  if (parsedUrl.origin !== API_URL) {
     throw new Error(
       `Service request host is not allowed: ${parsedUrl.hostname || "unknown"}`
     );
@@ -35,7 +32,6 @@ function normalizeServiceRequest(rawUrl, options = {}) {
   if (
     parsedUrl.username ||
     parsedUrl.password ||
-    (parsedUrl.port && parsedUrl.port !== "443") ||
     parsedUrl.pathname !== "/" ||
     parsedUrl.search ||
     parsedUrl.hash
@@ -71,13 +67,14 @@ function requestAscendaraService(rawUrl, options = {}) {
   );
 
   return new Promise((resolve, reject) => {
-    const request = https.request(
+    const transport = parsedUrl.protocol === "http:" ? http : https;
+    const request = transport.request(
       parsedUrl,
       {
         method,
         headers,
         timeout,
-        agent: serviceAgent,
+        agent: parsedUrl.protocol === "https:" ? serviceAgent : false,
       },
       response => {
         response.on("error", reject);
@@ -121,7 +118,8 @@ function normalizeExternalRequest(rawUrl, options = {}) {
   }
 
   // External Sources have always accepted HTTPS URLs, including self-hosted sources.
-  if (parsedUrl.protocol !== "https:") {
+  if (isUpstream(parsedUrl.hostname)) throw new Error("Upstream Ascendara services are disabled.");
+  if (parsedUrl.protocol !== "https:" && parsedUrl.origin !== API_URL) {
     throw new Error("External requests must use HTTPS");
   }
 
@@ -147,7 +145,8 @@ function requestExternalResource(rawUrl, options = {}) {
   );
 
   return new Promise((resolve, reject) => {
-    const request = https.request(
+    const transport = parsedUrl.protocol === "http:" ? http : https;
+    const request = transport.request(
       parsedUrl,
       {
         method,
@@ -187,11 +186,9 @@ function isAscendaraHealthRequest(rawUrl) {
   try {
     const parsedUrl = new URL(rawUrl);
     return Boolean(
-      parsedUrl.protocol === "https:" &&
-      ALLOWED_SERVICE_HOSTS.has(parsedUrl.hostname) &&
+      parsedUrl.origin === API_URL &&
       !parsedUrl.username &&
       !parsedUrl.password &&
-      (!parsedUrl.port || parsedUrl.port === "443") &&
       parsedUrl.pathname === "/" &&
       !parsedUrl.search &&
       !parsedUrl.hash

@@ -37,7 +37,7 @@ const printWelcome = () => {
     `%c
 ╔═══════════════════════════════════════╗
 ║        ASCENDARA CONSOLE LOGS         ║
-║        https://ascendara.app/         ║
+║        https://github.com/Basile-E/ArkV2         ║
 ╚═══════════════════════════════════════╝`,
     consoleStyles.welcome
   );

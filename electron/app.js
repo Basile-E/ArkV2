@@ -37,6 +37,7 @@ const {
   nativeImage,
   powerMonitor,
   session,
+  ipcMain,
 } = require("electron");
 const http = require("http");
 const { proxyLocalRequest } = require("./modules/core/local-api-proxy");
@@ -547,7 +548,16 @@ async function initializeApp() {
     }
 
     // Correct API request signatures for users whose system clock is wrong
-    require("./modules/core/auth-helper").startServerTimeSync(session.defaultSession);
+    // The renderer receives exactly the main process's configured origin.
+    ipcMain.on("arkv2-server-origin", event => {
+      event.returnValue = require("./modules/core/security").isTrustedIpcSender(event)
+        ? require("./modules/core/config").API_URL : null;
+    });
+    // Prevent legacy renderer assets, stale links and scripts from contacting the upstream.
+    session.defaultSession.webRequest.onBeforeRequest(
+      { urls: ["*://ascendara.app/*", "*://*.ascendara.app/*"] },
+      (_details, callback) => callback({ cancel: true })
+    );
 
     // Register critical IPC handlers first (needed for window to function)
     registerCriticalHandlers();

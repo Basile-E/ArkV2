@@ -83,12 +83,12 @@ async function installTool(tool) {
   }
   console.log(`Installing ${tool}`);
   const toolUrls = {
-    translator: "https://cdn.ascendara.app/files/AscendaraLanguageTranslation.exe",
+    translator: `${require("../core/config").API_URL}/files/AscendaraLanguageTranslation.exe`,
     ludusavi: isWindows
-      ? "https://cdn.ascendara.app/files/ludusavi.exe"
+      ? `${require("../core/config").API_URL}/files/ludusavi.exe`
       : isMac
-        ? "https://cdn.ascendara.app/files/mac/ludusavi"
-        : "https://cdn.ascendara.app/files/linux/ludusavi",
+        ? `${require("../core/config").API_URL}/files/mac/ludusavi`
+        : `${require("../core/config").API_URL}/files/linux/ludusavi`,
   };
 
   let toolPath;
@@ -169,10 +169,10 @@ function registerToolHandlers() {
     console.log(`Installing ${tool}`);
 
     const toolUrls = {
-      translator: "https://cdn.ascendara.app/files/AscendaraLanguageTranslation.exe",
+      translator: `${require("../core/config").API_URL}/files/AscendaraLanguageTranslation.exe`,
       ludusavi: isWindows
-        ? "https://cdn.ascendara.app/files/ludusavi.exe"
-        : "https://cdn.ascendara.app/files/linux/ludusavi",
+        ? `${require("../core/config").API_URL}/files/ludusavi.exe`
+        : `${require("../core/config").API_URL}/files/linux/ludusavi`,
     };
 
     // On Linux, ludusavi is downloaded directly from the CDN into ~/.ascendara/

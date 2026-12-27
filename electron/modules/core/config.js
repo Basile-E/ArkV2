@@ -119,13 +119,12 @@ try {
 // API Keys
 // NOTE: Sensitive keys have been moved to backend (api.ascendara.app)
 // These are kept for backward compatibility but will be null/undefined
-const APIKEY = process.env.REACT_APP_AUTHORIZATION || config.AUTHORIZATION || null;
-const analyticsAPI =
-  process.env.REACT_APP_ASCENDARA_API_KEY || config.ASCENDARA_API_KEY || null;
+const APIKEY = null;
+const analyticsAPI = null;
 const steamWebApiKey = null; // Now handled by backend proxy
 const steamGridDbApiKey = null; // Now handled by backend proxy
-const imageKey = process.env.REACT_APP_IMAGE_KEY || config.IMAGE_KEY || null;
-const clientId = process.env.REACT_APP_DISCKEY || config.DISCKEY;
+const imageKey = null;
+const clientId = process.env.ARKV2_DISCORD_CLIENT_ID || null;
 
 // Returns the Python interpreter path: venv if set up, otherwise system python3
 function getPythonPath() {
@@ -242,12 +241,9 @@ const devToolsAllowed = isDev || runningBranch !== "live";
 const testingReleaseTag = branch =>
   branch === "public-testing" ? "public-testing" : "testing";
 
-// The Ascendara API every main-process request goes to. VITE_API_URL points
-// both this and the renderer (src/config/api.js) at another server.
-const API_URL = (process.env.VITE_API_URL || "https://api.ascendara.app").replace(
-  /\/+$/,
-  ""
-);
+// ArkV2 uses the operator-configured server origin at runtime.
+const API_URL = require("./ark-server").resolveServer(appConfigDir);
+process.env.ARKV2_SERVER_URL = API_URL;
 
 module.exports = {
   API_URL,

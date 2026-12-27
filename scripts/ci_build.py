@@ -20,7 +20,7 @@ TARGETS = {'windows-x64': ('win', ['* Setup *.exe', 'Ascendara-Portable-*.exe'])
 # Everything here ships readable inside the app, so only values that are meant
 # to be public belong in it. The old AUTHORIZATION, ASCENDARA_API_KEY and
 # IMAGE_KEY entries were unused by the app and leaked server keys.
-CONFIG_FIELDS = {'ASCENDARA_SECRET_SEED': 'SECRET_SEED', 'REACT_APP_DISCKEY': 'DISCKEY'}
+CONFIG_FIELDS = {}
 
 
 def version():
@@ -46,8 +46,6 @@ def preflight():
 def configure():
     # This file is already the application's production configuration interface.
     # These values are necessarily recoverable from a distributed Electron app.
-    if os.environ.get('RELEASE_MODE') == 'true' and not os.environ.get('ASCENDARA_SECRET_SEED'):
-        raise RuntimeError('ASCENDARA_SECRET_SEED is required for production API authentication')
     config = {field: os.environ[key] for key, field in CONFIG_FIELDS.items() if os.environ.get(key)}
     (ROOT / 'electron/config.prod.js').write_text('module.exports = ' + json.dumps(config) + ';\n')
     # Testing builds identify as public-testing so the app shows it and checks that channel
@@ -85,7 +83,7 @@ def collect(target):
     script = "const a=require('@electron/asar'); process.stdout.write(a.extractFile(process.argv[1], 'electron/build-signature.json'));"
     actual = json.loads(subprocess.check_output(['node', '-e', script, str(resource / 'app.asar')], cwd=ROOT))
     if actual != expected_signature:
-        raise RuntimeError('Packaged signature differs from registration signature')
+        raise RuntimeError('Packaged signature differs from local build metadata')
     for item in config[platform]['extraResources']:
         source = Path(item['from'])
         if source.name.startswith('Ascendara'):

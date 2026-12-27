@@ -64,7 +64,7 @@ const empty = {
 };
 const learnMore = () =>
   window.electron.openURL(
-    "https://www.ascendara.app/docs/downloads/external-sources#self-hosted-sources"
+    "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
   );
 const connections = [
   {

@@ -1,8 +1,8 @@
 // Assets and coordination for the post-checkout celebration: the app logo
 // flies to the center and morphs into the Ascend crown before the welcome tour.
 
-export const ASCEND_MORPH_URL = "https://www.ascendara.app/ascend_morph.gif";
-export const ASCEND_CROWN_URL = "https://www.ascendara.app/ascend.png";
+export const ASCEND_MORPH_URL = "/no-image.png";
+export const ASCEND_CROWN_URL = "/no-image.png";
 
 let preloadPromise = null;
 

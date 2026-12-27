@@ -8,7 +8,7 @@ export default {
   id: "premiumize",
   name: "Premiumize",
   apiKeyUrl: "https://www.premiumize.me/account",
-  docsUrl: "https://ascendara.app/docs/downloads/premiumize",
+  docsUrl: "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md",
   getUserInfo: api.getUserInfo,
   describeAccount: (user, t) => ({
     name: String(user.customer_id ?? ""),

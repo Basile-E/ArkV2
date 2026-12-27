@@ -211,14 +211,13 @@ test("corrupt settings are distinguishable from valid default settings", async (
   );
 });
 
-test("readable default-on settings start the background update", async () => {
+test("old default-on settings do not trigger a background update", async () => {
   const harness = loadUpdates({ autoUpdate: true }, { isWindows: true });
   try {
     assert.equal(await harness.updates.checkVersionAndUpdate(), false);
-    await waitForDownload(harness);
-    assert.equal(harness.getDifferentialDownloads(), 1);
-    assert.equal(harness.updates.getUpdateDownloaded(), true);
-    assert.deepEqual(harness.notifications, ["update-ready"]);
+    assert.equal(harness.getDifferentialDownloads(), 0);
+    assert.equal(harness.updates.getUpdateDownloaded(), false);
+    assert.deepEqual(harness.notifications, ["update-available"]);
   } finally {
     harness.cleanup();
   }
@@ -246,15 +245,15 @@ test("unreadable settings fail closed for background transfer but still report t
   }
 });
 
-test("manual update download still works after opting out", async () => {
+test("manual update opens the fork release page without installing", async () => {
   const harness = loadUpdates({ autoUpdate: false }, { isWindows: true });
   try {
     assert.equal(await harness.updates.checkVersionAndUpdate(), false);
     harness.updates.registerUpdateHandlers();
     await harness.handlers["download-update"]();
-    await waitForDownload(harness);
-    assert.equal(harness.getDifferentialDownloads(), 1);
-    assert.equal(harness.updates.getUpdateDownloaded(), true);
+    assert.equal(harness.getDifferentialDownloads(), 0);
+    assert.equal(harness.updates.getUpdateDownloaded(), false);
+    assert.equal((await harness.handlers["update-ascendara"]()).success, false);
   } finally {
     harness.cleanup();
   }

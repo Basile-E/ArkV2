@@ -7,7 +7,7 @@ import { API_URL } from "@/config/api";
 
 export function getClientVersionHeaders() {
   return typeof __APP_VERSION__ === "string"
-    ? { "X-Ascendara-Version": __APP_VERSION__ }
+    ? { "X-ArkV2-Version": __APP_VERSION__ }
     : {};
 }
 
@@ -25,7 +25,7 @@ export async function getUserAuthHeaders(user, forceRefresh = false) {
 export async function userAuthenticatedFetch(user, url, options = {}) {
   const target = new URL(url, API_URL);
   if (target.origin !== new URL(API_URL).origin) {
-    throw new Error("Account credentials may only be sent to the Ascendara API.");
+    throw new Error("Account credentials may only be sent to the ArkV2 API.");
   }
   const send = async forceRefresh => {
     const headers = new Headers(options.headers);
@@ -46,36 +46,7 @@ export async function userAuthenticatedFetch(user, url, options = {}) {
  * @returns {Promise<string>} JWT token
  */
 export async function getAuthToken() {
-  try {
-    const requestToken = async () =>
-      fetch(`${API_URL}/auth/token`, {
-        headers: {
-          ...(await window.electron.getAuthHeaders()),
-          ...getClientVersionHeaders(),
-        },
-      });
-
-    let response = await requestToken();
-    // The main process corrects its clock from this response's Date header,
-    // so a retry is signed with the server's time
-    if (response.status === 401) {
-      const data = await response
-        .clone()
-        .json()
-        .catch(() => null);
-      if (data?.error === "clock_skew") response = await requestToken();
-    }
-
-    if (!response.ok) {
-      throw new Error("Failed to obtain token");
-    }
-
-    const data = await response.json();
-    return data.token;
-  } catch (error) {
-    console.error("Error getting auth token:", error);
-    throw error;
-  }
+  throw new Error("Legacy app tokens are unavailable in ArkV2.");
 }
 
 /**
@@ -96,5 +67,7 @@ export async function authenticatedFetch(url, options = {}) {
     },
   };
 
-  return fetch(url, mergedOptions);
+  const target = new URL(url, API_URL);
+  if (target.origin !== API_URL) throw new Error("Unexpected ArkV2 server origin");
+  return fetch(target, { ...mergedOptions, redirect: "error" });
 }

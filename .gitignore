@@ -73,3 +73,7 @@ __pycache__/
 /electron/index.html
 /.electrobun
 /.hutch
+
+# Self-hosted data and operator-provided assets
+/server/data/
+/server/public/

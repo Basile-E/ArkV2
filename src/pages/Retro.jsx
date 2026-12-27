@@ -1535,7 +1535,7 @@ export default function Retro() {
               variant="outline"
               onClick={() =>
                 window.electron.openURL(
-                  "https://www.ascendara.app/docs/features/retro#first-time-setup"
+                  "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
                 )
               }
             >

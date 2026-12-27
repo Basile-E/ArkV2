@@ -156,7 +156,7 @@ const MissingDllDialog = ({ open, info, onClose, t }) => {
                 className="inline-flex items-center text-sm font-medium text-primary hover:underline"
                 onClick={() =>
                   window.electron.openURL(
-                    "https://ascendara.app/docs/features/safekeep#when-safekeep-isnt-working"
+                    "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
                   )
                 }
               >

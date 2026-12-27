@@ -31,11 +31,11 @@ const REVISION = (typeof __APP_REVISION__ !== "undefined" ? __APP_REVISION__ : "
 const APP_VERSION = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "";
 
 const LINKS = [
-  { id: "website", icon: Globe, url: "https://ascendara.app/" },
-  { id: "docs", icon: BookOpen, url: "https://ascendara.app/docs" },
-  { id: "discord", icon: MessageCircle, url: "https://ascendara.app/discord" },
-  { id: "github", icon: Github, url: "https://github.com/ascendara/ascendara" },
-  { id: "feedback", icon: MessageSquareText, url: "https://ascendara.app/feedback" },
+  { id: "website", icon: Globe, url: "https://github.com/Basile-E/ArkV2" },
+  { id: "docs", icon: BookOpen, url: "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md" },
+  { id: "discord", icon: MessageCircle, url: "https://github.com/Basile-E/ArkV2/issues" },
+  { id: "github", icon: Github, url: "https://github.com/Basile-E/ArkV2" },
+  { id: "feedback", icon: MessageSquareText, url: "https://github.com/Basile-E/ArkV2/issues" },
 ];
 
 const BRANCH_LABEL_KEYS = {
@@ -164,7 +164,7 @@ const AboutTab = forwardRef(function AboutTab({ t, hideLogo, onOpenVersion }, lo
       onClick: REVISION
         ? () =>
             window.electron.openURL(
-              `https://github.com/ascendara/ascendara/commit/${REVISION}`
+              `https://github.com/Basile-E/ArkV2/commit/${REVISION}`
             )
         : undefined,
     },

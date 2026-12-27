@@ -98,7 +98,7 @@ test("ignores picks missing from this release or outside the folder", async () =
   );
 });
 
-test("reports quick exits and working sessions once each", async () => {
+test("records quick exits and working sessions locally", async () => {
   const dir = gameFolder(["bin/game.exe"]);
   const gameInfoPath = path.join(dir, "game.ascendara.json");
   fs.writeFileSync(gameInfoPath, JSON.stringify({ gameID: "7" }));
@@ -114,15 +114,12 @@ test("reports quick exits and working sessions once each", async () => {
   await reportLaunchOutcome({ ...session, durationMs: 20000, quickExit: false });
   await reportLaunchOutcome({ ...session, durationMs: 120000, quickExit: false });
 
-  assert.deepEqual(reports, [
-    { gameID: "7", executable: "bin/game.exe", outcome: "fail" },
-    { gameID: "7", executable: "bin/game.exe", outcome: "ok" },
-  ]);
+  assert.deepEqual(reports, []);
   const info = JSON.parse(fs.readFileSync(gameInfoPath, "utf8"));
   assert.deepEqual(info.launchOutcomes, { "bin/game.exe": "ok" });
 });
 
-test("retries a report the API could not take", async () => {
+test("records outcomes even when there is no remote API", async () => {
   const dir = gameFolder(["game.exe"]);
   const gameInfoPath = path.join(dir, "game.ascendara.json");
   fs.writeFileSync(gameInfoPath, JSON.stringify({ gameID: "7" }));
@@ -135,8 +132,8 @@ test("retries a report the API could not take", async () => {
     quickExit: false,
   });
   assert.equal(
-    JSON.parse(fs.readFileSync(gameInfoPath, "utf8")).launchOutcomes,
-    undefined
+    JSON.parse(fs.readFileSync(gameInfoPath, "utf8")).launchOutcomes["game.exe"],
+    "ok"
   );
 });
 

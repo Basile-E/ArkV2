@@ -209,7 +209,7 @@ export default function TwoFactorSettingsCard({ t }) {
             </Button>
             <Button
               className="text-secondary"
-              onClick={() => window.electron?.openURL("https://discord.gg/ascendara")}
+              onClick={() => window.electron?.openURL("https://github.com/Basile-E/ArkV2/issues")}
             >
               <ExternalLink className="mr-2 h-4 w-4" />
               {t("account.twoFactor.settings.supportJoin")}

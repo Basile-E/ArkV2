@@ -30,7 +30,7 @@ import PluginDetailsDialog from "@/components/PluginDetailsDialog";
 import PluginOptions from "@/components/PluginOptions";
 import { pluginFailure, reloadPlugins } from "@/lib/plugins";
 
-const DOCS_URL = "https://ascendara.app/docs/plugins/overview";
+const DOCS_URL = "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md";
 
 const cleanError = error =>
   String(error?.message || error).replace(

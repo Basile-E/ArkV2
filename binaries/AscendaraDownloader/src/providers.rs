@@ -315,7 +315,7 @@ impl Gofile {
         let root = gofile_content_id(url)?;
         self.secret = match self
             .client
-            .get("https://api.ascendara.app/app/json/gofilesecret")
+            .get(format!("{}/app/json/gofilesecret", std::env::var("ARKV2_SERVER_URL").unwrap_or_else(|_| "http://127.0.0.1:8787".to_string()).trim_end_matches('/')))
             .timeout(Duration::from_secs(5))
             .send()
             .await

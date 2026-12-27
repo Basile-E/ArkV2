@@ -8,7 +8,7 @@
 // Note: This file is crucial for security as it controls what main process
 // functionality is available to the frontend.
 //
-// Learn more about Developing Ascendara at https://ascendara.app/docs/developer/overview
+// Learn more about Developing Ascendara at https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md
 //=============================================================================
 
 const { contextBridge, ipcRenderer, webUtils } = require("electron");
@@ -21,6 +21,7 @@ const preloadIpc = createPreloadIpcTransport(ipcRenderer);
 // MAIN ELECTRON API
 //=============================================================================
 contextBridge.exposeInMainWorld("electron", {
+  getArkServerUrl: () => ipcRenderer.sendSync("arkv2-server-origin"),
   plugins: {
     list: () => ipcRenderer.invoke("plugins-list"),
     registry: force => ipcRenderer.invoke("plugins-registry", force),

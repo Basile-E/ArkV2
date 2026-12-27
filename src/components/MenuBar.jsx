@@ -886,7 +886,7 @@ const MenuBar = () => {
                   {t("server-status.need-more-details")}
                 </span>
                 <button
-                  onClick={() => window.electron.openURL("https://status.ascendara.app")}
+                  onClick={() => window.electron.openURL("https://github.com/Basile-E/ArkV2")}
                   className="flex items-center gap-2 rounded-lg bg-primary/10 px-3 py-1.5 text-sm font-medium text-primary transition-colors hover:bg-primary/20"
                 >
                   {t("server-status.visit-status-page")}

@@ -7,7 +7,7 @@ export default {
   id: "realdebrid",
   name: "Real-Debrid",
   apiKeyUrl: "https://real-debrid.com/apitoken",
-  docsUrl: "https://ascendara.app/docs/downloads/real-debrid",
+  docsUrl: "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md",
   signIn: {
     start: signIn.startCodeSignIn,
     poll: signIn.pollCodeSignIn,

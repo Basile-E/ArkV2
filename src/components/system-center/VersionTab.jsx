@@ -346,13 +346,13 @@ const VersionTab = forwardRef(function VersionTab({ t, hideBadge }, badgeRef) {
           icon={History}
           title={t("featureCenters.system.version.pastChanges")}
           description={t("featureCenters.system.version.pastChangesDescription")}
-          onClick={() => window.electron.openURL("https://ascendara.app/changelog")}
+          onClick={() => window.electron.openURL("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md")}
         />
         <LinkCard
           icon={Newspaper}
           title={t("featureCenters.system.version.news")}
           description={t("featureCenters.system.version.newsDescription")}
-          onClick={() => window.electron.openURL("https://ascendara.app/news")}
+          onClick={() => window.electron.openURL("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md")}
         />
       </div>
     </div>

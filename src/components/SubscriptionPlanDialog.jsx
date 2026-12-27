@@ -435,7 +435,7 @@ const SubscriptionPlanDialog = ({
                   </h3>
                   <button
                     onClick={() =>
-                      window.open("https://ascendara.app/ascend?ref=app", "_blank")
+                      window.open("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md", "_blank")
                     }
                     className="flex items-center gap-1 text-xs font-medium text-white/70 transition-colors hover:text-white"
                   >

@@ -112,7 +112,7 @@ export default function AppBranchPicker({
           size="sm"
           className="gap-1.5 text-muted-foreground hover:text-foreground"
           onClick={() =>
-            window.electron.openURL("https://ascendara.app/changelog?individual")
+            window.electron.openURL("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md")
           }
         >
           {t("settings.appBranch.changelog")}

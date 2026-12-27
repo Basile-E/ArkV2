@@ -205,7 +205,7 @@ const pageLoaders = {
   debridDownloads: () => import("./pages/DebridDownloads"),
   gameScreen: () => import("./pages/GameScreen"),
   profile: () => import("./pages/Profile"),
-  ascend: () => import("./pages/Ascend"),
+  ascend: () => import("./pages/ArkAccount"),
   library: () => import("./pages/Library"),
   folderView: () => import("./pages/FolderView"),
   externalSources: () => import("./pages/ExternalSources"),
@@ -2595,18 +2595,18 @@ function App() {
                       <ToasterWithTheme />
                       <ContextMenu />
                       <ScrollToTop />
-                      <AscendStatusInitializer />
-                      <DownloadSyncInitializer />
+
+
                       <DownloadStallNotifier />
-                      <WishlistAlertNotifier />
+
                       <DiscordRPCTracker />
-                      <UserActivityTracker />
-                      <MessageNotificationChecker />
-                      <TrialWarningChecker />
+
+
+
                       <GiantBombMigrationWarning />
                       <AutomaticIndexRefresher />
                       <ControllerDetectionPrompt />
-                      <CheckoutReturnHandler />
+
                       <SearchInitializer />
                       <GlobalSearch />
                       <AppRoutes />

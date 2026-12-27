@@ -5,8 +5,8 @@
   "description": "Skip extracting files, navigating setup processes, or any unnecessary hassles.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Ascendara/ascendara.git",
-    "baseUrl": "https://github.com/Ascendara/ascendara"
+    "url": "git+https://github.com/Basile-E/ArkV2.git",
+    "baseUrl": "https://github.com/Basile-E/ArkV2"
   },
   "license": "CC-BY-NC-1.0",
   "licenseFilename": "LICENSE",
@@ -51,7 +51,9 @@
     "test-downloader": "cargo test --manifest-path binaries/AscendaraDownloader/Cargo.toml --locked",
     "dist-mac-arm64": "python3 ./scripts/build_ascendara_mac.py --arch arm64",
     "dist-mac-intel": "python3 ./scripts/build_ascendara_mac.py --arch x64",
-    "dist-mac-all": "python3 ./scripts/build_ascendara_mac.py --arch both"
+    "dist-mac-all": "python3 ./scripts/build_ascendara_mac.py --arch both",
+    "server": "node server/server.cjs",
+    "test:selfhost": "node --test tests/arkServer.test.cjs tests/livePing.test.cjs"
   },
   "dependencies": {
     "@radix-ui/react-accordion": "^1.2.3",
@@ -81,7 +83,6 @@
     "dompurify": "^3.4.15",
     "dotenv": "^17.3.1",
     "electron-dl": "^4.0.0",
-    "firebase": "^12.9.0",
     "framer-motion": "^12.34.3",
     "fs-extra": "^11.3.3",
     "gifenc": "1.0.3",

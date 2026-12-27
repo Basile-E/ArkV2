@@ -11,7 +11,6 @@
 
 const fs = require("fs-extra");
 const path = require("path");
-const authHelper = require("../core/auth-helper");
 const { API_URL } = require("../core/config");
 
 // A session this long counts as the executable working
@@ -103,14 +102,8 @@ async function recommendedExecutable(gameInfo, gameDirectory) {
   return { executable: candidate, source: pick.source };
 }
 
-async function getAuthToken() {
-  const response = await authHelper.authenticatedFetch(`${API_URL}/auth/token`);
-  if (!response.ok) throw new Error(`Failed to get auth token: ${response.status}`);
-  return (await response.json()).token;
-}
-
 /**
- * Share how a session of a catalog game went: "fail" if it closed within
+ * Record how a session of a catalog game went: "fail" if it closed within
  * seconds, "ok" once it ran a minute. Each outcome is sent once per executable.
  */
 async function reportLaunchOutcome({
@@ -129,22 +122,6 @@ async function reportLaunchOutcome({
     const key = relative.toLowerCase();
     if (info.launchOutcomes?.[key] === outcome) return;
 
-    const response = await fetch(`${API_URL}/app/launch/report`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${await getAuthToken()}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        gameID: String(info.gameID),
-        executable: relative,
-        outcome,
-      }),
-    });
-    // Server errors and rate limits are retried after the next session
-    if (response.status >= 500 || response.status === 429 || response.status === 401) {
-      throw new Error(`API answered ${response.status}`);
-    }
     // Re-read so changes made while reporting are kept
     const latest = JSON.parse(await fs.promises.readFile(gameInfoPath, "utf8"));
     latest.launchOutcomes = { ...latest.launchOutcomes, [key]: outcome };

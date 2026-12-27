@@ -38,7 +38,5 @@ def validate_native_binary(path, platform):
 
 
 def register_after_build():
-    if '--skip-registration' in sys.argv:
-        print('Registration deferred; this build is not yet authorized by the backend.')
-        return
-    subprocess.run([sys.executable, str(ROOT / 'scripts/register_build.py')], check=True)
+    """ArkV2 has no external build registration."""
+    print('ArkV2 build complete; no external registration required.')

@@ -235,7 +235,7 @@ export default function IndexInfoDialog({
                 {t("search.indexedInformationDescription")}{" "}
                 <button
                   type="button"
-                  onClick={() => window.electron.openURL("https://ascendara.app/dmca")}
+                  onClick={() => window.electron.openURL("https://github.com/Basile-E/ArkV2/issues")}
                   className="inline-flex items-center gap-1 text-primary hover:underline"
                 >
                   {t("common.learnMore")}

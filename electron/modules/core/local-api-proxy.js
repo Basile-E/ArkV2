@@ -9,13 +9,12 @@ const ROUTES = {
   premiumize: "https://www.premiumize.me/api",
   alldebrid: "https://api.alldebrid.com",
   flingtrainer: "https://flingtrainer.com",
-  analytics: "https://analytics.ascendara.app",
 };
 const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
 
 function getProxyTarget(rawUrl) {
   const match =
-    /^\/api\/(khinsider|torbox|realdebrid|rdoauth|alldebrid|premiumize|debridlink|flingtrainer|analytics)(?=\/|\?|$)/.exec(
+    /^\/api\/(khinsider|torbox|realdebrid|rdoauth|alldebrid|premiumize|debridlink|flingtrainer)(?=\/|\?|$)/.exec(
       rawUrl
     );
   if (!match) return null;

@@ -247,7 +247,7 @@ const ExecutableManagerDialog = ({ open, onClose, gameName, isCustom, t, onSave 
                   <button
                     onClick={() =>
                       window.electron.openURL(
-                        "https://ascendara.app/docs/troubleshooting/common-issues#executable-not-found-launch-error"
+                        "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
                       )
                     }
                     className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
@@ -431,7 +431,7 @@ const ErrorDialog = ({
           <span
             onClick={() => {
               window.electron.openURL(
-                "https://ascendara.app/docs/troubleshooting/common-issues#executable-not-found-launch-error"
+                "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
               );
             }}
             className="cursor-pointer hover:underline"
@@ -3572,7 +3572,7 @@ function InstalledGameScreen() {
               onClick={() => {
                 setShowVrWarning(false);
                 window.electron.openURL(
-                  "https://ascendara.app/docs/troubleshooting/vr-games"
+                  "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
                 );
               }}
             >

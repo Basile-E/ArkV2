@@ -151,11 +151,7 @@ The build script includes automatic fallbacks:
 
 ## Environment Variables
 
-Make sure your `.env` file contains all necessary environment variables:
-
-- Firebase configuration (VITE*FIREBASE*\*)
-- API keys (REACT*APP*\*)
-- Other application secrets
+No Firebase credentials or upstream API secrets are needed. See [ArkV2 configuration](README_SELFHOST.md).
 
 ## Notes
 

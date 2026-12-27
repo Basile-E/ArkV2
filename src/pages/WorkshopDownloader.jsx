@@ -274,7 +274,7 @@ const WorkshopDownloader = () => {
                 className="cursor-pointer items-center text-primary hover:underline"
                 onClick={() =>
                   window.electron.openURL(
-                    "https://ascendara.app/docs/features/overview#ascendara-workshop-downloader"
+                    "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
                   )
                 }
               >

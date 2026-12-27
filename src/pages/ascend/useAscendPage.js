@@ -913,7 +913,7 @@ export default function useAscendPage({ cloudOnly = false } = {}) {
           // Load connected devices
           const firebaseToken = await user.getIdToken();
           const devicesResponse = await fetch(
-            `https://monitor.ascendara.app/connected-devices/${user.uid}`,
+            `${API_URL}/connected-devices/${user.uid}`,
             {
               method: "GET",
               headers: {
@@ -927,7 +927,7 @@ export default function useAscendPage({ cloudOnly = false } = {}) {
             // Disconnect each device
             for (const device of devicesData.devices) {
               try {
-                await fetch("https://monitor.ascendara.app/disconnect-device", {
+                await fetch(`${API_URL}/disconnect-device`, {
                   method: "POST",
                   headers: {
                     "Content-Type": "application/json",
@@ -2809,7 +2809,7 @@ export default function useAscendPage({ cloudOnly = false } = {}) {
     try {
       // Get Firebase ID token directly from the user object
       const firebaseToken = await user.getIdToken();
-      const response = await fetch("https://monitor.ascendara.app/generate-code", {
+      const response = await fetch(`${API_URL}/generate-code`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -2859,7 +2859,7 @@ export default function useAscendPage({ cloudOnly = false } = {}) {
         const statusPollTimer = setInterval(async () => {
           try {
             const statusResponse = await fetch(
-              `https://monitor.ascendara.app/connection-status/${data.code}`,
+              `${API_URL}/connection-status/${data.code}`,
               { headers: { Authorization: `Bearer ${await user.getIdToken()}` } }
             );
             const statusData = await statusResponse.json();
@@ -2944,7 +2944,7 @@ export default function useAscendPage({ cloudOnly = false } = {}) {
     try {
       const firebaseToken = await user.getIdToken();
       const response = await fetch(
-        `https://monitor.ascendara.app/connected-devices/${user.uid}`,
+        `${API_URL}/connected-devices/${user.uid}`,
         {
           method: "GET",
           headers: {
@@ -2977,7 +2977,7 @@ export default function useAscendPage({ cloudOnly = false } = {}) {
     setDisconnectingDevice(sessionId);
     try {
       const firebaseToken = await user.getIdToken();
-      const response = await fetch("https://monitor.ascendara.app/disconnect-device", {
+      const response = await fetch(`${API_URL}/disconnect-device`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

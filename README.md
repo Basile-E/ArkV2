@@ -1,3 +1,9 @@
+# ArkV2 — self-host migration
+
+Start with [the ArkV2 build and self-host guide](README_SELFHOST.md). The upstream project information below is retained for attribution and historical context. Its services and release instructions do not apply to ArkV2.
+
+---
+
 <div align="center">
     <img align="center" width="128" height="128" src="./src/public/icon.png" alt="Ascendara Logo">
     <h1>Ascendara</h1>

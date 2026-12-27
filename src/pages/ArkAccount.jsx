@@ -1,0 +1,107 @@
+import React, { useEffect, useState } from "react";
+import { API_URL } from "@/config/api";
+import { applyStorage, collectStorage } from "@/services/library/libraryTransferService";
+
+// Server snapshots include organization data only, never trainer executable paths.
+function safeOrganization(snapshot) {
+  return { organization: Object.fromEntries(Object.entries(snapshot?.organization || {}).filter(([key, value]) => !key.startsWith("launch-with-trainer-") && typeof value === "string")) };
+}
+// Keep the optional server session in memory only, even when changing routes.
+let currentSession = null;
+async function request(path, { method = "GET", data, token } = {}) {
+  const response = await fetch(API_URL + path, {
+    method,
+    headers: {
+      ...(data === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(token ? { Authorization: "Bearer " + token } : {})
+    },
+    body: data === undefined ? undefined : JSON.stringify(data),
+    redirect: "error",
+    signal: AbortSignal.timeout(15000)
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "Server request failed.");
+  return result;
+}
+export default function ArkAccount() {
+  const [session, setSession] = useState(currentSession);
+  const [status, setStatus] = useState(null);
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [snapshot, setSnapshot] = useState(null);
+  const updateSession = value => { currentSession = value; setSession(value); };
+  const refresh = async () => {
+    try { setStatus(await request("/health")); }
+    catch { setStatus(false); }
+  };
+  useEffect(() => { refresh(); }, []);
+  const run = async action => {
+    setBusy(true); setMessage("");
+    try { await action(); } catch (error) { setMessage(error.message); }
+    finally { setBusy(false); }
+  };
+  const authenticate = mode => run(async () => {
+    const result = await request("/ark/v1/" + mode, { method: "POST", data: { username, password } });
+    updateSession(result); setPassword(""); setSnapshot(null);
+    setMessage("Signed in to your ArkV2 server.");
+  });
+  const loadSnapshot = async () => {
+    const result = await request("/ark/v1/snapshot", { token: session.token });
+    setSnapshot(result);
+    setMessage(result.snapshot ? "Snapshot loaded. Review the date before restoring." : "No snapshot saved.");
+  };
+  return (
+    <main className="mx-auto max-w-3xl space-y-6 p-6 text-foreground">
+      <header>
+        <h1 className="text-3xl font-semibold">ArkV2 account</h1>
+        <p className="mt-2 text-muted-foreground">Optional self-hosted account. Your local library is available without signing in.</p>
+      </header>
+      <section className="space-y-3 rounded-xl border bg-card p-5">
+        <h2 className="text-lg font-semibold">Server</h2>
+        <p className="break-all font-mono text-sm">{API_URL}</p>
+        <p role="status">{status === null ? "Checking…" : status ? "Online" : "Offline — local mode available"}</p>
+        <button className="rounded-md border px-3 py-2" onClick={refresh}>Refresh</button>
+      </section>
+      {!session ? (
+        <form className="space-y-3 rounded-xl border bg-card p-5" onSubmit={event => { event.preventDefault(); authenticate("login"); }}>
+          <h2 className="text-lg font-semibold">Sign in</h2>
+          <label className="block text-sm">Username<input className="mt-1 block w-full rounded-md border bg-background p-2" value={username} onChange={event => setUsername(event.target.value)} autoComplete="username" required minLength={3} maxLength={32} /></label>
+          <label className="block text-sm">Password<input className="mt-1 block w-full rounded-md border bg-background p-2" type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required minLength={12} maxLength={256} /></label>
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" className="rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50" disabled={busy || !status}>Sign in</button>
+            {status?.registrationEnabled && <button type="button" className="rounded-md border px-4 py-2 disabled:opacity-50" disabled={busy || username.length < 3 || password.length < 12} onClick={() => authenticate("register")}>Create account</button>}
+          </div>
+          {status && !status.registrationEnabled && <p className="text-sm text-muted-foreground">Registration is disabled by the server operator.</p>}
+        </form>
+      ) : (
+        <section className="space-y-4 rounded-xl border bg-card p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">{session.user.username}</h2>
+            <button className="rounded-md border px-4 py-2" disabled={busy} onClick={() => run(async () => {
+              try { await request("/ark/v1/logout", { method: "POST", token: session.token }); }
+              finally { updateSession(null); setSnapshot(null); }
+            })}>Sign out</button>
+          </div>
+          <h3 className="font-semibold">Library organization backup</h3>
+          <p className="text-sm text-muted-foreground">Manually save favorites, folders and library preferences to your server. It replaces the previous snapshot and does not upload installed game files or account credentials.</p>
+          <div className="flex flex-wrap gap-2">
+            <button className="rounded-md bg-primary px-4 py-2 text-primary-foreground" disabled={busy} onClick={() => run(async () => {
+              const result = await request("/ark/v1/snapshot", { method: "PUT", token: session.token, data: { snapshot: safeOrganization(collectStorage(["organization"])) } });
+              setSnapshot(null); setMessage("Saved at " + new Date(result.updated).toLocaleString());
+            })}>Save current preferences</button>
+            <button className="rounded-md border px-4 py-2" disabled={busy} onClick={() => run(loadSnapshot)}>Load server snapshot</button>
+            {snapshot?.snapshot && <button className="rounded-md border px-4 py-2" disabled={busy} onClick={() => {
+              const applied = applyStorage(safeOrganization(snapshot.snapshot));
+              setMessage(applied + " settings merged. Restart ArkV2 if changes are not visible.");
+            }}>Merge snapshot</button>}
+          </div>
+          {snapshot?.updated && <p className="text-sm">Snapshot date: {new Date(snapshot.updated).toLocaleString()}</p>}
+        </section>
+      )}
+      {message && <p role="status" className="rounded-md border p-3 text-sm">{message}</p>}
+      <p className="text-xs text-muted-foreground">Legacy Ascend subscriptions, social features, companion access and automatic cloud saves are not connected in ArkV2.</p>
+    </main>
+  );
+}

@@ -4,9 +4,9 @@ import datetime
 from fnmatch import fnmatchcase
 import json
 import sys
-import urllib.request
+from pathlib import Path
 
-CHANGELOG_URL = 'https://api.ascendara.app/json/changelog/v2'
+CHANGELOG_PATH = Path(__file__).resolve().parents[1] / 'server/public/json/changelog/v2.json'
 SECTIONS = (('additions', '➕ Added'), ('improvements', '🛠 Improved'),
             ('fixes', '🐛 Fixed'), ('removals', '❌ Removed'))
 # Installers people pick from, in the order they are listed. Anything else
@@ -17,10 +17,9 @@ INSTALLERS = (('*Setup*.exe', 'Windows', '64-bit'), ('Ascendara-Portable-*.exe',
 
 
 def fetch_entry(version):
-    # Cloudflare rejects urllib's default user agent before the API sees the request
-    request = urllib.request.Request(CHANGELOG_URL, headers={'User-Agent': 'Ascendara-Build/1.0'})
-    with urllib.request.urlopen(request, timeout=30) as response:
-        changelog = json.load(response)
+    if not CHANGELOG_PATH.exists():
+        return None, []
+    changelog = json.loads(CHANGELOG_PATH.read_text())
     entry = next((item for item in changelog.get('entries', []) if item.get('version') == version), None)
     # The API returns areas alphabetically; parentTags holds the intended order
     return entry, changelog.get('parentTags', [])
@@ -43,7 +42,7 @@ def format_downloads(assets, repo, tag):
     if not rows:
         return []
     lines = ['## Download', '', '| Platform | Version | File | Size |', '|---|---|---|---|', *rows, '',
-             '> Already have Ascendara? It will offer this update on its own.', '',
+             '> Download and install ArkV2 builds manually.', '',
              '<details>', '<summary>All files and checksums</summary>', '',
              '| File | Size | SHA-256 |', '|---|---|---|']
     for asset in sorted(assets, key=lambda item: item['name']):
@@ -65,7 +64,7 @@ def format_item(item):
 def format_entry(entry, tag_order=(), assets=(), repo=None, tag=None, previous_tag=None):
     date = datetime.date.fromisoformat(entry['date'])
     lines = [f"# {entry['title']}", '',
-             f"**Ascendara {entry['version']}** · {date.strftime('%B')} {date.day}, {date.year}", '',
+             f"**ArkV2 {entry['version']}** · {date.strftime('%B')} {date.day}, {date.year}", '',
              entry['description'], '']
     if assets and repo and tag:
         lines += format_downloads(list(assets), repo, tag)

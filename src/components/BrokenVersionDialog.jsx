@@ -36,7 +36,7 @@ const BrokenVersionDialog = ({ onClose }) => {
             <button
               onClick={() =>
                 window.electron.openURL(
-                  "https://github.com/Ascendara/ascendara/releases/latest"
+                  "https://github.com/Basile-E/ArkV2/releases/latest"
                 )
               }
               className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-secondary hover:bg-primary/90"

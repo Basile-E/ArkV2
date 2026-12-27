@@ -1,9 +1,9 @@
 import { API_URL } from "@/config/api";
 const ENDPOINTS = {
-  monitor: "https://monitor.ascendara.app/",
+  monitor: `${API_URL}/`,
   api: `${API_URL}/`,
-  storage: "https://cdn.ascendara.app/",
-  r2: "https://r2.ascendara.app/",
+  storage: `${API_URL}/`,
+  r2: `${API_URL}/`,
 };
 
 const requestServiceStatus = (url, options) => {

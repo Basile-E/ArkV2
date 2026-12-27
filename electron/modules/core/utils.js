@@ -227,7 +227,7 @@ function printDevModeIntro(appVersion, nodeEnv, isDev = true) {
 
   // Documentation
   console.log(`${colors.yellow}  📚 DOCUMENTATION${colors.reset}`);
-  console.log("    • Docs: https://ascendara.app/docs");
+  console.log("    • Docs: https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md");
   console.log("");
 }
 

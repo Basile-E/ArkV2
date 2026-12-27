@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
   - name: Discord community
-    url: https://ascendara.app/discord
+    url: https://github.com/Basile-E/ArkV2/issues
     about: Ask questions and get help from the community.
   - name: Developer docs
-    url: https://ascendara.app/docs/developer/build-from-source
+    url: https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md
     about: How to run and build Ascendara from source.

@@ -132,7 +132,7 @@ export default function ForgotPasswordDialog({ open, onOpenChange, initialEmail,
           )}
           <button
             type="button"
-            onClick={() => window.electron?.openURL("https://ascendara.app/discord")}
+            onClick={() => window.electron?.openURL("https://github.com/Basile-E/ArkV2/issues")}
             className="text-center text-xs text-muted-foreground transition-colors hover:text-primary"
           >
             {t("account.resetPassword.noAccess")}

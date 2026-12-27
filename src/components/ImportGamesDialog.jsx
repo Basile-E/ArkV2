@@ -289,7 +289,7 @@ export default function ImportGamesDialog({
               className="inline-flex items-center text-sm font-medium text-primary hover:underline"
               onClick={() =>
                 window.electron.openURL(
-                  "https://ascendara.app/docs/features/importing#games-installed-on-this-pc"
+                  "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
                 )
               }
             >

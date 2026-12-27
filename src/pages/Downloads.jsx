@@ -2818,7 +2818,7 @@ const DownloadCard = ({
                 className="inline-flex cursor-pointer items-center text-primary hover:underline"
                 onClick={() =>
                   window.electron.openURL(
-                    "https://ascendara.app/docs/troubleshooting/common-issues#verification-issues"
+                    "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
                   )
                 }
               >
@@ -2940,7 +2940,7 @@ const DownloadCard = ({
               <a
                 onClick={() =>
                   window.electron.openURL(
-                    "https://ascendara.app/docs/troubleshooting/common-issues#download-issues"
+                    "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md"
                   )
                 }
                 className="inline-flex cursor-pointer items-center gap-1 text-primary hover:underline"

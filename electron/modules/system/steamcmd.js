@@ -129,7 +129,7 @@ function registerSteamCMDHandlers() {
   // Install SteamCMD (Ascendara CDN on Windows, Valve tarball on Linux/macOS)
   ipcMain.handle("install-steamcmd", async event => {
     try {
-      const steamCMDUrl = "https://cdn.ascendara.app/files/steamcmd.exe";
+      const steamCMDUrl = `${require("../core/config").API_URL}/files/steamcmd.exe`;
       const steamCMDDir = STEAMCMD_DIR;
 
       event.sender.send("install-progress", {

@@ -13,7 +13,7 @@ const platforms = {
   gbc: { name: "Game Boy Color", emulator: "RetroArch", adapter: "retroarch", catalogue: "Nintendo Game Boy Color", extensions: ["gbc", "zip", "7z"], coreHint: "Gambatte" },
   gba: { name: "Game Boy Advance", emulator: "RetroArch", adapter: "retroarch", catalogue: "Nintendo Game Boy Advance", extensions: ["gba", "zip", "7z"], coreHint: "mGBA" },
   // For systems Retro doesn't list: any emulator, the user's own file types and name.
-  other: { name: "Other console", emulator: "Custom emulator", adapter: "custom", catalogue: "", extensions: [], website: "https://ascendara.app/docs/features/retro#other-consoles" },
+  other: { name: "Other console", emulator: "Custom emulator", adapter: "custom", catalogue: "", extensions: [], website: "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md" },
 };
 for (const platform of expanded.platforms) {
   const emulator = expanded.emulators.find(entry => entry.id === platform.adapter);
