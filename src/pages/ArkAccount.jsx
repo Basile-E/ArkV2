@@ -33,7 +33,7 @@ export default function ArkAccount() {
   const [snapshot, setSnapshot] = useState(null);
   const updateSession = value => { currentSession = value; setSession(value); };
   const refresh = async () => {
-    try { setStatus(await request("/health")); }
+    try { const info = await request("/health"); setStatus(info.service === "ArkV2" ? info : false); }
     catch { setStatus(false); }
   };
   useEffect(() => { refresh(); }, []);

@@ -204,20 +204,11 @@ export async function inspectSystemHealth(t) {
       });
     }
 
-    const serviceNames = ["monitor", "api", "storage", "r2"];
-    const failedServices = serviceNames.filter(name => !serverStatus?.[name]?.ok);
     items.push({
       id: "services",
-      status:
-        serverStatus?.noInternet || failedServices.length > 0 ? "warning" : "healthy",
-      title: t("featureCenters.system.health.services"),
-      description: serverStatus?.noInternet
-        ? t("featureCenters.system.health.servicesOffline")
-        : failedServices.length > 0
-          ? t("featureCenters.system.health.servicesPartial", {
-              services: failedServices.join(", "),
-            })
-          : t("featureCenters.system.health.servicesOk"),
+      status: serverStatus?.ok ? "healthy" : "info",
+      title: "ArkV2 server",
+      description: serverStatus?.ok ? "Connected to your server." : "Optional server unavailable. Local features are still available.",
     });
 
     try {

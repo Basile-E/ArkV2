@@ -1,3 +1,4 @@
+import { API_URL } from "@/config/api";
 import { useState, useEffect, useRef } from "react";
 import { useLibraryBackupStore } from "@/services/library/libraryBackupStore";
 import { useNavigate, useLocation } from "react-router-dom";
@@ -326,7 +327,7 @@ const MenuBar = () => {
               className={`${responsivePolicy.showBrandLabel ? "" : "sr-only"} text-sm font-medium text-foreground`}
               data-boot-pop
             >
-              Ascendara
+              ArkV2
             </span>
           </div>
         </div>
@@ -334,25 +335,12 @@ const MenuBar = () => {
         <div
           className="flex shrink-0 cursor-pointer items-center gap-1 rounded-full p-1 transition-[background-color,box-shadow] duration-200"
           onClick={handleStatusClick}
-          title={t("server-status.title")}
+          title="ArkV2 server"
           data-tour="server-status"
           data-menubar-priority="critical"
           style={{ WebkitAppRegion: "no-drag", ...scrollDimStyle }}
         >
-          {serverStatus.noInternet ? (
-            <WifiOff className="h-4 w-4 text-red-500" />
-          ) : (
-            <div
-              className={`h-1.5 w-1.5 rounded-full ${
-                serverStatus.monitor?.ok &&
-                serverStatus.api?.ok &&
-                serverStatus.storage?.ok &&
-                serverStatus.r2?.ok
-                  ? "bg-green-500 hover:bg-green-600"
-                  : "animate-pulse bg-red-500 hover:bg-red-600"
-              }`}
-            />
-          )}
+          <div className={`h-1.5 w-1.5 rounded-full ${serverStatus.ok === true ? "bg-green-500" : "bg-amber-500"}`} />
         </div>
 
         {settings.compatMode && (
@@ -681,218 +669,13 @@ const MenuBar = () => {
             >
               <X className="h-5 w-5" />
             </div>
-            <AlertDialogTitle>{t("server-status.title")}</AlertDialogTitle>
-
-            <AlertDialogDescription className="sr-only">
-              {t("server-status.description")}
+            <AlertDialogTitle>ArkV2 server</AlertDialogTitle>
+            <AlertDialogDescription>
+              {serverStatus.ok === true ? "Your self-hosted server is online." : serverStatus.ok === null ? "Checking your server…" : "The optional server is unavailable. Your local library still works."}
             </AlertDialogDescription>
-
-            <div className="mt-6 space-y-5">
-              {serverStatus.noInternet ? (
-                <div className="rounded-xl border-2 border-red-500/30 bg-gradient-to-br from-red-500/10 to-red-500/5 p-6">
-                  <div className="flex items-center gap-4">
-                    <div className="rounded-full bg-red-500/20 p-3">
-                      <WifiOff className="h-7 w-7 text-red-500" />
-                    </div>
-                    <div>
-                      <h3 className="text-lg font-semibold text-foreground">
-                        {t("server-status.no-internet")}
-                      </h3>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {t("server-status.check-connection")}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div
-                    className={`rounded-xl border-2 p-5 transition-all ${
-                      serverStatus.monitor?.ok &&
-                      serverStatus.api?.ok &&
-                      serverStatus.storage?.ok &&
-                      serverStatus.r2?.ok
-                        ? "border-green-500/30 bg-gradient-to-br from-green-500/10 to-green-500/5"
-                        : "border-red-500/30 bg-gradient-to-br from-red-500/10 to-red-500/5"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h3 className="text-xl font-bold text-foreground">
-                          {serverStatus.monitor?.ok &&
-                          serverStatus.api?.ok &&
-                          serverStatus.storage?.ok &&
-                          serverStatus.r2?.ok
-                            ? t("server-status.healthy")
-                            : t("server-status.unhealthy")}
-                        </h3>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {serverStatus.monitor?.ok &&
-                          serverStatus.api?.ok &&
-                          serverStatus.storage?.ok &&
-                          serverStatus.r2?.ok
-                            ? t("server-status.healthy-description")
-                            : t("server-status.unhealthy-description")}
-                        </p>
-                      </div>
-                      <div
-                        className={`h-4 w-4 rounded-full shadow-lg ${
-                          serverStatus.monitor?.ok &&
-                          serverStatus.api?.ok &&
-                          serverStatus.storage?.ok &&
-                          serverStatus.r2?.ok
-                            ? "bg-green-500 shadow-green-500/50"
-                            : "animate-pulse bg-red-500 shadow-red-500/50"
-                        }`}
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <h4 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                      {t("server-status.service-status")}
-                    </h4>
-                    <div className="grid grid-cols-3 gap-3">
-                      {/* API Status - Main Endpoint - Takes 2 columns */}
-                      <div
-                        className={`group col-span-2 rounded-xl border-2 p-4 transition-all hover:scale-[1.02] ${
-                          serverStatus.api?.ok
-                            ? "border-green-500/30 bg-green-500/5 hover:border-green-500/50"
-                            : "border-red-500/30 bg-red-500/5 hover:border-red-500/50"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-3">
-                            <div
-                              className={`h-3 w-3 rounded-full shadow-lg ${
-                                serverStatus.api?.ok
-                                  ? "bg-green-500 shadow-green-500/50"
-                                  : "bg-red-500 shadow-red-500/50"
-                              }`}
-                            />
-                            <div>
-                              <span className="font-semibold text-foreground">
-                                {t("server-status.api-name")}
-                              </span>
-                              <p className="text-xs text-muted-foreground">
-                                {t("server-status.api-subtitle")}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                        <p className="mt-2 text-xs font-medium text-muted-foreground">
-                          {serverStatus.api?.ok
-                            ? t("server-status.operational")
-                            : serverStatus.api?.error || t("server-status.down")}
-                        </p>
-                      </div>
-
-                      {/* R2 Status */}
-                      <div
-                        className={`group rounded-xl border-2 p-4 transition-all hover:scale-[1.02] ${
-                          serverStatus.r2?.ok
-                            ? "border-green-500/30 bg-green-500/5 hover:border-green-500/50"
-                            : "border-red-500/30 bg-red-500/5 hover:border-red-500/50"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-3">
-                            <div
-                              className={`h-3 w-3 rounded-full shadow-lg ${
-                                serverStatus.r2?.ok
-                                  ? "bg-green-500 shadow-green-500/50"
-                                  : "bg-red-500 shadow-red-500/50"
-                              }`}
-                            />
-                            <span className="font-semibold text-foreground">
-                              {t("server-status.r2-name")}
-                            </span>
-                          </div>
-                        </div>
-                        <p className="mt-2 text-xs font-medium text-muted-foreground">
-                          {serverStatus.r2?.ok
-                            ? t("server-status.operational")
-                            : serverStatus.r2?.error || t("server-status.down")}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Second row - Monitor and CDN in 2x2 grid */}
-                    <div className="mt-3 grid grid-cols-2 gap-3">
-                      {/* Monitor Status */}
-                      <div
-                        className={`group rounded-xl border-2 p-4 transition-all hover:scale-[1.02] ${
-                          serverStatus.monitor?.ok
-                            ? "border-green-500/30 bg-green-500/5 hover:border-green-500/50"
-                            : "border-red-500/30 bg-red-500/5 hover:border-red-500/50"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-3">
-                            <div
-                              className={`h-3 w-3 rounded-full shadow-lg ${
-                                serverStatus.monitor?.ok
-                                  ? "bg-green-500 shadow-green-500/50"
-                                  : "bg-red-500 shadow-red-500/50"
-                              }`}
-                            />
-                            <span className="font-semibold text-foreground">
-                              {t("server-status.monitor-name")}
-                            </span>
-                          </div>
-                        </div>
-                        <p className="mt-2 text-xs font-medium text-muted-foreground">
-                          {serverStatus.monitor?.ok
-                            ? t("server-status.operational")
-                            : serverStatus.monitor?.error || t("server-status.down")}
-                        </p>
-                      </div>
-
-                      {/* Storage Status */}
-                      <div
-                        className={`group rounded-xl border-2 p-4 transition-all hover:scale-[1.02] ${
-                          serverStatus.storage?.ok
-                            ? "border-green-500/30 bg-green-500/5 hover:border-green-500/50"
-                            : "border-red-500/30 bg-red-500/5 hover:border-red-500/50"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-3">
-                            <div
-                              className={`h-3 w-3 rounded-full shadow-lg ${
-                                serverStatus.storage?.ok
-                                  ? "bg-green-500 shadow-green-500/50"
-                                  : "bg-red-500 shadow-red-500/50"
-                              }`}
-                            />
-                            <span className="font-semibold text-foreground">
-                              {t("server-status.cdn-name")}
-                            </span>
-                          </div>
-                        </div>
-                        <p className="mt-2 text-xs font-medium text-muted-foreground">
-                          {serverStatus.storage?.ok
-                            ? t("server-status.operational")
-                            : serverStatus.storage?.error || t("server-status.down")}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </>
-              )}
-              {/* Status Page Link */}
-              <div className="flex items-center justify-between rounded-xl border-2 border-border/50 bg-card/50 p-4 transition-all hover:border-primary/50 hover:bg-card/80">
-                <span className="text-sm font-medium text-muted-foreground">
-                  {t("server-status.need-more-details")}
-                </span>
-                <button
-                  onClick={() => window.electron.openURL("https://github.com/Basile-E/ArkV2")}
-                  className="flex items-center gap-2 rounded-lg bg-primary/10 px-3 py-1.5 text-sm font-medium text-primary transition-colors hover:bg-primary/20"
-                >
-                  {t("server-status.visit-status-page")}
-                  <ExternalLink className="h-4 w-4" />
-                </button>
-              </div>
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border p-4">
+              <span className="break-all font-mono text-sm">{API_URL}</span>
+              <button onClick={() => { setIsDialogOpen(false); navigate("/ascend"); }} className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Account</button>
             </div>
           </AlertDialogHeader>
           <AlertDialogFooter></AlertDialogFooter>
