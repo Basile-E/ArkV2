@@ -249,3 +249,21 @@ fr.arkCatalog = {
   noTransfers: "Aucune demande de téléchargement.", cancel: "Annuler", reveal: "Afficher dans le dossier", serverRequest: "Demande serveur",
   state: { available: "Disponible", onDemand: "Sur demande", missing: "Absent", queued: "En attente", preparing: "Préparation serveur", ready: "Prêt sur le serveur", downloading: "Téléchargement", complete: "Terminé", failed: "Échec", cancelled: "Annulé" }
 };
+
+
+en.arkConnection = {
+  title: "Server connection", connected: "Connected", offline: "Offline", checking: "Checking…", reconnecting: "Reconnecting…",
+  instructions: "On the server PC, enable local network access in ArkV2 Server and copy its address. Both devices must be on the same trusted network.",
+  test: "Test & connect", testing: "Testing…", httpHint: "An IP address alone uses port 8787. HTTP is accepted for private IPv4 addresses; accounts and transfers are unencrypted. Use only on a trusted network.",
+  current: "Current", refresh: "Refresh", localAdmin: "Manage games in ArkV2 Server on the server PC.", openAdmin: "Open server administration",
+  restart: "Server found. ArkV2 is restarting to connect to {{url}}.", success: "Connected to {{url}}.",
+  offlineHint: "If the server is offline, check the address and allow ArkV2 Server through the Windows firewall for private networks. Your local library still works.",
+};
+fr.arkConnection = {
+  title: "Connexion au serveur", connected: "Connecté", offline: "Hors ligne", checking: "Vérification…", reconnecting: "Reconnexion…",
+  instructions: "Sur le PC serveur, active le réseau local dans ArkV2 Server et copie son adresse. Les deux appareils doivent être sur le même réseau de confiance.",
+  test: "Tester et connecter", testing: "Test en cours…", httpHint: "Une IP seule utilise le port 8787. HTTP est accepté pour les IPv4 privées : comptes et transferts ne sont pas chiffrés. Utilise uniquement un réseau de confiance.",
+  current: "Adresse actuelle", refresh: "Actualiser", localAdmin: "Gère les jeux dans ArkV2 Server sur le PC serveur.", openAdmin: "Ouvrir l’administration du serveur",
+  restart: "Serveur trouvé. ArkV2 redémarre pour se connecter à {{url}}.", success: "Connecté à {{url}}.",
+  offlineHint: "Si le serveur est hors ligne, vérifie son adresse et autorise ArkV2 Server dans le pare-feu Windows pour les réseaux privés. Ta bibliothèque locale reste accessible.",
+};

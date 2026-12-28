@@ -147,37 +147,54 @@ function createTransferManager({ origin, request = api, transfer = downloadPacka
     if (!item || item.owner !== key(token) || item.state !== "complete") return null;
     return item.filePath;
   }
-  return { add, list, cancel, completedPath };
+  return { add, list, cancel, completedPath, hasActive: () => [...jobs.values()].some(j => ["queued","preparing","downloading"].includes(j.state)) };
 }
 
 function registerArkCatalogHandlers() {
-  const { ipcMain, dialog, BrowserWindow, shell } = require("electron");
+  const { ipcMain, dialog, BrowserWindow, shell, app } = require("electron");
   const { API_URL, TIMESTAMP_FILE } = require("../core/config");
   const { getSettingsManager } = require("../core/settings");
   const manager = createTransferManager({ origin: API_URL });
+  const { probeServer, requestArkJson } = require("../core/ark-server");
+  let switching = false, choosingDestination = 0;
+  // Keep Ark account/catalog API calls in the native process. Chromium's LAN
+  // request permission and CORS do not interfere, and the origin is fixed here.
+  ipcMain.handle("arkv2-api-request", (_, route, options) => requestArkJson(API_URL, route, options));
   ipcMain.handle("arkv2-server-save", async (_, value) => {
-    const { normalizeServer } = require("../core/ark-server");
-    if (typeof value !== "string" || value.length > 1024) throw Error("Invalid server URL.");
-    const url = normalizeServer(value);
-    const dir = path.dirname(TIMESTAMP_FILE);
-    await fsp.mkdir(dir, { recursive: true });
-    const target = path.join(dir, "arkv2-server.json");
-    const temp = target + "." + crypto.randomUUID() + ".tmp";
+    if (switching) throw Error("A server connection is already in progress.");
+    if (manager.hasActive() || choosingDestination) throw Error("Finish or cancel active transfers before changing server.");
+    switching = true;
     try {
-      await fsp.writeFile(temp, JSON.stringify({ serverUrl: url }) + "\n", { flag: "wx", mode: 0o600 });
-      await fsp.rename(temp, target);
-    } finally { await fsp.unlink(temp).catch(() => {}); }
-    return url;
+      const { url, info } = await probeServer(value);
+      if (url === API_URL) { switching = false; return { url, info, restarting: false }; }
+      const dir = path.dirname(TIMESTAMP_FILE);
+      await fsp.mkdir(dir, { recursive: true });
+      const target = path.join(dir, "arkv2-server.json");
+      const temp = target + "." + crypto.randomUUID() + ".tmp";
+      try {
+        await fsp.writeFile(temp, JSON.stringify({ serverUrl: url }) + "\n", { flag: "wx", mode: 0o600 });
+        await fsp.rename(temp, target);
+      } finally { await fsp.unlink(temp).catch(() => {}); }
+      // config.js exports the origin for the native helpers via the environment.
+      // Set the new value before relaunch, so the old one cannot override the file.
+      process.env.ARKV2_SERVER_URL = url;
+      setTimeout(() => { app.isQuitting = true; app.relaunch(); app.quit(); }, 600);
+      return { url, info, restarting: true };
+    } catch (error) { switching = false; throw error; }
   });
   ipcMain.handle("ark-catalog-start", async (event, gameId, token) => {
+    if (switching) throw Error("Wait for the server connection to finish.");
     tokenCheck(token);
     if (!GAME_ID.test(gameId)) throw Error("Invalid game ID.");
     const defaultPath = getSettingsManager().getSetting("downloadDirectory");
     const options = { title: "Choose a destination for your ArkV2 game package", properties: ["openDirectory", "createDirectory"], ...(defaultPath ? { defaultPath } : {}) };
     const window = BrowserWindow.fromWebContents(event.sender);
-    const selected = await (window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options));
-    if (selected.canceled || !selected.filePaths[0]) return null;
-    return manager.add(gameId, token, selected.filePaths[0]);
+    choosingDestination++;
+    try {
+      const selected = await (window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options));
+      if (selected.canceled || !selected.filePaths[0]) return null;
+      return await manager.add(gameId, token, selected.filePaths[0]);
+    } finally { choosingDestination--; }
   });
   ipcMain.handle("ark-catalog-transfers", (_, token) => manager.list(token));
   ipcMain.handle("ark-catalog-cancel", (_, id, token) => manager.cancel(id, token));

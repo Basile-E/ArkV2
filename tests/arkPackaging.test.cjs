@@ -17,6 +17,7 @@ test("one ArkV2 version tag identifies distinct Mac and Windows server artifacts
   const mac=createDesktopConfig(base,{release:a,output:"dist/desktop/"+a.tag});
   assert.equal(mac.productName,"ArkV2"); assert.equal(mac.appId,"com.arkv2.desktop");
   assert.ok(mac.mac.artifactName.includes(a.tag));
+  assert.ok(mac.files.includes("server/network.cjs"));
   const win=createServerConfig({release:a,output:"dist/server",electronVersion:"40.10.6",icon:"icon.ico"});
   assert.equal(win.productName,"ArkV2 Server");
   assert.equal(win.appId,"com.arkv2.server");
@@ -32,6 +33,7 @@ test("portable server staging is independent of client and private data",t=>{
   assert.equal(pkg.main,"server/desktop/main.cjs");
   assert.equal(pkg.version,release.version);
   assert.ok(fs.existsSync(path.join(dir,"server","catalog.cjs")));
+  assert.ok(fs.existsSync(path.join(dir,"server","network.cjs")));
   assert.ok(fs.existsSync(path.join(dir,"server","dashboard","admin.html")));
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir,"server","version.json"),"utf8")).tag,release.tag);
   for(const name of ["data","games","public"]) assert.ok(!fs.existsSync(path.join(dir,"server",name)));

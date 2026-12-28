@@ -6,6 +6,7 @@ const crypto = require("node:crypto");
 const { promisify } = require("node:util");
 const { DatabaseSync } = require("node:sqlite");
 const { createCatalog } = require("./catalog.cjs");
+const { lanRequestAllowed } = require("./network.cjs");
 const scrypt = promisify(crypto.scrypt);
 
 const APP_ORIGINS = new Set([
@@ -58,7 +59,7 @@ async function body(req, limit = MAX_BODY) {
 
 function createServer({ dataDir, publicDir, allowRegistration = false,
   version = "12.4.2", gamesDir = path.join(dataDir, "games"),
-  adminToken = "", importOrigins = [], fetchImpl, updateRegistration, releaseTag = "dev" }) {
+  adminToken = "", importOrigins = [], fetchImpl, updateRegistration, releaseTag = "dev", lanMode = false }) {
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   fs.mkdirSync(publicDir, { recursive: true });
   fs.mkdirSync(gamesDir, { recursive: true, mode: 0o750 });
@@ -137,6 +138,10 @@ function createServer({ dataDir, publicDir, allowRegistration = false,
   const server = http.createServer({ requestTimeout: 24 * 60 * 60 * 1000, headersTimeout: 10000 }, async (req, res) => {
     req.setTimeout(15000, () => req.destroy());
     try {
+      const url = new URL(req.url, "http://arkv2.invalid");
+      const route = url.pathname;
+      if (lanMode && !lanRequestAllowed(req, route))
+        throw fail(403, "LAN access is limited to private IPv4 clients. Administration is available on the server PC only.");
       const origin = req.headers.origin;
       const ownOrigin = origin && (origin === "http://" + req.headers.host || origin === "https://" + req.headers.host);
       if (origin && !APP_ORIGINS.has(origin) && !ownOrigin) throw fail(403, "Origin not allowed.");
@@ -147,12 +152,10 @@ function createServer({ dataDir, publicDir, allowRegistration = false,
         res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, DELETE, OPTIONS");
       }
       if (req.method === "OPTIONS") { res.writeHead(204); res.end(); return; }
-      const url = new URL(req.url, "http://arkv2.invalid");
-      const route = url.pathname;
       const read = req.method === "GET" || req.method === "HEAD";
       if (read && (route === "/" || route === "/health")) {
         return json(res, 200, { service: "ArkV2", appVer: version,
-          registrationEnabled: allowRegistration, catalog: true, releaseTag }, req.method === "HEAD");
+          registrationEnabled: allowRegistration, catalog: true, releaseTag, localAdminOnly: lanMode }, req.method === "HEAD");
       }
       if (req.method === "POST" && ["/ark/v1/register", "/ark/v1/login"].includes(route)) {
         throttle(req);

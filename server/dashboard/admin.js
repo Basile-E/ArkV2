@@ -194,6 +194,48 @@ $("game-form").addEventListener("submit", async event => {
     }
   } finally { setSaving(false); }
 });
+let lanEnabled = false;
+async function loadNetwork() {
+  const network = await window.arkServerDesktop.network();
+  lanEnabled = network.enabled;
+  $("client-connection").hidden = false;
+  $("lan-state").textContent = lanEnabled ? "Activé · HTTP" : "PC uniquement";
+  $("lan-state").className = "status " + (lanEnabled ? "available" : "");
+  $("toggle-lan").textContent = lanEnabled ? "Désactiver le réseau local" : "Activer le réseau local";
+  $("toggle-lan").className = lanEnabled ? "secondary" : "";
+  $("lan-description").textContent = lanEnabled
+    ? "Sur le Mac, ouvre Services, colle une de ces adresses et clique sur Tester et connecter."
+    : "Active le réseau local pour connecter ton Mac directement, sans tunnel ni certificat.";
+  $("refresh-addresses").hidden = !lanEnabled;
+  const list = $("lan-addresses"); list.replaceChildren();
+  if (!lanEnabled) return;
+  if (!network.addresses.length) {
+    const empty = document.createElement("p"); empty.textContent = "Aucune adresse IPv4 privée détectée. Vérifie le Wi-Fi ou Ethernet, puis actualise."; list.append(empty);
+  }
+  for (const address of network.addresses) {
+    const row = document.createElement("div"); row.className = "connection-address";
+    const text = document.createElement("div");
+    const label = document.createElement("small"); label.textContent = address.name;
+    const url = document.createElement("code"); url.textContent = address.url;
+    text.append(label, url);
+    const copy = document.createElement("button"); copy.type = "button"; copy.className = "secondary"; copy.textContent = "Copier";
+    copy.addEventListener("click", async () => {
+      try { await window.arkServerDesktop.copyAddress(address.url); $("lan-message").textContent = "Adresse copiée : " + address.url; }
+      catch (error) { $("lan-message").textContent = error.message; }
+    });
+    row.append(text, copy); list.append(row);
+  }
+}
+$("toggle-lan").addEventListener("click", async () => {
+  $("toggle-lan").disabled = true;
+  try { await window.arkServerDesktop.setLan(!lanEnabled); }
+  catch (error) { $("lan-message").textContent = error.message; }
+  finally { $("toggle-lan").disabled = false; }
+});
+$("refresh-addresses").addEventListener("click", async () => {
+  try { await loadNetwork(); $("lan-message").textContent = "Adresses actualisées."; }
+  catch (error) { $("lan-message").textContent = error.message; }
+});
 async function loadSettings() {
   try {
     const settings = await request("/ark/v1/admin/settings");
@@ -207,6 +249,7 @@ async function loadSettings() {
       $("desktop-info").textContent = "Serveur local : " + location.origin + ". L’application reste active tant que le serveur tourne.";
       $("storage-path").textContent = desktop.gamesDir;
       $("import-origins").value = desktop.importOrigins.join("\n");
+      await loadNetwork();
     }
   } catch (error) { $("settings-message").textContent = error.message; }
 }

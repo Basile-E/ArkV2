@@ -57,7 +57,7 @@
     "dist-mac-app": "node scripts/package-mac-app.cjs",
     "dist-server-win": "node scripts/package-server-win.cjs",
     "version:ark": "node scripts/arkv2-version.cjs",
-    "test:server-admin": "node --test tests/arkServer.test.cjs tests/arkCatalog.test.cjs tests/arkAdmin.test.cjs tests/arkPackaging.test.cjs",
+    "test:server-admin": "node --test tests/arkServer.test.cjs tests/arkCatalog.test.cjs tests/arkAdmin.test.cjs tests/arkPackaging.test.cjs tests/arkLan.test.cjs",
     "test:startup": "node --test tests/startup.test.cjs tests/plugins.test.cjs tests/arkCatalog.test.cjs tests/protonDb.test.cjs"
   },
   "dependencies": {
@@ -145,6 +145,7 @@
     "files": [
       "build/**/*",
       "electron/**/*",
+      "server/network.cjs",
       "node_modules/**/*",
       "package.json"
     ],

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { API_URL } from "@/config/api";
 import { arkRequest as request, useArkSession, setArkSession } from "@/services/app/arkAccountService";
 import { applyStorage, collectStorage } from "@/services/library/libraryTransferService";
@@ -8,9 +9,13 @@ function safeOrganization(snapshot) {
   return { organization: Object.fromEntries(Object.entries(snapshot?.organization || {}).filter(([key, value]) => !key.startsWith("launch-with-trainer-") && typeof value === "string")) };
 }
 export default function ArkAccount() {
+  const { t } = useTranslation();
   const session = useArkSession();
   const [serverUrl, setServerUrl] = useState(API_URL);
   const [status, setStatus] = useState(null);
+  const [restarting, setRestarting] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [connectionMessage, setConnectionMessage] = useState(null);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -40,22 +45,44 @@ export default function ArkAccount() {
   return (
     <div className="space-y-6 text-foreground">
       <section className="space-y-3 rounded-xl border bg-card p-5">
-        <h2 className="text-lg font-semibold">Server</h2>
-        <p className="break-all font-mono text-sm">{API_URL}</p>
-        <form className="flex flex-wrap gap-2" onSubmit={event => {
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">{t("arkConnection.title")}</h2>
+          <span role="status" className={"rounded-full px-3 py-1 text-xs font-medium " + (status ? "bg-green-500/10 text-green-500" : "bg-muted text-muted-foreground")}>
+            {t("arkConnection." + (restarting ? "reconnecting" : status === null ? "checking" : status ? "connected" : "offline"))}
+          </span>
+        </div>
+        <p className="text-sm text-muted-foreground">{t("arkConnection.instructions")}</p>
+        <form className="flex flex-wrap gap-2" onSubmit={async event => {
           event.preventDefault();
-          run(async () => {
+          if (connecting || restarting) return;
+          setConnecting(true); setConnectionMessage(null);
+          try {
             const result = await window.electron.setArkServerUrl(serverUrl);
-            setMessage("Server saved: " + result + ". Quit and relaunch ArkV2 to connect.");
-          });
+            setServerUrl(result.url);
+            if (result.restarting) {
+              setRestarting(true);
+              setConnectionMessage({ text: t("arkConnection.restart", { url: result.url }) });
+            } else {
+              setStatus(result.info);
+              setConnectionMessage({ text: t("arkConnection.success", { url: result.url }) });
+            }
+          } catch (error) { setConnectionMessage({ text: error.message, error: true }); }
+          finally { setConnecting(false); }
         }}>
-          <input aria-label="ArkV2 server URL" className="min-w-0 flex-1 rounded-md border bg-background p-2 text-sm" required type="url" value={serverUrl} onChange={event => setServerUrl(event.target.value)} />
-          <button type="submit" className="rounded-md border px-3 py-2 text-sm" disabled={busy || serverUrl === API_URL}>Save server URL</button>
+          <input aria-label="ArkV2 server URL" className="min-w-[220px] flex-1 rounded-md border bg-background p-3 text-sm" required type="text" placeholder="192.168.1.50 or http://192.168.1.50:8787" value={serverUrl} onChange={event => setServerUrl(event.target.value)} />
+          <button type="submit" className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-50" disabled={busy || connecting || restarting || !serverUrl.trim()}>{t(connecting ? "arkConnection.testing" : "arkConnection.test")}</button>
         </form>
-        <p className="text-xs text-muted-foreground">Use HTTPS for a remote server or HTTP on localhost. Changes apply when you restart the app.</p>
-        <button type="button" className="rounded-md border px-3 py-2 text-sm" onClick={() => window.electron.openURL(API_URL + "/admin")}>Open server administration</button>
-        <p role="status">{status === null ? "Checking…" : status ? "Online" : "Offline — local mode available"}</p>
-        <button className="rounded-md border px-3 py-2" onClick={refresh}>Refresh</button>
+        {connectionMessage && <p role={connectionMessage.error ? "alert" : "status"} className={"rounded-md border p-3 text-sm " + (connectionMessage.error ? "border-red-500/30 text-red-500" : "border-green-500/30 text-green-500")}>{connectionMessage.text}</p>}
+        <p className="text-xs text-muted-foreground">{t("arkConnection.httpHint")}</p>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span className="break-all font-mono">{t("arkConnection.current")}: {API_URL}</span>
+          {status?.releaseTag && <span>· {status.releaseTag}</span>}
+          <button type="button" className="rounded-md border px-3 py-2 text-sm" disabled={busy || connecting || restarting} onClick={refresh}>{t("arkConnection.refresh")}</button>
+          {status?.localAdminOnly && !/^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::|$)/i.test(API_URL)
+            ? <span>{t("arkConnection.localAdmin")}</span>
+            : <button type="button" className="rounded-md border px-3 py-2 text-sm" onClick={() => window.electron.openURL(API_URL + "/admin")}>{t("arkConnection.openAdmin")}</button>}
+        </div>
+        {!status && status !== null && <p className="text-xs text-muted-foreground">{t("arkConnection.offlineHint")}</p>}
       </section>
       {!session ? (
         <form className="space-y-3 rounded-xl border bg-card p-5" onSubmit={event => { event.preventDefault(); authenticate("login"); }}>
@@ -63,8 +90,8 @@ export default function ArkAccount() {
           <label className="block text-sm">Username<input className="mt-1 block w-full rounded-md border bg-background p-2" value={username} onChange={event => setUsername(event.target.value)} autoComplete="username" required minLength={3} maxLength={32} /></label>
           <label className="block text-sm">Password<input className="mt-1 block w-full rounded-md border bg-background p-2" type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required minLength={12} maxLength={256} /></label>
           <div className="flex flex-wrap gap-2">
-            <button type="submit" className="rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50" disabled={busy || !status}>Sign in</button>
-            {status?.registrationEnabled && <button type="button" className="rounded-md border px-4 py-2 disabled:opacity-50" disabled={busy || username.length < 3 || password.length < 12} onClick={() => authenticate("register")}>Create account</button>}
+            <button type="submit" className="rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50" disabled={busy || connecting || restarting || !status}>Sign in</button>
+            {status?.registrationEnabled && <button type="button" className="rounded-md border px-4 py-2 disabled:opacity-50" disabled={busy || connecting || restarting || username.length < 3 || password.length < 12} onClick={() => authenticate("register")}>Create account</button>}
           </div>
           {status && !status.registrationEnabled && <p className="text-sm text-muted-foreground">Registration is disabled by the server operator.</p>}
         </form>

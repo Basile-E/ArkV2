@@ -58,6 +58,15 @@ export default function ArkServices() {
           {t("arkServices.localDescription")}
         </p>
       </section>
+      <section id="ark-server" className="scroll-mt-24 space-y-3">
+        <h2 className="flex items-center gap-2 text-xl font-semibold">
+          <Server className="h-5 w-5 text-primary" /> {t("arkServices.server")}
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {t("arkServices.serverDescription")}
+        </p>
+        <ArkAccount />
+      </section>
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {ARK_SERVICES.map(service => {
           const Icon = icons[service.icon];
@@ -105,15 +114,6 @@ export default function ArkServices() {
             </article>
           );
         })}
-      </section>
-      <section id="ark-server" className="scroll-mt-24 space-y-3">
-        <h2 className="flex items-center gap-2 text-xl font-semibold">
-          <Server className="h-5 w-5 text-primary" /> {t("arkServices.server")}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {t("arkServices.serverDescription")}
-        </p>
-        <ArkAccount />
       </section>
     </main>
   );

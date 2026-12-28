@@ -31,7 +31,7 @@ TAG="$(node scripts/arkv2-version.cjs)"
 open "$(find "dist/desktop/$TAG" -type d -name "ArkV2-$TAG.app" -print -quit)"
 ```
 
-Pour produire aussi un installateur DMG : `yarn dist-mac-app --dmg`. Le paquet ad-hoc est destiné au développement local, sans notarisation Apple. Déplacer `ArkV2-v0.1.0-<commit>.app` dans Applications pour la lancer depuis Finder sans terminal, Vite ou serveur. La configuration du serveur distant reste facultative. Ce paquet **n'inclut pas les helpers natifs historiques** de téléchargement/installation, notifications avancées, traduction, rapports de crash, suivi des succès et Highball ; pour ces fonctions, compiler le paquet complet. Les versions de test peuvent aussi être téléchargées dans les artifacts du workflow "ArkV2 desktop client and Windows server" lorsque son smoke test est réussi.
+Pour produire aussi un installateur DMG : `yarn dist-mac-app --dmg`. Le paquet ad-hoc est destiné au développement local, sans notarisation Apple. Déplacer `ArkV2-v0.1.1-<commit>.app` dans Applications pour la lancer depuis Finder sans terminal, Vite ou serveur. La configuration du serveur distant reste facultative. Ce paquet **n'inclut pas les helpers natifs historiques** de téléchargement/installation, notifications avancées, traduction, rapports de crash, suivi des succès et Highball ; pour ces fonctions, compiler le paquet complet. Les versions de test peuvent aussi être téléchargées dans les artifacts du workflow "ArkV2 desktop client and Windows server" lorsque son smoke test est réussi.
 
 ### Paquet complet
 
@@ -58,7 +58,7 @@ curl http://127.0.0.1:8787/health
 
 Ou sans Docker : `ARKV2_ALLOW_REGISTRATION=1 yarn server`. Le serveur utilise Node 22.13+ avec SQLite intégré (Node 24 recommandé). Dans l'application, ouvre l'onglet Services et crée un compte. Désactive ensuite les inscriptions : `ARKV2_ALLOW_REGISTRATION=0 docker compose up -d`. Les données sont persistées dans le volume `arkv2-data` (sans Docker : `server/data`). Sauvegarder la base via un arrêt propre du service ou un backup SQLite. Les sessions expirent après 24 h. Les mots de passe sont hachés avec scrypt et des sels uniques.
 
-Le serveur écoute uniquement sur loopback par défaut. Pour un serveur distant, utilise un reverse proxy HTTPS, conserve le port interne privé, limite les accès (VPN ou pare-feu) et sauvegarde les volumes. Cette implémentation est destinée à un usage personnel ou un petit réseau de confiance ; pas de récupération de mot de passe, 2FA, ni de durcissement complet pour un service public multi-utilisateur.
+Le serveur écoute uniquement sur loopback par défaut. Dans l’application serveur Windows, active le mode réseau local pour une connexion HTTP depuis un réseau privé de confiance. Pour un accès distant sur Internet, utilise plutôt un reverse proxy HTTPS, conserve le port interne privé, limite les accès (VPN ou pare-feu) et sauvegarde les volumes. Cette implémentation est destinée à un usage personnel ou un petit réseau de confiance ; pas de récupération de mot de passe, 2FA, ni de durcissement complet pour un service public multi-utilisateur.
 
 ## Configurer le client
 
@@ -68,7 +68,7 @@ Variable au lancement : `ARKV2_SERVER_URL=https://ark.example.net yarn start`. P
 {"serverUrl":"https://ark.example.net"}
 ```
 
-Redémarrer l'application. L'origine est partagée avec Electron, le renderer et les helpers. Une URL HTTP n'est autorisée que pour localhost/loopback. Par défaut : http://127.0.0.1:8787. Les anciennes informations d'authentification Ascendara ne sont pas utilisées.
+Redémarrer l'application. L'origine est partagée avec Electron, le renderer et les helpers. HTTP est autorisé pour localhost/loopback et les adresses IPv4 privées (10.x.x.x, 172.16–31.x.x et 192.168.x.x) ; HTTPS reste disponible pour un serveur distant. Dans Services, tu peux saisir une simple IP : le port 8787 est alors utilisé. **Tester et connecter** vérifie /health sans envoyer de mot de passe, enregistre l’adresse et redémarre automatiquement le client. Par défaut : http://127.0.0.1:8787. Les anciennes informations d'authentification Ascendara ne sont pas utilisées.
 
 ## Services et données
 
@@ -125,7 +125,7 @@ ARKV2_ALLOW_REGISTRATION=1 docker compose up -d --build
 - Conserve la clé admin dans un fichier `.env` local protégé ou un gestionnaire de secrets pour les prochains redémarrages. Sans clé, l’API d’administration reste désactivée.
 - Pour une installation sans Docker, utilise Node 24 et `ARKV2_ALLOW_REGISTRATION=1 ARKV2_ADMIN_TOKEN="$ARKV2_ADMIN_TOKEN" node server/server.cjs`. Défaut : `server/games`, données SQLite dans `server/data`. `ARKV2_DATA_DIR`, `ARKV2_PUBLIC_DIR` et `ARKV2_GAMES_DIR` sont configurables.
 
-Monte l’interface et l’API derrière ton reverse proxy HTTPS sur le réseau de confiance ; le port Compose n’est volontairement publié que sur loopback. Une alternative privée pour le tester depuis le Mac est un tunnel SSH : `ssh -L 8787:127.0.0.1:8787 utilisateur@ton-serveur` (garde la session ouverte), puis le client peut utiliser `http://127.0.0.1:8787`. N’expose pas le trafic authentifié en HTTP sur le LAN ou Internet.
+Monte l’interface et l’API derrière ton reverse proxy HTTPS sur le réseau de confiance ; le port Compose n’est volontairement publié que sur loopback. Une alternative privée pour le tester depuis le Mac est un tunnel SSH : `ssh -L 8787:127.0.0.1:8787 utilisateur@ton-serveur` (garde la session ouverte), puis le client peut utiliser `http://127.0.0.1:8787`. Pour l’EXE Windows, le mode LAN HTTP direct est décrit ci-dessous ; utilise-le seulement sur ton réseau privé de confiance et ne publie pas le port sur Internet.
 
 ### Catalogue
 
@@ -166,8 +166,8 @@ Configure `ARKV2_IMPORT_ORIGINS=https://packages.example.net` (plusieurs origine
 
 ### Côté client
 
-1. Dans **Services**, saisis l’origine HTTPS de ton serveur (ou loopback si tunnel), enregistre et relance ArkV2.
-2. Connecte ton compte ArkV2 ou crée-le tant que les inscriptions sont autorisées. Ensuite désactive `ARKV2_ALLOW_REGISTRATION` et redémarre le serveur.
+1. Dans **Services**, saisis l’adresse IP locale de ton serveur Windows (ou son origine HTTPS), puis clique **Tester et connecter**. ArkV2 vérifie le serveur et redémarre automatiquement si l’adresse change.
+2. Connecte ton compte ArkV2 ou crée-le tant que les inscriptions sont autorisées. Ensuite désactive les inscriptions depuis l’application Windows (ou `ARKV2_ALLOW_REGISTRATION` et redémarre en mode CLI/Docker).
 3. Ouvre **Catalogue serveur** depuis la navigation ou Services. Sélectionne un jeu et clique **Télécharger depuis le serveur** ; choisis le dossier de destination.
 4. Suis la préparation puis le transfert dans **Transferts serveur**. Le téléchargement continue pendant la navigation. Une fois terminé, ouvre son dossier et installe ou importe manuellement le jeu dans la bibliothèque.
 
@@ -181,7 +181,7 @@ Tests : `yarn test:selfhost` (comptes, catalogue, autorisation, file, intégrit�
 
 ## Versions ArkV2 et application serveur Windows
 
-Les distributions ArkV2 ont désormais un tag de version indépendant : `v0.1.0-<commit Git sur 8 caractères>`. Le numéro ArkV2 se trouve dans `server/version.json` ; le numéro hérité de l’application reste inchangé pour la compatibilité interne. Un build local non commité ajoute `-dirty`. Le bundle Finder et son ZIP portent ce tag, et le fichier exécutable serveur Windows également. Le nom interne de l’exécutable macOS et l’identifiant du bundle restent stables pour éviter de perturber le profil de bibliothèque. Les anciens scripts de compilation complète des helpers ne sont pas renommés par cette migration.
+Les distributions ArkV2 ont désormais un tag de version indépendant : `v0.1.1-<commit Git sur 8 caractères>`. Le numéro ArkV2 se trouve dans `server/version.json` ; le numéro hérité de l’application reste inchangé pour la compatibilité interne. Un build local non commité ajoute `-dirty`. Le bundle Finder et son ZIP portent ce tag, et le fichier exécutable serveur Windows également. Le nom interne de l’exécutable macOS et l’identifiant du bundle restent stables pour éviter de perturber le profil de bibliothèque. Les anciens scripts de compilation complète des helpers ne sont pas renommés par cette migration.
 
 ### Serveur Windows portable (recommandé sur un PC Windows x64)
 
@@ -194,13 +194,14 @@ Au premier lancement :
 - Les données sont conservées dans `%APPDATA%\ArkV2 Server`, indépendamment du nom ou de la version de l'EXE. Le dossier par défaut des jeux est `%APPDATA%\ArkV2 Server\games`. Sauvegarde ce dossier de profil et tes archives. Pour mettre à jour, arrête l’ancienne version puis lance le nouvel EXE ; n’exécute pas deux serveurs sur le même port.
 - Fermer la fenêtre masque le serveur dans la zone de notification ; utilise **Arrêter le serveur** dans le menu de l’icône pour quitter réellement. Si la zone de notification n’est pas disponible, la fermeture quitte l’application.
 
-La version portable écoute sur `127.0.0.1:8787`. Depuis le même PC, tu peux aussi ouvrir `http://127.0.0.1:8787/admin` dans un navigateur et te connecter avec la clé accessible via **Copier la clé admin**. Pour relier le Mac au PC Windows, utilise un reverse proxy HTTPS sur Windows, ou le serveur OpenSSH Windows configuré pour ton réseau de confiance et depuis le Mac :
+### Connexion directe Mac ↔ Windows sur le réseau local
 
-```bash
-ssh -L 8787:127.0.0.1:8787 utilisateur@adresse-du-pc-windows
-```
+1. Sur le PC Windows, lance ArkV2 Server et clique **Activer le réseau local** dans **Connexion des clients** ; confirme le redémarrage. Cette option est mémorisée et peut être désactivée à tout moment.
+2. L’interface affiche les adresses IPv4 privées du PC (Wi-Fi, Ethernet, etc.) avec leur port, par exemple `http://192.168.1.50:8787`. Si Windows demande l’accès réseau, autorise uniquement les **réseaux privés**. Si nécessaire, autorise le port TCP 8787 sur le profil privé du pare-feu Windows ; ne désactive pas le pare-feu.
+3. Sur le Mac, ouvre **Services**, colle l’adresse (ou saisis simplement `192.168.1.50`), puis clique **Tester et connecter**. Le client teste le serveur sans identifiants, enregistre l’adresse et redémarre si nécessaire.
+4. Connecte ton compte ArkV2 ou crée-le depuis Services si les inscriptions sont autorisées. Le catalogue et les transferts utilisent directement le serveur.
 
-Garde le tunnel ouvert puis configure `http://127.0.0.1:8787` dans **Services** sur le Mac. La communication authentifiée reste chiffrée hors loopback ; ne publie pas directement le port HTTP sur Internet.
+Le mode LAN de l’EXE écoute sur IPv4, refuse les clients hors plages privées et les requêtes utilisant un nom d’hôte inattendu. L’administration reste accessible uniquement depuis le PC serveur via sa fenêtre native ou `http://127.0.0.1:8787/admin`. Le serveur ne change pas automatiquement les règles du pare-feu ni du routeur. Les mots de passe et les transferts HTTP ne sont pas chiffrés : utilise un réseau privé de confiance, des identifiants dédiés, et **ne redirige pas le port 8787 sur Internet**. Si l’IP change (DHCP), copie la nouvelle adresse et reconnecte le client. Pour HTTPS avec un reverse proxy, désactive le mode LAN et configure le proxy vers le service loopback ; un tunnel SSH reste possible.
 
 Compilation sur Windows (pour le développement, pas nécessaire pour installer l’EXE) :
 

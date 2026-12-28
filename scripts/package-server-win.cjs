@@ -20,7 +20,7 @@ function prepareStage(release, staging = path.join(ROOT, ".cache", "arkv2-server
   if (fs.existsSync(staging)) fs.rmSync(staging, { recursive: true, force: true });
   const dir = path.join(staging, "server");
   fs.mkdirSync(dir, { recursive: true });
-  for (const file of ["server.cjs","catalog.cjs"])
+  for (const file of ["server.cjs","catalog.cjs","network.cjs"])
     fs.copyFileSync(path.join(ROOT,"server",file), path.join(dir,file));
   for (const folder of ["dashboard","desktop"])
     fs.cpSync(path.join(ROOT,"server",folder), path.join(dir,folder), { recursive:true });

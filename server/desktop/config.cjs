@@ -29,13 +29,15 @@ function loadConfig(root) {
   catch (error) {
     if (error.code !== "ENOENT") throw Error("Configuration ArkV2 Server illisible ; les données existantes sont conservées.");
     value = { adminToken: crypto.randomBytes(32).toString("hex"),
-      registrationEnabled: true, gamesDir: path.join(root, "games"), importOrigins: [] };
+      registrationEnabled: true, lanEnabled: false, gamesDir: path.join(root, "games"), importOrigins: [] };
     saveConfig(root, value);
   }
   if (!value || !/^[a-f0-9]{64}$/.test(value.adminToken) ||
       typeof value.registrationEnabled !== "boolean" ||
       typeof value.gamesDir !== "string" || !path.isAbsolute(value.gamesDir))
     throw Error("Configuration ArkV2 Server invalide.");
+  if (value.lanEnabled === undefined) value.lanEnabled = false; // Migrate existing installations safely.
+  if (typeof value.lanEnabled !== "boolean") throw Error("Configuration réseau invalide.");
   value.importOrigins = normalizeOrigins(value.importOrigins || []);
   fs.mkdirSync(value.gamesDir, { recursive: true });
   return value;

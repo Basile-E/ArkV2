@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Tray, Menu, nativeImage } = require("electron");
 const { createServer } = require("../server.cjs");
+const { lanAddresses } = require("../network.cjs");
 const { loadConfig, saveConfig, normalizeOrigins } = require("./config.cjs");
 const version = require("../version.json");
 const smoke = process.argv.includes("--ark-server-smoke");
@@ -28,9 +29,31 @@ function trusted(event) {
   if (!win || event.sender !== win.webContents || !frame || frame !== win.webContents.mainFrame || frame.url !== origin + "/admin")
     throw Error("Untrusted server administration window.");
 }
+function networkInfo() { return { enabled: config.lanEnabled, addresses: lanAddresses(server.address().port) }; }
 function registerIpc() {
   const guard = (channel, handler) => ipcMain.handle(channel, (event, ...args) => { trusted(event); return handler(...args); });
   guard("ark-server-desktop-session", () => ({ token: config.adminToken, gamesDir: config.gamesDir, importOrigins: config.importOrigins }));
+  guard("ark-server-desktop-network", networkInfo);
+  guard("ark-server-desktop-copy-address", value => {
+    if (!config.lanEnabled || !networkInfo().addresses.some(address => address.url === value))
+      throw Error("Adresse réseau indisponible. Actualise les adresses.");
+    clipboard.writeText(value);
+  });
+  guard("ark-server-desktop-lan", async enabled => {
+    if (typeof enabled !== "boolean") throw Error("Mode réseau invalide.");
+    if (enabled === config.lanEnabled) return false;
+    const answer = await dialog.showMessageBox(win, {
+      type: "warning", buttons: ["Annuler", enabled ? "Activer et redémarrer" : "Désactiver et redémarrer"],
+      defaultId: 0, cancelId: 0, title: "Réseau local",
+      message: enabled ? "Autoriser les clients ArkV2 de ton réseau local ?" : "Limiter le serveur à ce PC ?",
+      detail: enabled
+        ? "Le trafic HTTP (mots de passe et jeux compris) n’est pas chiffré. Utilise uniquement un réseau privé de confiance. L’administration reste locale. Les transferts actifs seront interrompus."
+        : "Les clients du réseau local ne pourront plus se connecter. Les transferts actifs seront interrompus."
+    });
+    if (answer.response !== 1) return false;
+    const next = { ...config, lanEnabled: enabled };
+    saveConfig(root, next); config = next; restart(); return true;
+  });
   guard("ark-server-desktop-open-storage", async () => {
     const error = await shell.openPath(config.gamesDir);
     if (error) throw Error(error);
@@ -72,10 +95,11 @@ function restart() {
 }
 async function start() {
   config = loadConfig(root);
+  if (smoke) config = { ...config, lanEnabled: true };
   server = createServer({
     dataDir: path.join(root, "data"), publicDir: path.join(root, "public"), gamesDir: config.gamesDir,
     adminToken: config.adminToken, allowRegistration: config.registrationEnabled, importOrigins: config.importOrigins,
-    releaseTag: version.tag || "v" + version.version,
+    releaseTag: version.tag || "v" + version.version, lanMode: config.lanEnabled,
     updateRegistration: enabled => {
       const next = { ...config, registrationEnabled: enabled };
       saveConfig(root, next); config = next;
@@ -83,7 +107,7 @@ async function start() {
   });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(smoke ? 0 : 8787, "127.0.0.1", resolve);
+    server.listen(smoke ? 0 : 8787, config.lanEnabled ? "0.0.0.0" : "127.0.0.1", resolve);
   });
   origin = "http://127.0.0.1:" + server.address().port;
   const icon = path.join(__dirname, "icon.ico");
@@ -118,6 +142,7 @@ async function smokeTest() {
   const ok = await win.webContents.executeJavaScript(`(async () => {
     const wait = async predicate => { for(let i=0;i<200;i++){if(predicate()) return true; await new Promise(r=>setTimeout(r,100))} return false; };
     if (!(await wait(() => !document.getElementById('dashboard').hidden))) return false;
+    if (!(await wait(() => !document.getElementById('client-connection').hidden && document.getElementById('lan-state').textContent.includes('Activé')))) return false;
     document.getElementById('add-game').click();
     const file = new File(['ArkV2 synthetic smoke test data'], 'Smoke Test.zip', {type:'application/zip'});
     const dt = new DataTransfer(); dt.items.add(file);
@@ -134,7 +159,9 @@ async function smokeTest() {
   if (!ok) throw Error("Admin window, upload or edit failed.");
   const manifest = JSON.parse(fs.readFileSync(path.join(config.gamesDir, "catalog.json"), "utf8"));
   if (manifest.games[0]?.title !== "Edited smoke fixture") throw Error("Catalog changes were not persisted.");
-  finishSmoke(true, "native Windows server, automatic admin login, upload and edit");
+  const info = await fetch(origin + "/health").then(res => res.json());
+  if (!info.localAdminOnly || server.address().address !== "0.0.0.0") throw Error("LAN mode was not enabled.");
+  finishSmoke(true, "native Windows server, LAN mode, automatic admin login, upload and edit");
 }
 function finishSmoke(ok, message) {
   fs.mkdirSync(root, { recursive: true });

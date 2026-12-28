@@ -23,6 +23,7 @@ const preloadIpc = createPreloadIpcTransport(ipcRenderer);
 contextBridge.exposeInMainWorld("electron", {
   getArkServerUrl: () => ipcRenderer.sendSync("arkv2-server-origin"),
   setArkServerUrl: value => ipcRenderer.invoke("arkv2-server-save", value),
+  arkApiRequest: (route, options) => ipcRenderer.invoke("arkv2-api-request", route, options),
   arkCatalog: {
     start: (id, token) => ipcRenderer.invoke("ark-catalog-start", id, token),
     transfers: token => ipcRenderer.invoke("ark-catalog-transfers", token),

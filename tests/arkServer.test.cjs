@@ -6,7 +6,7 @@ const os = require("node:os");
 const { createServer } = require("../server/server.cjs");
 const { normalizeServer, resolveServer } = require("../electron/modules/core/ark-server");
 
-test("server configuration rejects upstream origins and insecure remote transport", () => {
+test("server configuration rejects upstream origins and public HTTP transport", () => {
   assert.equal(normalizeServer(), "http://127.0.0.1:8787");
   assert.equal(normalizeServer("https://ark.example.local/"), "https://ark.example.local");
   for (const bad of ["https://api.ascendara.app", "http://example.org", "https://user:pw@example.org", "https://example.org/api"])

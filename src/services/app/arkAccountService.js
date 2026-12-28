@@ -9,6 +9,7 @@ const getSession = () => currentSession;
 export function setArkSession(value) { currentSession = value; for (const listener of listeners) listener(); }
 export function useArkSession() { return useSyncExternalStore(subscribe, getSession); }
 export async function arkRequest(path, { method = "GET", data, token } = {}) {
+  if (globalThis.window?.electron?.arkApiRequest) return window.electron.arkApiRequest(path, { method, data, token });
   const response = await fetch(API_URL + path, {
     method,
     headers: {

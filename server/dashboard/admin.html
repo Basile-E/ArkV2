@@ -26,6 +26,17 @@
     </section>
     <section id="dashboard" hidden>
       <div class="heading"><div><h1>Gestion des jeux</h1><p>Catalogue et file de préparation sur ton serveur.</p></div><div class="actions"><button id="refresh" class="secondary">Actualiser</button><button id="logout" class="secondary">Déconnexion</button></div></div>
+      <section id="client-connection" class="panel connection-panel" hidden>
+        <div class="section-title"><h2>Connexion des clients</h2><span id="lan-state" class="status"></span></div>
+        <p id="lan-description"></p>
+        <div class="connection-addresses" id="lan-addresses"></div>
+        <div class="actions left">
+          <button type="button" id="toggle-lan">Activer le réseau local</button>
+          <button type="button" class="secondary" id="refresh-addresses">Actualiser les adresses</button>
+        </div>
+        <p class="fine">HTTP non chiffré : réseau privé de confiance uniquement. Si Windows le demande, autorise l’accès sur les réseaux privés. Ne redirige pas le port 8787 sur Internet.</p>
+        <p id="lan-message" class="fine" role="status"></p>
+      </section>
       <div class="stats">
         <div class="panel"><span>Jeux disponibles</span><strong id="available">—</strong></div>
         <div class="panel"><span>À préparer</span><strong id="ondemand">—</strong></div>
