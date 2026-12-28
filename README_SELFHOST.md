@@ -31,7 +31,7 @@ TAG="$(node scripts/arkv2-version.cjs)"
 open "$(find "dist/desktop/$TAG" -type d -name "ArkV2-$TAG.app" -print -quit)"
 ```
 
-Pour produire aussi un installateur DMG : `yarn dist-mac-app --dmg`. Le paquet ad-hoc est destiné au développement local, sans notarisation Apple. Déplacer `ArkV2-v0.1.2-<commit>.app` dans Applications pour la lancer depuis Finder sans terminal, Vite ou serveur. La configuration du serveur distant reste facultative. Ce paquet **n'inclut pas les helpers natifs historiques** de téléchargement/installation, notifications avancées, traduction, rapports de crash, suivi des succès et Highball ; pour ces fonctions, compiler le paquet complet. Les versions distribuées sont disponibles dans [Releases ArkV2](https://github.com/Basile-E/ArkV2/releases), dès leur publication depuis chaque machine native. Les builds nouveaux sont générés localement.
+Pour produire aussi un installateur DMG : `yarn dist-mac-app --dmg`. Le paquet ad-hoc est destiné au développement local, sans notarisation Apple. Déplacer `ArkV2-v0.1.2-<commit>.app` dans Applications pour la lancer depuis Finder sans terminal, Vite ou serveur. La configuration du serveur distant reste facultative. Ce paquet **n'inclut pas les helpers natifs historiques** de téléchargement/installation, notifications avancées, traduction, rapports de crash, suivi des succès et Highball ; pour ces fonctions, compiler le paquet complet. Les versions distribuées sont disponibles dans [Releases ArkV2](https://github.com/Basile-E/ArkV2/releases), dès leur publication depuis chaque machine native. Le client macOS reste construit localement.
 
 ### Paquet complet
 
@@ -183,16 +183,16 @@ Tests : `yarn test:selfhost` (comptes, catalogue, autorisation, file, intégrit�
 
 Les distributions ArkV2 ont désormais un tag de version indépendant : `v0.1.2-<commit Git sur 8 caractères>`. Le numéro ArkV2 se trouve dans `server/version.json` ; le numéro hérité de l’application reste inchangé pour la compatibilité interne. Un build local non commité ajoute `-dirty`. Le bundle Finder et son ZIP portent ce tag, et le fichier exécutable serveur Windows également. Le nom interne de l’exécutable macOS et l’identifiant du bundle restent stables pour éviter de perturber le profil de bibliothèque. Les anciens scripts de compilation complète des helpers ne sont pas renommés par cette migration.
 
-### Publication locale dans GitHub Releases
+### Publication dans GitHub Releases
 
-GitHub ne compile plus les releases. Le packager léger réutilise Electron officiel précompilé (version verrouillée dans yarn.lock, ZIP vérifié par SHA-256). Il compile seulement l'interface et assemble les ressources dans des ZIP. Python 3, Node 24, Yarn Classic et GitHub CLI authentifié sont nécessaires sur la machine de publication.
+GitHub Actions publie uniquement le serveur Windows x64 et son SHA-256 en préversion sur main lors des changements du serveur ou de son packaging. Le workflow server-release.yml peut aussi être lancé manuellement sur main. Aucun client macOS n’est construit par ce workflow. Le packager léger réutilise Electron officiel précompilé (version verrouillée dans yarn.lock, ZIP vérifié par SHA-256). Il compile seulement l'interface et assemble les ressources dans des ZIP. Python 3, Node 24, Yarn Classic et GitHub CLI authentifié sont nécessaires sur la machine de publication.
 
 ```bash
 yarn install --frozen-lockfile
 yarn release:local
 ```
 
-Sur Linux, les deux cibles Windows x64 (serveur) et macOS ARM64 (client) peuvent être assemblées sans Electron Builder ni Wine. Pour macOS, il faut un outil de signature ad-hoc : codesign sur Mac ou rcodesign sur Linux, fourni via ARKV2_MAC_SIGNER. Le paquet n'est pas notarisé. Sur chaque plateforme native, la cible correspondante est utilisée par défaut. `--target=win32-x64`, `--target=darwin-arm64` ou `--target=darwin-x64` permet de choisir une cible. `--build-only` assemble sans publier ; `--upload-only` vérifie puis publie les archives existantes. Les archives sont sous dist/portable/<tag>/ avec leurs empreintes SHA-256. Aucun test ni build GitHub n'est déclenché. Les fonctions qui nécessitent les anciens helpers natifs demeurent indisponibles dans le client léger. Une vérification de démarrage sur chaque plateforme est nécessaire.
+Sur Linux, les deux cibles Windows x64 (serveur) et macOS ARM64 (client) peuvent être assemblées sans Electron Builder ni Wine. Pour macOS, il faut un outil de signature ad-hoc : codesign sur Mac ou rcodesign sur Linux, fourni via ARKV2_MAC_SIGNER. Le paquet n'est pas notarisé. Sur chaque plateforme native, la cible correspondante est utilisée par défaut. `--target=win32-x64`, `--target=darwin-arm64` ou `--target=darwin-x64` permet de choisir une cible. `--build-only` assemble sans publier ; `--upload-only` vérifie puis publie les archives existantes. Les archives sont sous dist/portable/<tag>/ avec leurs empreintes SHA-256. La commande locale ne déclenche aucun workflow. Les fonctions qui nécessitent les anciens helpers natifs demeurent indisponibles dans le client léger. Une vérification de démarrage sur chaque plateforme est nécessaire.
 
 ### Serveur Windows portable (recommandé sur un PC Windows x64)
 
