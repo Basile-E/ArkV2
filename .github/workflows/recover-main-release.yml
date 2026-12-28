@@ -1,0 +1,19 @@
+name: Publish already compiled ArkV2 Windows package
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/recover-main-release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recover:
+    if: github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/publish-desktop.yml
+    with:
+      source_run: '52377164178'
+      source_sha: d7a6dff9a1b22998081cc91bd213a9763fff7d1f
+      platforms: windows

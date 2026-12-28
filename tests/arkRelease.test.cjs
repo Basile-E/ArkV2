@@ -36,28 +36,38 @@ function fakeGit({tagSha=null,hasPrevious=true}={}) {
 }
 function fakeGh({release=null,interrupt=false,remoteSha=sha}={}) {
   const calls=[];
-  let state=release;
+  let state=release, ref=release&&!release.isDraft?remoteSha:null;
   const gh=args=>{
     calls.push(args);
     if(args[0]==="api"){
-      if(args[1].includes("/git/ref/tags/"))return JSON.stringify({object:{type:"commit",sha:remoteSha}});
-      assert.equal(args[1],"repos/"+repo+"/releases?per_page=100");
-      return state?JSON.stringify(state):"";
+      if(args[1].includes("/git/ref/tags/")){
+        if(!ref)throw Error("HTTP 404: Not Found");
+        return JSON.stringify({object:{type:"commit",sha:ref}});
+      }
+      if(args[1]==="--method"&&args[2]==="POST"){
+        assert.equal(args[3],"repos/"+repo+"/git/refs");
+        assert.ok(args.includes("ref=refs/tags/"+tag)); assert.ok(args.includes("sha="+sha));
+        ref=remoteSha; return "{}";
+      }
+      throw Error("Unexpected API call: "+args.join(" "));
     }
     const [command,subcommand,target]=args;
     assert.equal(command,"release"); assert.equal(target,tag);
     assert.deepEqual(args.slice(-2),["--repo",repo]);
-    if(subcommand==="create"){
-      assert.equal(state,null); assert.ok(args.includes("--draft"));
-      assert.equal(args[args.indexOf("--target")+1],sha);
-      state={tagName:tag,targetCommitish:sha,isDraft:true,isPrerelease:false,assets:[]};
+    if(subcommand==="view"){
+      if(!state)throw Error("release not found");
+      return JSON.stringify(state);
+    }else if(subcommand==="create"){
+      assert.equal(state,null); assert.ok(args.includes("--draft"));assert.ok(args.includes("--verify-tag"));assert.equal(ref,sha);
+      // GitHub may report the branch name even when tag was created explicitly.
+      state={tagName:tag,targetCommitish:"main",isDraft:true,isPrerelease:false,assets:[]};
     }else if(subcommand==="upload"){
       if(interrupt)throw Error("Upload interrupted.");
       const file=args[3],name=path.basename(file),existing=state.assets.find(a=>a.name===name);
       if(existing){assert.ok(args.includes("--clobber"));assert.notEqual(existing.state,"uploaded");state.assets=state.assets.filter(a=>a!==existing);}
       state.assets.push({name,size:fs.statSync(file).size,state:"uploaded",digest:"sha256:"+crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex")});
     }else if(subcommand==="edit"){
-      assert.ok(args.includes("--draft=false"));
+      assert.ok(args.includes("--draft=false"));assert.ok(args.includes("--verify-tag"));assert.equal(ref,sha);
       state.isDraft=false; state.isPrerelease=args.includes("--prerelease");
       assert.ok(args.includes(state.isPrerelease?"--latest=false":"--latest"));
     }else throw Error("Unexpected gh call: "+args.join(" "));
@@ -117,4 +127,12 @@ test("wrong tag, asset conflict and uploaded-file mismatch stop without replacem
   fs.appendFileSync(f.win,"changed");
   await assert.rejects(()=>publishRelease(args),/does not match/);
   assert.equal(h.state().assets.length,2);
+});
+
+test("an existing draft reporting main is resumed with the exact source tag",async t=>{
+  const f=fixture(t),h=fakeGh({release:{tagName:tag,targetCommitish:"main",isDraft:true,isPrerelease:false,assets:[]}});
+  const result=await publishRelease({root:f.root,sha,repo,git:fakeGit().git,gh:h.gh,platforms:["windows"]});
+  assert.equal(result.complete,false);assert.equal(h.state().isDraft,false);
+  assert.ok(h.calls.some(c=>c[0]==="api"&&c.includes("POST")));
+  assert.ok(!h.calls.some(c=>c[0]==="release"&&c[1]==="create"));
 });

@@ -92,9 +92,16 @@ function releaseNotes({ tag, sha, assets, git = gitCommand, runUrl, tested = fal
 function checkState(release, tag, sha) {
   const names = PLATFORMS.flatMap(p => validNames(tag,p));
   const allowed = new Set([...names,...names.map(n=>n+".sha256")]);
-  if (!release || release.tagName !== tag || release.targetCommitish !== sha ||
-      typeof release.isDraft !== "boolean" || typeof release.isPrerelease !== "boolean" ||
-      !Array.isArray(release.assets)) throw Error("Unexpected release tag, target or state. Manual review required.");
+  // targetCommitish is not authoritative when a real Git tag exists: GitHub
+  // may report the default branch. The tag is verified separately before any
+  // upload and after publication.
+  if (!release || release.tagName !== tag || typeof release.isDraft !== "boolean" ||
+      typeof release.isPrerelease !== "boolean" || !Array.isArray(release.assets)) {
+    const summary = release && {tagName:release.tagName,targetCommitish:release.targetCommitish,isDraft:release.isDraft,isPrerelease:release.isPrerelease,assetCount:release.assets?.length};
+    throw Error("Unexpected release metadata: " + JSON.stringify(summary));
+  }
+  if (release.isDraft && release.targetCommitish && ![sha,"main","refs/heads/main"].includes(release.targetCommitish))
+    throw Error("Unexpected draft target: " + release.targetCommitish);
   const seen = new Set();
   for (const asset of release.assets) {
     if (!allowed.has(asset.name) || seen.has(asset.name)) throw Error("Unexpected or duplicate release asset: " + asset.name);
@@ -128,31 +135,47 @@ async function publishRelease({ root, sha, repo, platforms = PLATFORMS, gh = def
   if (tagSha && tagSha !== sha) throw Error("Release tag already points to a different commit.");
   const runGh = args => gh([...args, "--repo", repo]);
   const view = () => {
-    const raw = gh(["api", "repos/" + repo + "/releases?per_page=100", "--paginate", "--jq",
-      '.[] | select(.tag_name == "' + tag + '") | {tagName:.tag_name,targetCommitish:.target_commitish,isDraft:.draft,isPrerelease:.prerelease,assets:.assets} | @json']);
-    const matches = raw ? raw.split("\n").filter(Boolean).map(line => JSON.parse(line)) : [];
-    if (matches.length > 1) throw Error("Multiple releases use this tag. Manual review required.");
-    return matches[0] || null;
+    try {
+      return JSON.parse(runGh(["release","view",tag,"--json","tagName,targetCommitish,isDraft,isPrerelease,assets"]));
+    } catch (error) {
+      // The CLI handles drafts as well as published releases.
+      if (!/release not found|HTTP 404|not found.*release/i.test(String(error.message))) throw error;
+      return null;
+    }
   };
+  function remoteTag() {
+    try {
+      let object = JSON.parse(gh(["api","repos/"+repo+"/git/ref/tags/"+tag])).object;
+      for (let depth=0; object?.type === "tag" && depth<5; depth++)
+        object = JSON.parse(gh(["api","repos/"+repo+"/git/tags/"+object.sha])).object;
+      if (object?.type !== "commit") throw Error("Release tag does not resolve to a commit.");
+      return object.sha;
+    } catch(error) {
+      if (/HTTP 404|Not Found/i.test(String(error.message))) return null;
+      throw error;
+    }
+  }
+  function ensureTag() {
+    const existing = remoteTag();
+    if (existing && existing !== sha) throw Error("Remote release tag points to a different commit.");
+    if (!existing) gh(["api","--method","POST","repos/"+repo+"/git/refs","-f","ref=refs/tags/"+tag,"-f","sha="+sha]);
+    if (remoteTag() !== sha) throw Error("Could not verify the exact source tag.");
+  }
   const notesFile = path.join(root, "release-notes.md");
   function writeNotes(assets) {
     fs.writeFileSync(notesFile, releaseNotes({ tag, sha, assets, git, runUrl, tested }));
   }
   let release = view();
+  // Establish the exact version tag first. Never point a release at a moving
+  // branch, and never require a personal token to publish from main.
+  if (release) checkState(release,tag,sha);
+  ensureTag();
   if (!release) {
     writeNotes(binaries);
-    runGh(["release", "create", tag, "--draft", "--target", sha, "--title", "ArkV2 " + tag, "--notes-file", notesFile]);
+    runGh(["release", "create", tag, "--draft", "--verify-tag", "--title", "ArkV2 " + tag, "--notes-file", notesFile]);
     release = view();
   }
   checkState(release, tag, sha);
-  // A published release has a real tag. Verify the current remote ref, even
-  // if the sibling publisher created it after this runner checked out source.
-  if (!release.isDraft) {
-    let object = JSON.parse(gh(["api","repos/"+repo+"/git/ref/tags/"+tag])).object;
-    for (let depth=0; object?.type === "tag" && depth<5; depth++)
-      object = JSON.parse(gh(["api","repos/"+repo+"/git/tags/"+object.sha])).object;
-    if (object?.type !== "commit" || object.sha !== sha) throw Error("Published release tag points to a different commit.");
-  }
   const wasPublic = !release.isDraft;
   let changed = false;
   for (const file of files) {
@@ -169,13 +192,13 @@ async function publishRelease({ root, sha, repo, platforms = PLATFORMS, gh = def
   const complete = available.length === 2;
   if (!wasPublic || changed || release.isPrerelease === complete) {
     writeNotes(available);
-    runGh(["release", "edit", tag, "--notes-file", notesFile, "--draft=false",
+    runGh(["release", "edit", tag, "--notes-file", notesFile, "--draft=false", "--verify-tag",
       complete ? "--prerelease=false" : "--prerelease",
       complete ? "--latest" : "--latest=false"]);
   }
   release = view();
   checkState(release,tag,sha);
-  if (release.isDraft || release.isPrerelease === complete) throw Error("Release was not published with the expected status.");
+  if (release.isDraft || release.isPrerelease === complete || remoteTag() !== sha) throw Error("Release was not published with the expected status or tag.");
   for (const file of files) verifyUploaded(release.assets.find(a=>a.name===file.name),file);
   return { tag, alreadyPublished: wasPublic && !changed, complete };
 }
