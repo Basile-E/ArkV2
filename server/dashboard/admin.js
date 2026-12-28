@@ -1,7 +1,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 let token = "", catalog = [], allowedOrigins = [], timer, busy = false, editor = null, saving = false, uploadRequest = null, desktop = null;
-const labels = { available: "Disponible", onDemand: "À préparer", missing: "Absent", queued: "En attente", preparing: "Préparation", ready: "Prêt", failed: "Échec", cancelled: "Annulé", sending: "Envoi au client", sent: "Envoyé", interrupted: "Envoi interrompu" };
+const labels = { available: "Disponible", onDemand: "Import distant", missing: "Absent", queued: "En attente", preparing: "Préparation", ready: "Prêt", failed: "Échec", cancelled: "Annulé", sending: "Envoi au client", sent: "Envoyé", interrupted: "Envoi interrompu" };
 function size(bytes) { if (bytes == null) return "—"; if (bytes < 1024) return bytes + " o"; const i = Math.min(4, Math.floor(Math.log(bytes) / Math.log(1024))); return (bytes / 1024 ** i).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " " + ["o","Kio","Mio","Gio","Tio"][i]; }
 async function request(path, method = "GET", data) {
   const response = await fetch(path, { method, headers: { Authorization: "Bearer " + token, ...(data === undefined ? {} : { "Content-Type": "application/json" }) }, body: data === undefined ? undefined : JSON.stringify(data), cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000) });
@@ -12,7 +12,6 @@ async function request(path, method = "GET", data) {
 function cell(row, value) { const td = row.insertCell(); if (value instanceof Node) td.append(value); else td.textContent = value; return td; }
 function badge(state) { const node = document.createElement("span"); node.className = "status " + state; node.textContent = labels[state] || state; return node; }
 function empty(body, count, value) { const row = body.insertRow(), td = cell(row, value); td.colSpan = count; }
-let pendingGames = new Set();
 function renderGames() {
   const body = $("games"); body.replaceChildren();
   const search = $("filter").value.trim().toLocaleLowerCase();
@@ -22,17 +21,6 @@ function renderGames() {
     small.textContent = game.fileName; first.append(small);
     cell(row, size(game.bytes)); cell(row, game.steamAppId || "—"); cell(row, badge(game.state));
     const action = cell(row, "");
-    if (game.state === "onDemand") {
-      const btn=document.createElement("button");
-      btn.type="button"; btn.disabled=pendingGames.has(game.id);
-      btn.textContent=btn.disabled?"En préparation…":"Préparer";
-      btn.onclick=async()=>{
-        btn.disabled=true;
-        try { await request("/ark/v1/admin/prepare","POST",{gameId:game.id}); await refresh(); }
-        catch(e){ $("settings-message").textContent=e.message; btn.disabled=false; }
-      };
-      action.append(btn);
-    }
     if (game.discovered) { if (!action.children.length) action.textContent="Détecté automatiquement"; continue; }
     const edit = document.createElement("button"); edit.type = "button"; edit.className = "secondary action-button"; edit.textContent = "Modifier";
     edit.addEventListener("click", async () => {
@@ -68,7 +56,6 @@ async function refresh() {
     const data = await request("/ark/v1/admin/catalog");
     if (token !== currentToken) return;
     catalog = data.games;
-    pendingGames=new Set(data.jobs.filter(j=>["queued","preparing"].includes(j.state)).map(j=>j.gameId));
     allowedOrigins = data.importOrigins || [];
     $("available").textContent = data.games.filter(g => g.state === "available").length;
     $("ondemand").textContent = data.games.filter(g => g.state === "onDemand").length;

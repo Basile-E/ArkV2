@@ -25,7 +25,7 @@
       <p id="login-error" role="alert"></p>
     </section>
     <section id="dashboard" hidden>
-      <div class="heading"><div><h1>Gestion des jeux</h1><p>Catalogue et file de préparation sur ton serveur.</p></div><div class="actions"><button id="refresh" class="secondary">Actualiser</button><button id="logout" class="secondary">Déconnexion</button></div></div>
+      <div class="heading"><div><h1>Gestion des jeux</h1><p>Catalogue et transferts du serveur.</p></div><div class="actions"><button id="refresh" class="secondary">Actualiser</button><button id="logout" class="secondary">Déconnexion</button></div></div>
       <section id="client-connection" class="panel connection-panel" hidden>
         <div class="section-title"><h2>Connexion des clients</h2><span id="lan-state" class="status"></span></div>
         <p id="lan-description"></p>
@@ -39,7 +39,7 @@
       </section>
       <div class="stats">
         <div class="panel"><span>Jeux disponibles</span><strong id="available">—</strong></div>
-        <div class="panel"><span>À préparer</span><strong id="ondemand">—</strong></div>
+        <div class="panel"><span>Imports distants</span><strong id="ondemand">—</strong></div>
         <div class="panel"><span>Demandes actives</span><strong id="active">—</strong></div>
       </div>
       <p id="error" role="alert"></p>
@@ -73,7 +73,7 @@
       </section>
       <section class="panel">
         <h2>Demandes des clients</h2>
-        <p>Préparation sur le serveur, puis téléchargement autorisé vers le client.</p>
+        <p>Transfert direct des jeux vers les clients.</p>
         <div class="table-wrap"><table><thead><tr><th>Jeu</th><th>Compte</th><th>État</th><th>Progression</th><th>Action</th></tr></thead><tbody id="jobs"></tbody></table></div>
       </section>
     </section>

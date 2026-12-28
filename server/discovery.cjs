@@ -2,9 +2,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { Readable } = require("node:stream");
-const { pipeline } = require("node:stream/promises");
-const { createGzip } = require("node:zlib");
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 const ignored = /^(?:\.|_?commonredist$|_?redists?$|directx$|prerequisites?$|vcredist$|dotnet$|support$|redistributables?$)/i;
 const helper = /^(?:setup|install|unins|uninstall|dxsetup|vc_?redist|crash|unitycrashhandler|easyanticheat|beservice|updater|launcher)(?:[._ -]|\d|$)/i;
@@ -112,7 +109,7 @@ function discover(roots, isPackage, primary, limit = 5000) {
           }
           const id="folder-"+hash(root+"\0"+folder).slice(0,32);
           const label=name.replace(/[\\/:*?"<>|\x00-\x1f]/g,"-").slice(0,100).replace(/^\.+/,"")||"Game";
-          entries.push({id,title:name,file:"Ark-"+label+"-"+id.slice(-8)+".tar.gz",root,folder,source:null,steamAppId,description:"Detected installation: "+exe,platform:"Windows",discovered:true});
+          entries.push({id,title:name,file:label,root,folder,source:null,steamAppId,description:"Detected installation: "+exe,platform:"Windows",discovered:true});
           return;
         }
         for (const f of files) if (!/\.(exe|msi)$/i.test(f) && entries.length<limit) addArchive(path.join(folder,f));
@@ -148,55 +145,8 @@ function folderFiles(root, folder) {
   visit(dir, 0);
   return result.sort((a,b) => a.rel.localeCompare(b.rel));
 }
-function cacheInfo(root, folder, cacheDir) {
-  const files = folderFiles(root, folder);
-  const bytes = files.reduce((n,f) => n + f.size, 0);
-  if (!files.length || bytes > 1024 ** 4) throw Error("Installation is empty or too large.");
-  const key = hash(JSON.stringify([root, folder, files]));
-  return { files, bytes, file: path.join(cacheDir, key + ".tar.gz") };
-}
-function header(name, size, type = "0") {
-  const b = Buffer.alloc(512);
-  const put = (value, offset, length) => b.write(value, offset, length, "utf8");
-  const oct = (n, width) => n.toString(8).padStart(width-1,"0") + "\0";
-  put(name,0,100); put(oct(0o644,8),100,8); put(oct(0,8),108,8); put(oct(0,8),116,8);
-  put(oct(size,12),124,12); put(oct(0,12),136,12); b.fill(32,148,156); put(type,156,1); put("ustar\0",257,6); put("00",263,2);
-  put(b.reduce((a,v)=>a+v,0).toString(8).padStart(6,"0")+"\0 ",148,8); return b;
-}
-function paxRecord(key, value) {
-  const body = key + "=" + value + "\n"; let length = Buffer.byteLength(body) + 2;
-  for (;;) { const size = Buffer.byteLength(body) + String(length).length + 1; if (size === length) return Buffer.from(length+" "+body); length=size; }
-}
-async function archiveFolder(root, info, target, signal, progress) {
-  async function* chunks() {
-    let done=0;
-    for (const file of info.files) {
-      signal.throwIfAborted();
-      const name=file.rel.split(path.sep).join("/");
-      const large = file.size > 0o77777777777;
-      const pax=Buffer.concat([paxRecord("path", name), ...(large ? [paxRecord("size", String(file.size))] : [])]);
-      yield header("PaxHeader",pax.length,"x"); yield pax; yield Buffer.alloc((512-pax.length%512)%512);
-      yield header("file",large ? 0 : file.size);
-      const full=path.join(root,file.rel);
-      const real=fs.realpathSync(full);
-      if (!within(root,real)||real!==full||fs.lstatSync(full).isSymbolicLink()) throw Error("Installation changed.");
-      const handle=await fs.promises.open(full,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW||0));
-      try {
-        const st=await handle.stat();
-        if (!st.isFile()||st.size!==file.size||st.mtimeMs!==file.mtime) throw Error("Installation changed.");
-        for await(const chunk of handle.createReadStream({autoClose:false})) { signal.throwIfAborted(); done+=chunk.length; progress(done); yield chunk; }
-        const after=await handle.stat();
-        if(after.size!==file.size||after.mtimeMs!==file.mtime) throw Error("Installation changed.");
-      } finally { await handle.close(); }
-      yield Buffer.alloc((512-file.size%512)%512);
-    }
-    yield Buffer.alloc(1024);
-  }
-  await pipeline(Readable.from(chunks()),createGzip({level:1}),fs.createWriteStream(target,{flags:"wx",mode:0o600}),{signal});
-}
-module.exports={discover,safeFile,within,cacheInfo,archiveFolder};
-
-// Keep directory traversal, hashing and compression off the HTTP/Electron thread.
+module.exports={discover,safeFile,within};
+// Keep directory traversal off the HTTP/Electron thread.
 const { Worker, workerData, parentPort } = require("node:worker_threads");
 function background(data, signal, progress) {
   return new Promise((resolve,reject) => {
@@ -218,20 +168,10 @@ function background(data, signal, progress) {
 module.exports.background = background;
 if (workerData?.arkTask) {
   (async () => {
-    const { roots, root, folder, cacheDir, temp } = workerData;
+    const { roots, root, folder } = workerData;
     if (roots) return discover(roots, require("./catalog.cjs").isPackage, root);
-    const info = cacheInfo(root,folder,cacheDir);
-    if (workerData.lookup) return fs.existsSync(info.file) ? info.file : null;
-    if (!fs.existsSync(info.file)) {
-      let last = 0;
-      await archiveFolder(root,info,temp,new AbortController().signal,bytes => {
-        if (Date.now()-last >= 750) {
-          last=Date.now(); parentPort.postMessage({bytes,total:info.bytes});
-        }
-      });
-      if (cacheInfo(root,folder,cacheDir).file !== info.file) throw Error("Installation changed");
-      fs.linkSync(temp,info.file);
-    }
-    return info.file;
+    const files=folderFiles(root,folder);
+    if (!files.length || files.length>100000) throw Error("Invalid installation size");
+    return files.map(f=>({...f,rel:path.relative(folder,f.rel).split(path.sep).join("/")}));
   })().then(result=>parentPort.postMessage({result}));
 }

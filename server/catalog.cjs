@@ -20,13 +20,13 @@ const MAX_PENDING = 30;
 const MAX_PACKAGE_BYTES = 1024 ** 4;
 const MAX_MANIFEST_BYTES = 1024 * 1024;
 
-function createCatalog({ db, gamesDir, additionalGamesDirs = [], cacheDir, importOrigins = [], adminToken = "", fetchImpl = globalThis.fetch }) {
+function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins = [], adminToken = "", fetchImpl = globalThis.fetch }) {
   fs.mkdirSync(gamesDir, { recursive: true, mode: 0o750 });
   const root = fs.realpathSync(gamesDir);
   const roots = [root, ...additionalGamesDirs];
-  fs.mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
+
   let discovered = [], scanning, scannedAt = 0;
-  const prepared = new Map(), lifetime = new AbortController();
+  const manifests = new Map(), lifetime = new AbortController();
   function rescan() {
     if (!scanning) scanning = background({roots,root}, lifetime.signal)
       .then(items => { discovered = items; scannedAt = Date.now(); })
@@ -43,14 +43,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], cacheDir, impor
     else if (Date.now()-scannedAt > 60000) rescan().catch(console.error);
   }
   function entryFile(entry) {
-    if (entry.folder) {
-      try {
-        const info = prepared.get(entry.id);
-        if (!info) return null;
-        const stat = fs.lstatSync(info.file);
-        return stat.isFile() && !stat.isSymbolicLink() && stat.size > 0 ? { file: info.file, stat } : null;
-      } catch { return null; }
-    }
+    if (entry.folder) return null;
     return entry.discovered ? safeFile(entry.root, entry.relative) : localFile(entry.file);
   }
   const allowOrigins = new Set(importOrigins.map(raw => {
@@ -160,7 +153,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], cacheDir, impor
     const file = entryFile(entry);
     return { id: entry.id, title: entry.title, fileName: entry.file, description: entry.description,
       platform: entry.platform, steamAppId: entry.steamAppId, bytes: file?.stat.size ?? entry.source?.bytes ?? null,
-      state: file ? (entry.source && file.stat.size !== entry.source.bytes ? "missing" : "available") : (entry.source || entry.folder) ? "onDemand" : "missing", ...(entry.discovered ? { discovered: true } : {}) };
+      state: entry.folder ? "available" : file ? (entry.source && file.stat.size !== entry.source.bytes ? "missing" : "available") : (entry.source || entry.folder) ? "onDemand" : "missing", ...(entry.discovered ? { discovered: true } : {}) };
   }
   function list() { return entries().map(present); }
   function find(id) {
@@ -277,7 +270,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], cacheDir, impor
     }
   }
   function jobView(row) {
-    return { id: row.id, gameId: row.game_id, title: row.title, state: row.state, bytes: row.bytes,
+    return { direct: row.file_size === -1, id: row.id, gameId: row.game_id, title: row.title, state: row.state, bytes: row.bytes,
       total: row.total, error: row.error, created: row.created, updated: row.updated,
       fileName: row.file_name, transferState: row.transfer_state, transferredBytes: row.transferred_bytes };
   }
@@ -286,6 +279,9 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], cacheDir, impor
     const row = db.prepare("SELECT * FROM catalog_jobs WHERE id=? AND user_id=?").get(id, userId);
     if (!row) throw fail(404, "Request not found.");
     return row;
+  }
+  function directReady(id,entry) {
+    db.prepare("UPDATE catalog_jobs SET state='ready',file_name=?,file_size=-1,updated=? WHERE id=?").run(entry.file,now(),id);
   }
   function markReady(id, entry, info) {
     db.prepare(`UPDATE catalog_jobs SET state='ready', bytes=?, total=?, file_name=?, file_size=?,
@@ -299,7 +295,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], cacheDir, impor
     const file = entry.folder ? null : entryFile(entry);
     if (file && entry.source && file.stat.size !== entry.source.bytes) throw fail(409, "Existing package does not match the operator manifest. Contact the administrator.");
     if (!file && !entry.source && !entry.folder) throw fail(409, "File is not available on the server.");
-    if (!file && db.prepare("SELECT COUNT(*) AS n FROM catalog_jobs WHERE state IN ('queued','preparing')").get().n >= MAX_PENDING)
+    if (!entry.folder && !file && db.prepare("SELECT COUNT(*) AS n FROM catalog_jobs WHERE state IN ('queued','preparing')").get().n >= MAX_PENDING)
       throw fail(429, "Server download queue is full.");
     const requestId = crypto.randomUUID();
     // Bound the request history, never delete an active request.
@@ -308,7 +304,8 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], cacheDir, impor
     )`).run(user.id, user.id);
     db.prepare("INSERT INTO catalog_jobs (id,user_id,game_id,title,state,bytes,total,created,updated) VALUES (?,?,?,?,?,?,?,?,?)")
       .run(requestId, user.id, id, entry.title, "queued", 0, file?.stat.size ?? entry.source?.bytes ?? null, now(), now());
-    if (file) markReady(requestId, entry, file);
+    if (entry.folder) directReady(requestId,entry);
+    else if (file) markReady(requestId, entry, file);
     else schedule();
     return jobView(job(requestId, user.id));
   }
@@ -330,16 +327,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], cacheDir, impor
         if (entry.source && file.stat.size !== entry.source.bytes) throw Error("Existing package size mismatch.");
         markReady(row.id, entry, file); return;
       }
-      if (entry.folder) {
-        temp = path.join(cacheDir, ".ark-import-" + row.id + ".part");
-        await fsp.unlink(temp).catch(() => {});
-        const file = await background({root:entry.root,folder:entry.folder,cacheDir,temp},controller.signal,({bytes,total})=>{
-          if (!stopped) db.prepare("UPDATE catalog_jobs SET bytes=?,total=?,updated=? WHERE id=? AND state='preparing'").run(bytes,total,now(),row.id);
-        });
-        if (stopped || controller.signal.aborted) throw Error("Cancelled");
-        prepared.set(entry.id,{file});
-        markReady(row.id,entry,entryFile(entry)); return;
-      }
+      if (entry.folder) { directReady(row.id,entry); return; }
       if (!entry.source) throw Error("Import source unavailable.");
       // URL/length/hash are controlled by the local operator, never by clients.
       const source = entry.source;
@@ -396,10 +384,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], cacheDir, impor
   async function sendFile(req, res, row) {
     if (row.state !== "ready") throw fail(409, "Request is not ready.");
     const entry = find(row.game_id);
-    if (entry.folder && !prepared.has(entry.id)) {
-      const file = await background({root:entry.root,folder:entry.folder,cacheDir,lookup:true},lifetime.signal);
-      if (file) prepared.set(entry.id,{file});
-    }
+    if (entry.folder) throw fail(409,"Update the ArkV2 client to 0.1.5 for direct transfers.");
     const current = entry.file === row.file_name && entryFile(entry);
     if (!current || current.stat.size !== row.file_size || current.stat.mtimeMs !== row.file_mtime)
       throw fail(409, "Package changed. Create a new download request.");
@@ -465,19 +450,64 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], cacheDir, impor
       if (method === "GET") { json(res, 200, { jobs: db.prepare("SELECT * FROM catalog_jobs WHERE user_id=? ORDER BY created DESC LIMIT 200").all(user.id).map(jobView) }); return true; }
       if (method === "POST") { const { gameId } = await body(req, 4096); json(res, 201, { job: request(user, gameId) }); return true; }
     }
+    const direct = /^\/ark\/v1\/jobs\/([a-f0-9-]{36})\/(manifest|parts\/(\d{1,6})\/(\d{1,15}))$/.exec(route);
+    if (direct && method==="GET") {
+      const row=job(direct[1],requireCatalogUser(req).id);
+      if (row.state!=="ready" || row.file_size!==-1) throw fail(409,"Direct transfer unavailable.");
+      if (activeTransfers.size>=4 || activeTransfers.has(row.id)) throw fail(429,"Busy");
+      activeTransfers.add(row.id);
+      try {
+        if (direct[2]==="manifest") {
+          const entry=find(row.game_id);
+          if (!entry.folder) throw fail(404,"Folder unavailable.");
+          req.setTimeout(120000);
+          const files=await background({root:entry.root,folder:entry.folder},lifetime.signal);
+          let total=0;
+          for (const f of files) { f.offset=total; total+=f.size; }
+          if (total>MAX_PACKAGE_BYTES) throw fail(413,"Game too large.");
+          while (manifests.size>=8) manifests.delete(manifests.keys().next().value);
+          const revision=digest(JSON.stringify(files));
+          manifests.set(row.id,{entry,files,revision,total});
+          db.prepare("UPDATE catalog_jobs SET total=?,transfer_state='sending',transferred_bytes=0 WHERE id=?").run(total,row.id);
+          json(res,200,{files,revision,total}); return true;
+        }
+        const snapshot=manifests.get(row.id);
+        if (!snapshot || req.headers["if-match"]!=='"'+snapshot.revision+'"') throw fail(409,"Refresh manifest");
+        const {entry,files,total}=snapshot;
+        const start=Number(direct[4]), f=files[Number(direct[3])];
+        if (!f || start>=f.size) throw fail(416,"Invalid offset");
+        const source=safeFile(entry.root,path.join(entry.folder,f.rel));
+        if (!source) throw fail(409,"Source unavailable");
+        const handle=await fsp.open(source.file,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW||0));
+        try {
+          const check=async()=>{
+            const st=await handle.stat();
+            if (!st.isFile() || st.size!==f.size || st.mtimeMs!==f.mtime) throw fail(409,"Source changed");
+          };
+          await check();
+          const buf=Buffer.alloc(Math.min(4*1024*1024,f.size-start));
+          for(let pos=0;pos<buf.length;){
+            const {bytesRead}=await handle.read(buf,pos,buf.length-pos,start+pos);
+            if(!bytesRead) throw fail(409,"Short read");
+            pos+=bytesRead;
+          }
+          await check();
+          const sent=f.offset+start+buf.length;
+          if (!snapshot.last || Date.now()-snapshot.last>750 || sent===total) {
+            snapshot.last=Date.now();
+            db.prepare("UPDATE catalog_jobs SET transferred_bytes=?,transfer_state=?,updated=? WHERE id=?").run(sent,sent===total?"sent":"sending",now(),row.id);
+          }
+          res.writeHead(200,{"Content-Type":"application/octet-stream","Content-Length":buf.length,"X-ArkV2-SHA256":digest(buf),"Cache-Control":"private, no-store"});
+          res.end(buf); return true;
+        } finally { await handle.close(); }
+      } finally { activeTransfers.delete(row.id); }
+    }
     const match = /^\/ark\/v1\/jobs\/([a-f0-9-]{36})(\/file)?$/.exec(route);
     if (match) {
       const row = job(match[1], requireCatalogUser(req).id);
       if (match[2] && ["GET","HEAD"].includes(method)) { await sendFile(req, res, row); return true; }
       if (!match[2] && method === "GET") { json(res, 200, { job: jobView(row) }); return true; }
       if (!match[2] && method === "DELETE") { json(res, 200, { job: cancel(row) }); return true; }
-    }
-    if (route === "/ark/v1/admin/prepare" && method === "POST") {
-      requireAdmin(req);
-      const {gameId:id} = await body(req,4096);
-      const user = {id:"local-preparation"};
-      db.prepare("INSERT OR IGNORE INTO users VALUES (?,?,?,?)").run(user.id,"@preparation",crypto.randomUUID(),crypto.randomUUID());
-      json(res,202,{job:request(user,id)}); return true;
     }
     if (route === "/ark/v1/admin/catalog" && method === "GET") {
       requireAdmin(req);

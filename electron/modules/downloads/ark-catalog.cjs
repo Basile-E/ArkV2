@@ -28,6 +28,81 @@ async function api(origin, route, token, { method = "GET", data, signal } = {}) 
   return result;
 }
 
+async function downloadFolder({origin,job,token,directory,signal=new AbortController().signal,onProgress=()=>{},fetchImpl=globalThis.fetch}) {
+  tokenCheck(token);
+  const valid=s=>typeof s==="string" && s.length>0 && s.length<=255 &&
+    !/[\\/:*?"<>|\x00-\x1f]/.test(s) && !/[. ]$/.test(s) &&
+    !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(s);
+  if (!ID.test(job.id)||!GAME_ID.test(job.gameId)||!valid(job.fileName)) throw Error("Invalid folder");
+  const base=origin+"/ark/v1/jobs/"+job.id;
+  const root=await fsp.realpath(directory), final=path.join(root,job.fileName);
+  const stat=async p=>fsp.lstat(p).catch(e=>{if(e.code!=="ENOENT") throw e;return null;});
+  if(await stat(final)) throw Error("Destination already exists. Choose another folder.");
+  const headers={Authorization:"Bearer "+token};
+  const get=async (route,extra={})=>{
+    const response=await fetchImpl(base+route,{headers:{...headers,...extra},redirect:"error",signal:AbortSignal.any([signal,AbortSignal.timeout(120000)])});
+    if(response.status!==200) throw Error("Transfer HTTP "+response.status);
+    return response;
+  };
+  const manifest=async()=> (await get("/manifest")).json();
+  const {revision,total,files}=await manifest();
+  if(!Array.isArray(files)||files.length>100000||!files.length||!Number.isSafeInteger(total)||total<0||total>1024**4||
+    key(JSON.stringify(files))!==revision) throw Error("Invalid manifest");
+  let sum=0;
+  const names=new Set();
+  for(const f of files){
+    const normalized=String(f.rel).normalize("NFC").toLowerCase();
+    if(typeof f.rel!=="string"||!f.rel.split("/").every(valid)||names.has(normalized)||!Number.isSafeInteger(f.size)||f.size<0||f.offset!==sum) throw Error("Invalid game path or size");
+    names.add(normalized); sum+=f.size;
+  }
+  if(sum!==total) throw Error("Invalid total");
+  const stage=path.join(root,".ark-part-"+key(JSON.stringify([origin,job.gameId,revision])));
+  async function ensureDir(dir){
+    try {await fsp.mkdir(dir,{mode:0o700});} catch(e){if(e.code!=="EEXIST") throw e;}
+    if(!(await fsp.lstat(dir)).isDirectory()||await fsp.realpath(dir)!==dir) throw Error("Unsafe destination");
+  }
+  await ensureDir(stage);
+  for(const [index,f] of files.entries()){
+    signal.throwIfAborted();
+    const parts=f.rel.split("/"), name=parts.pop();
+    let dir=stage;
+    for(const part of parts){dir=path.join(dir,part);await ensureDir(dir);}
+    const dest=path.join(dir,name), previous=await stat(dest);
+    if(previous&&(!previous.isFile()||previous.nlink!==1||previous.size>f.size)) throw Error("Unsafe partial file");
+    const handle=await fsp.open(dest,fs.constants.O_WRONLY|fs.constants.O_APPEND|(fs.constants.O_NOFOLLOW||0)|(previous?0:fs.constants.O_CREAT|fs.constants.O_EXCL),0o600);
+    try {
+      const block=4*1024*1024;
+      let pos=previous?.size||0;
+      if(pos!==f.size && pos%block) {pos-=pos%block;await handle.truncate(pos);}
+      onProgress(f.offset+pos,total);
+      while(pos<f.size){
+        let data;
+        for(let attempt=0;;attempt++){
+          try {
+            const response=await get("/parts/"+index+"/"+pos,{"If-Match":'"'+revision+'"'});
+            const expected=Math.min(block,f.size-pos);
+            if(Number(response.headers.get("content-length"))!==expected) throw Error("Invalid block length");
+            data=Buffer.from(await response.arrayBuffer());
+            if(data.length!==expected||key(data)!==response.headers.get("x-arkv2-sha256")) throw Error("Block checksum mismatch");
+            break;
+          } catch(error) {
+            if(signal.aborted||attempt>=3) throw error;
+            await delay(1000*(attempt+1),undefined,{signal});
+            if(error.message==="Transfer HTTP 409" && (await manifest()).revision!==revision) throw Error("Game changed. Restart download.");
+          }
+        }
+        signal.throwIfAborted();
+        await handle.writeFile(data,{signal});
+        pos+=data.length; onProgress(f.offset+pos,total);
+      }
+    } finally {await handle.close();}
+  }
+  signal.throwIfAborted();
+  if(await stat(final)) throw Error("Destination already exists");
+  await fsp.rename(stage,final);
+  return final;
+}
+
 async function downloadPackage({ origin, job, token, directory, signal, onProgress = () => {}, fetchImpl = globalThis.fetch }) {
   tokenCheck(token);
   if (!ID.test(job.id) || !validFilename(job.fileName) || !Number.isSafeInteger(job.total) || job.total <= 0)
@@ -105,7 +180,7 @@ function createTransferManager({ origin, request = api, transfer = downloadPacka
     const existing = jobs.get(job.id);
     if (existing && ["queued","preparing","downloading"].includes(existing.state)) return snapshot(existing);
     for (const [id, item] of jobs) if (jobs.size >= 200 && !["queued","preparing","downloading"].includes(item.state)) jobs.delete(id);
-    const item = { id: job.id, gameId, title: job.title, directory, state: "queued", bytes: 0, total: job.total, owner: key(token), token, controller: new AbortController() };
+    const item = { id: job.id, direct: job.direct, gameId, title: job.title, directory, state: "queued", bytes: 0, total: job.total, owner: key(token), token, controller: new AbortController() };
     jobs.set(item.id, item); run().catch(() => {});
     return snapshot(item);
   }
@@ -118,7 +193,7 @@ function createTransferManager({ origin, request = api, transfer = downloadPacka
         if (!item) return;
         const { signal } = item.controller;
         try {
-          item.state = "preparing";
+          item.state = item.direct ? "downloading" : "preparing";
           let job, retries=0;
           for (;;) {
             try {
@@ -136,7 +211,7 @@ function createTransferManager({ origin, request = api, transfer = downloadPacka
             await delay(pollMs, undefined, { signal });
           }
           item.state = "downloading"; item.total = job.total; item.bytes = 0;
-          item.filePath = await transfer({ origin, job, token: item.token, directory: item.directory, signal,
+          item.filePath = await (job.direct ? downloadFolder : transfer)({ origin, job, token: item.token, directory: item.directory, signal,
             onProgress: (bytes, total) => { item.bytes = bytes; item.total = total; } });
           item.state = "complete";
         } catch (error) {
@@ -203,7 +278,7 @@ function registerArkCatalogHandlers() {
     tokenCheck(token);
     if (!GAME_ID.test(gameId)) throw Error("Invalid game ID.");
     const defaultPath = getSettingsManager().getSetting("downloadDirectory");
-    const options = { title: "Choose a destination for your ArkV2 game package", properties: ["openDirectory", "createDirectory"], ...(defaultPath ? { defaultPath } : {}) };
+    const options = { title: "Choose the same destination to resume an interrupted game", properties: ["openDirectory", "createDirectory"], ...(defaultPath ? { defaultPath } : {}) };
     const window = BrowserWindow.fromWebContents(event.sender);
     choosingDestination++;
     try {
@@ -220,4 +295,4 @@ function registerArkCatalogHandlers() {
     shell.showItemInFolder(file); return true;
   });
 }
-module.exports = { createTransferManager, downloadPackage, validFilename, registerArkCatalogHandlers };
+module.exports = { downloadFolder, createTransferManager, downloadPackage, validFilename, registerArkCatalogHandlers };

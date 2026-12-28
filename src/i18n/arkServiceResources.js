@@ -233,7 +233,7 @@ en.arkCatalog = {
   connectDescription: "Configure the server address in Services. No account is needed.",
   connect: "Configure server", count: "{{count}} games", readyCount: "available", search: "Search server games…",
   loading: "Loading catalog…", empty: "No matching games. Add games to your server folders.",
-  fileSize: "Size", status: "Status", download: "Download from server", downloadHint: "Choose a destination. ArkV2 prepares and transfers the package; it does not run installers automatically.",
+  fileSize: "Size", status: "Status", download: "Download from server", downloadHint: "Choose a destination. For a game folder, choose the same destination to resume.",
   transfers: "Server transfers", transferHint: "Transfers continue while you browse ArkV2. Server requests persist if you close the app.",
   noTransfers: "No download requests yet.", cancel: "Cancel", reveal: "Show in folder", serverRequest: "Server request",
   state: { available: "Available", onDemand: "On demand", missing: "Missing", queued: "Queued", preparing: "Preparing on server", ready: "Ready on server", downloading: "Downloading", complete: "Complete", failed: "Failed", cancelled: "Cancelled" }
@@ -244,7 +244,7 @@ fr.arkCatalog = {
   connectDescription: "Configure l’adresse du serveur dans Services. Aucun compte requis.",
   connect: "Configurer le serveur", count: "{{count}} jeux", readyCount: "disponibles", search: "Rechercher un jeu serveur…",
   loading: "Chargement du catalogue…", empty: "Aucun jeu correspondant. Ajoute des jeux dans les dossiers du serveur.",
-  fileSize: "Taille", status: "État", download: "Télécharger depuis le serveur", downloadHint: "Choisis une destination. ArkV2 prépare et transfère le fichier ; aucun installateur n’est exécuté automatiquement.",
+  fileSize: "Taille", status: "État", download: "Télécharger depuis le serveur", downloadHint: "Choisis une destination. Pour reprendre un dossier de jeu interrompu, sélectionne la même destination.",
   transfers: "Transferts serveur", transferHint: "Les transferts continuent pendant la navigation. Les demandes serveur sont conservées si tu fermes l’app.",
   noTransfers: "Aucune demande de téléchargement.", cancel: "Annuler", reveal: "Afficher dans le dossier", serverRequest: "Demande serveur",
   state: { available: "Disponible", onDemand: "Sur demande", missing: "Absent", queued: "En attente", preparing: "Préparation serveur", ready: "Prêt sur le serveur", downloading: "Téléchargement", complete: "Terminé", failed: "Échec", cancelled: "Annulé" }

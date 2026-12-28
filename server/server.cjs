@@ -88,7 +88,7 @@ function createServer({ dataDir, publicDir, allowRegistration = false,
   db.exec("CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL);"
     + "CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL);"
     + "CREATE TABLE IF NOT EXISTS snapshots (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, document TEXT NOT NULL, updated TEXT NOT NULL);");
-  const catalog = createCatalog({ db, gamesDir, additionalGamesDirs: extraRoots, cacheDir: path.join(dataDir, "packaged-games"), adminToken, importOrigins, fetchImpl });
+  const catalog = createCatalog({ db, gamesDir, additionalGamesDirs: extraRoots, adminToken, importOrigins, fetchImpl });
   const dummySalt = crypto.randomBytes(16).toString("hex");
   let activeAuthentication = 0;
   const attempts = new Map();
