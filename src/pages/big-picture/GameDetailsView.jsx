@@ -942,7 +942,7 @@ const GameDetailsView = ({
                       <div className="absolute -inset-1 rounded-lg bg-primary/20 opacity-0 blur transition-opacity duration-200 group-hover/item:opacity-100" />
                     </div>
                     <span className="text-sm font-semibold text-white">
-                      {t("bigPicture.cloudSaves")}
+                      {t("arkServices.cloudSaves.title")}
                     </span>
                   </div>
 
@@ -1009,7 +1009,7 @@ const GameDetailsView = ({
 
                 <div className="mt-3 flex items-center justify-between border-t border-white/5 pt-3">
                   <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-                    {t("bigPicture.ascendPremiumFeatures")}
+                    {t("arkServices.title")}
                   </span>
                 </div>
               </div>

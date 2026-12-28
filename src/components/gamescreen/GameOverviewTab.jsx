@@ -1,3 +1,4 @@
+import ArkServicePlaceholder from "@/components/ArkServicePlaceholder";
 import { useState } from "react";
 import SafeHtml from "@/components/SafeHtml";
 import { Button } from "@/components/ui/button";
@@ -265,22 +266,7 @@ export default function GameOverviewTab({
           </section>
         )}
 
-        {!isAuthenticated && (
-          <section className="space-y-3 rounded-xl bg-card p-5 shadow">
-            <div className="flex items-start gap-3">
-              <CloudOff className="h-5 w-5 shrink-0 text-muted-foreground" />
-              <div className="min-w-0">
-                <p className="text-sm font-medium">{t("gameScreen.cloudLibraryPromo")}</p>
-                <p className="text-xs text-muted-foreground">
-                  {t("gameScreen.cloudLibraryPromoDesc")}
-                </p>
-              </div>
-            </div>
-            <Button variant="outline" size="sm" className="w-full" onClick={onGetAscend}>
-              {t("gameScreen.getAscend")}
-            </Button>
-          </section>
-        )}
+        <ArkServicePlaceholder service="librarySync" />
       </aside>
     </div>
   );

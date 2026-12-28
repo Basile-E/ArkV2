@@ -819,10 +819,10 @@ export function BadgeCatalogDialog({ open, onOpenChange, highlight, user }) {
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold">
-                {t("ascend.badges.catalog.promoTitle")}
+                {t("arkServices.achievements.title")}
               </p>
               <p className="text-xs text-muted-foreground">
-                {t("ascend.badges.catalog.promoContent")}
+                {t("arkServices.plannedHint")}
               </p>
             </div>
             <Button
@@ -830,10 +830,10 @@ export function BadgeCatalogDialog({ open, onOpenChange, highlight, user }) {
               className="shrink-0 text-secondary"
               onClick={() => {
                 onOpenChange(false);
-                navigate("/ascend");
+                navigate("/services?service=achievements");
               }}
             >
-              {t("ascend.badges.catalog.promoAction")}
+              {t("arkServices.open")}
             </Button>
           </div>
         )}

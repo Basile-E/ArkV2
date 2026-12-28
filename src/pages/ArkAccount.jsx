@@ -53,11 +53,7 @@ export default function ArkAccount() {
     setMessage(result.snapshot ? "Snapshot loaded. Review the date before restoring." : "No snapshot saved.");
   };
   return (
-    <main className="mx-auto max-w-3xl space-y-6 p-6 text-foreground">
-      <header>
-        <h1 className="text-3xl font-semibold">ArkV2 account</h1>
-        <p className="mt-2 text-muted-foreground">Optional self-hosted account. Your local library is available without signing in.</p>
-      </header>
+    <div className="space-y-6 text-foreground">
       <section className="space-y-3 rounded-xl border bg-card p-5">
         <h2 className="text-lg font-semibold">Server</h2>
         <p className="break-all font-mono text-sm">{API_URL}</p>
@@ -101,7 +97,6 @@ export default function ArkAccount() {
         </section>
       )}
       {message && <p role="status" className="rounded-md border p-3 text-sm">{message}</p>}
-      <p className="text-xs text-muted-foreground">Legacy Ascend subscriptions, social features, companion access and automatic cloud saves are not connected in ArkV2.</p>
-    </main>
+    </div>
   );
 }

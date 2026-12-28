@@ -21,7 +21,6 @@ import { Switch } from "@/components/ui/switch";
 import { useLanguage } from "@/context/LanguageContext";
 import { cn } from "@/lib/utils";
 import { storeGameKey, storeNames } from "@/lib/storeLibrary";
-import { verifyAscendAccess } from "@/services/firebase/firebaseService";
 import {
   isWishlistAlertsEnabled,
   setWishlistAlertsEnabled,
@@ -44,7 +43,6 @@ export default function StoreAccountsDialog({
   const [pending, setPending] = useState({});
   const [error, setError] = useState("");
   const [saveError, setSaveError] = useState(false);
-  const [hasAscend, setHasAscend] = useState(false);
   const [wishlistAlerts, setWishlistAlerts] = useState(isWishlistAlertsEnabled);
   const mounted = useRef(false);
   const locks = useRef(new Set());
@@ -71,15 +69,6 @@ export default function StoreAccountsDialog({
     );
   }, [open, refresh, t]);
 
-  useEffect(() => {
-    if (!open) return;
-    verifyAscendAccess()
-      .then(access => {
-        if (mounted.current)
-          setHasAscend(Boolean(access.hasAccess || access.isSubscribed || access.isVerified));
-      })
-      .catch(() => {});
-  }, [open]);
 
   const act = async (action, store) => {
     if (locks.current.has(store) && !["cancel", "disconnect"].includes(action)) return;
@@ -377,31 +366,18 @@ export default function StoreAccountsDialog({
                   className="flex cursor-pointer items-center gap-2 text-sm font-semibold"
                 >
                   {t("storeAccounts.wishlist.title", "Steam wishlist alerts")}
-                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
-                    Ascend
-                  </span>
                 </label>
                 <p
                   id="wishlist-alerts-description"
                   className="mt-0.5 text-xs leading-relaxed text-muted-foreground"
                 >
-                  {hasAscend
-                    ? t("storeAccounts.wishlist.description", {
-                        defaultValue:
-                          "Get notified when a game on your wishlist is added to Ascendara. Watching {{count}} games.",
-                        count: steam.wishlist?.length || 0,
-                      })
-                    : t(
-                        "storeAccounts.wishlist.requiresAscend",
-                        "Get notified when a game on your Steam wishlist is added to Ascendara. Requires Ascend."
-                      )}
+                  {t("storeAccounts.wishlist.description", { defaultValue: "Get notified when a game on your wishlist is added to your configured catalogue. Watching {{count}} games.", count: steam.wishlist?.length || 0 })}
                 </p>
               </div>
               <Switch
                 id="wishlist-alerts"
                 aria-describedby="wishlist-alerts-description"
-                checked={hasAscend && wishlistAlerts}
-                disabled={!hasAscend}
+                checked={wishlistAlerts}
                 onCheckedChange={enabled => {
                   if (setWishlistAlertsEnabled(enabled)) setWishlistAlerts(enabled);
                   else setSaveError(true);

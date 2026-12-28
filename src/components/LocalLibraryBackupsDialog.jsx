@@ -84,7 +84,7 @@ export default function LocalLibraryBackupsDialog({
         </DialogHeader>
         <div className="min-h-0 space-y-4 overflow-y-auto px-6 py-5">
           <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm leading-relaxed text-muted-foreground">
-            {t("library.libraryBackups.viewerAscendHint")}
+            {t("arkServices.localDescription")}
           </div>
           {!backupLocation ? (
             <p className="text-sm text-muted-foreground">

@@ -29,8 +29,6 @@ import {
 } from "@/lib/folderManager";
 import { Input } from "@/components/ui/input";
 import { gameImageCache, loadGameCover } from "@/lib/gameImageCache";
-import { useAuth } from "@/context/AuthContext";
-import { verifyAscendAccess } from "@/services/firebase/firebaseService";
 import gameService from "@/services/games/gameService";
 import {
   AlertDialog,
@@ -247,23 +245,7 @@ const FolderView = () => {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
   const [renameError, setRenameError] = useState("");
-  const { user } = useAuth();
-  const [hasAscendAccess, setHasAscendAccess] = useState(false);
-  const [gameUpdates, setGameUpdates] = useState({}); // {gameID: updateInfo}
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!user) {
-      setHasAscendAccess(false);
-      return;
-    }
-    verifyAscendAccess()
-      .then(result => !cancelled && setHasAscendAccess(!!result?.hasAccess))
-      .catch(() => !cancelled && setHasAscendAccess(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [user]);
+  const [gameUpdates, setGameUpdates] = useState({});
 
   // Same check the library runs; answers are shared through gameService's cache
   const updateCheckKey = folderGames
@@ -272,7 +254,7 @@ const FolderView = () => {
     .sort()
     .join("\n");
   useEffect(() => {
-    if (!hasAscendAccess || !updateCheckKey) {
+    if (!updateCheckKey) {
       setGameUpdates({});
       return;
     }
@@ -296,7 +278,7 @@ const FolderView = () => {
     return () => {
       cancelled = true;
     };
-  }, [hasAscendAccess, updateCheckKey]);
+  }, [updateCheckKey]);
 
   // Keep the last valid folderName and games for smooth transition
   React.useEffect(() => {

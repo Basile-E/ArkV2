@@ -1100,34 +1100,12 @@ const Downloads = () => {
   };
 
   const handleResumeDownload = async game => {
-    // Check if there's an active download OR another download is currently resuming
-    const hasActive = downloadingGames.some(
-      g => g.downloadingData?.downloading && g.game !== game.game
-    );
-    const hasResuming = resumingDownloads.size > 0 && !resumingDownloads.has(game.game);
-
-    // If there's an active download or another resuming download and user doesn't have Ascend, show warning
-    if ((hasActive || hasResuming) && !isAuthenticated) {
-      toast(t("downloads.ascendRequired.title"), {
-        description: t("downloads.ascendRequired.description"),
-        action: {
-          label: t("downloads.ascendRequired.learnMore"),
-          onClick: () => navigate("/ascend"),
-        },
-      });
-      return;
-    }
-
     // Proceed with resume
     await executeResumeDownload(game);
   };
 
   // A paused download waits in the queue instead of running alongside the others
   const handleQueueResume = game => {
-    if (!isAuthenticated && getDownloadQueue().length >= 1) {
-      toast.error(t("download.toast.downloadQueueLimit"));
-      return;
-    }
     queueResume(game);
     setQueuedDownloads(getDownloadQueue());
     toast.success(t("download.toast.downloadQueued"));

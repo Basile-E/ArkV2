@@ -202,3 +202,35 @@ test(
     }
   }
 );
+
+test("Services is the canonical ArkV2 route and old navigation order is preserved", async () => {
+  const { normalizeNavigationOrder } = await import("../src/lib/navigationOrder.js");
+  const order = normalizeNavigationOrder(["/ascend", "/downloads", "/services", "/library"]);
+  assert.deepEqual(order.slice(0, 3), ["/services", "/downloads", "/library"]);
+  assert.equal(order.filter(path => path === "/services").length, 1);
+  assert.ok(!order.includes("/ascend"));
+  assert.match(read("src/app.jsx"), /path="services" element=\{<ArkServices \/>\}/);
+  assert.match(read("src/app.jsx"), /path="ascend" element=\{<Navigate to="\/services" replace \/>\}/);
+});
+
+test("service catalogue declares unimplemented services explicitly, not fake memberships", async () => {
+  const { ARK_SERVICES, servicePath } = await import("../src/lib/arkServices.js");
+  const states = Object.fromEntries(ARK_SERVICES.map(service => [service.id, service.state]));
+  assert.equal(states.organization, "available");
+  for (const id of ["cloudSaves", "achievements", "librarySync", "remoteDownloads", "social", "reviews", "mods", "trainers"]) {
+    assert.equal(states[id], "planned");
+    assert.equal(servicePath(id), "/services?service=" + id);
+  }
+  assert.equal(Object.values(states).filter(state => state === "available").length, 1);
+});
+
+test("local queues and Retro do not depend on upstream subscriptions; cloud stays disconnected", () => {
+  for (const file of ["src/pages/Download.jsx", "src/pages/Downloads.jsx", "src/pages/big-picture/useBigPicturePage.js"]) {
+    assert.doesNotMatch(read(file), /download\.toast\.downloadQueueLimit|downloads\.ascendRequired/);
+  }
+  assert.doesNotMatch(read("src/components/download/DownloadDialogs.jsx"), /isAuthenticated/);
+  assert.doesNotMatch(read("src/pages/big-picture/QueuePromptDialog.jsx"), /isAuthenticated/);
+  const localRetro = read("src/services/library/retroService.js").split("export async function retroCall")[1].split("export async function uploadRetroBackup")[0];
+  assert.doesNotMatch(localRetro, /auth|verifyAscendAccess|Subscription/);
+  assert.match(read("src/components/RetroCloudSaves.jsx"), /ArkServicePlaceholder service="cloudSaves"/);
+});

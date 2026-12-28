@@ -30,7 +30,6 @@ export const APP_BRANCHES = [
     dot: "bg-red-400",
     ring: "ring-red-400/25",
     tint: "bg-red-400/[0.06]",
-    requiresSubscription: true,
   },
 ];
 
@@ -79,9 +78,7 @@ export default function AppBranchPicker({
   currentBranch,
   currentVersion,
   branchVersions,
-  hasAscendSubscription,
   onSwitch,
-  onLocked,
 }) {
   const current = getAppBranch(currentBranch);
   const currentIndex = APP_BRANCHES.indexOf(current);
@@ -146,7 +143,6 @@ export default function AppBranchPicker({
       <ol className="relative">
         {APP_BRANCHES.map((branch, index) => {
           const isActive = branch.id === current.id;
-          const isLocked = branch.requiresSubscription && !hasAscendSubscription;
           // A testing channel with nothing newer than the channel before it has no build to offer
           const { version, sameAs } = versions[branch.id];
           const isLast = index === APP_BRANCHES.length - 1;
@@ -192,11 +188,6 @@ export default function AppBranchPicker({
                       v{version}
                     </span>
                   )}
-                  {branch.requiresSubscription && (
-                    <span className="rounded-full border border-yellow-500/30 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-yellow-500">
-                      Ascend
-                    </span>
-                  )}
                 </div>
                 <p className="mt-1 max-w-xl text-sm text-muted-foreground">
                   {t(branch.descriptionKey)}
@@ -219,22 +210,12 @@ export default function AppBranchPicker({
                   >
                     {t("settings.appBranch.current")}
                   </span>
-                ) : isLocked ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="gap-1.5"
-                    onClick={onLocked}
-                  >
-                    <Lock className="h-3.5 w-3.5" />
-                    {t("settings.appBranch.unlock")}
-                  </Button>
                 ) : (
                   <Button
                     variant="outline"
                     size="sm"
                     className="gap-1.5"
-                    disabled={!!sameAs}
+                    disabled={!version || !!sameAs}
                     onClick={() => onSwitch(branch)}
                   >
                     <Repeat2 className="h-3.5 w-3.5" />

@@ -41,9 +41,30 @@ function registerStartupSmokeTest({
             new URL(logo.currentSrc).search === '?brand=ark-v1');
         })()`
       );
+      if (!ready || !win?.isVisible()) {
+        finish(false, "first-run UI or native window not ready");
+        return;
+      }
+      const servicesReady = await event.sender.executeJavaScript(`(async () => {
+        const waitFor = async (predicate) => {
+          const until = Date.now() + 20000;
+          while (Date.now() < until) {
+            if (predicate()) return true;
+            await new Promise(resolve => setTimeout(resolve, 100));
+          }
+          return false;
+        };
+        document.querySelector('[data-arkv2-welcome-complete]')?.click();
+        if (!(await waitFor(() => document.querySelector('a[href="#/services"], a[href="/services"]')))) return false;
+        location.hash = '#/services';
+        return waitFor(() => document.querySelector('[data-arkv2-screen="services"]') &&
+          document.querySelector('[data-arkv2-service="cloudSaves"][data-service-state="planned"]') &&
+          document.querySelector('[data-arkv2-service="achievements"][data-service-state="planned"]') &&
+          document.querySelector('[data-arkv2-service="organization"][data-service-state="available"]'));
+      })()`);
       finish(
-        Boolean(ready && win?.isVisible()),
-        "first-run UI, bundled ArkV2 logo and native window"
+        Boolean(servicesReady),
+        "first-run UI, bundled ArkV2 logo and Services page without a server"
       );
     } catch (error) {
       finish(false, error.message);

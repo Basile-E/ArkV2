@@ -254,24 +254,6 @@ const GameRate = ({ game, isOpen, onClose, onRated }) => {
                     : "library.rateGame.anonymousGuestDescription"
                 )}
               </p>
-              {!user && (
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-2">
-                  <span className="text-xs text-muted-foreground">
-                    {t("library.rateGame.ascendPromo")}
-                  </span>
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    onClick={() => {
-                      onClose();
-                      navigate("/ascend");
-                    }}
-                  >
-                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                    {t("library.rateGame.ascendPromoAction")}
-                  </button>
-                </div>
-              )}
             </div>
             <Switch
               id="rate-anonymously"

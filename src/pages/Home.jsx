@@ -609,7 +609,8 @@ const Home = memo(() => {
   const [featuredGame, setFeaturedGame] = useState(null);
   const [showQuickAccessDialog, setShowQuickAccessDialog] = useState(false);
   const [quickAccessPage, setQuickAccessPage] = useState(() => {
-    return localStorage.getItem("homeQuickAccessPage") || "library";
+    const saved = localStorage.getItem("homeQuickAccessPage");
+    return saved === "ascend" ? "services" : saved || "library";
   });
   const longPressTimer = useRef(null);
   const [isLongPressing, setIsLongPressing] = useState(false);
@@ -1676,7 +1677,7 @@ const Home = memo(() => {
                         {quickAccessPage === "bigpicture" && (
                           <Gamepad2 className="h-4 w-4 text-primary" />
                         )}
-                        {quickAccessPage === "ascend" && (
+                        {quickAccessPage === "services" && (
                           <Sparkles className="h-4 w-4 text-primary" />
                         )}
                       </div>
@@ -1684,7 +1685,7 @@ const Home = memo(() => {
                         {quickAccessPage === "library" && t("common.library")}
                         {quickAccessPage === "downloads" && t("common.downloads")}
                         {quickAccessPage === "bigpicture" && t("common.bigpicture")}
-                        {quickAccessPage === "ascend" && t("common.ascend")}
+                        {quickAccessPage === "services" && t("common.services")}
                       </span>
                     </div>
                   </div>
@@ -1786,13 +1787,13 @@ const Home = memo(() => {
                     </Label>
                   </div>
                   <div className="flex items-center space-x-3 rounded-lg border border-border p-3 transition-colors hover:bg-accent">
-                    <RadioGroupItem value="ascend" id="ascend" />
+                    <RadioGroupItem value="services" id="services" />
                     <Label
-                      htmlFor="ascend"
+                      htmlFor="services"
                       className="flex flex-1 cursor-pointer items-center gap-2"
                     >
                       <Sparkles className="h-4 w-4 text-primary" />
-                      <span>{t("common.ascend")}</span>
+                      <span>{t("common.services")}</span>
                     </Label>
                   </div>
                 </RadioGroup>

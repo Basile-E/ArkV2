@@ -367,7 +367,7 @@ export default function StoreGameScreen({ game }) {
             steamLoading={steamLoading}
             screenshots={screenshots}
             isAuthenticated={isAuthenticated}
-            onGetAscend={() => navigate("/ascend")}
+            onGetAscend={() => navigate("/services?service=librarySync")}
             isOnLinux={false}
           />
         </div>

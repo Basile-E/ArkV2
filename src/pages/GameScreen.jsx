@@ -93,7 +93,7 @@ import { useNexusMods } from "@/hooks/useNexusMods";
 import ModDetailsDialog from "@/components/gamescreen/ModDetailsDialog";
 import flingTrainerService from "@/services/integrations/flingTrainerService";
 import { useAuth } from "@/context/AuthContext";
-import { getCloudLibrary, verifyAscendAccess } from "@/services/firebase/firebaseService";
+import { getCloudLibrary } from "@/services/firebase/firebaseService";
 import gameService from "@/services/games/gameService";
 import { pullCloudGameDataBeforeLaunch } from "@/services/cloud/gameLaunchCloudSync";
 import pendingLibrarySwapService from "@/services/downloads/pendingLibrarySwapService";
@@ -1511,12 +1511,7 @@ function InstalledGameScreen() {
   const [isRepairingDlls, setIsRepairingDlls] = useState(false);
   const { isAuthenticated, user } = useAuth();
   const [game, setGame] = useState(gameData || null);
-  const [ascendAccess, setAscendAccess] = useState({
-    hasAccess: false,
-    isSubscribed: false,
-    isVerified: false,
-    verified: false,
-  });
+
   const loading = !gameData;
   const initialGameId = gameData?.game || gameData?.name;
   const [imageData, setImageData] = useState(
@@ -1634,7 +1629,7 @@ function InstalledGameScreen() {
   const [nexusGameData, setNexusGameData] = useState(null);
   const nexusMods = useNexusMods(
     nexusGameData,
-    supportsModManaging && isAuthenticated && ascendAccess.hasAccess,
+    false,
     { gameName: game?.game || game?.name, isCustom: game?.isCustom || false }
   );
 
@@ -1730,13 +1725,6 @@ function InstalledGameScreen() {
   };
 
   const handleStartUpdate = async () => {
-    // Check if user has Ascend access - if not, promote Ascend
-    if (!isAuthenticated || !ascendAccess.hasAccess) {
-      setShowUpdateDialog(false);
-      navigate("/ascend");
-      return;
-    }
-
     // No seamless or Magic Link source: let the download page handle it
     if ((!updateInfo?.autoUpdateSupported && !updateViaMagicLink) || !updateSource) {
       openUpdateOnDownloadPage();
@@ -2609,40 +2597,7 @@ function InstalledGameScreen() {
     };
   }, [game?.game, game?.name, game?.isCustom]);
 
-  // Verify Ascend access
-  useEffect(() => {
-    const checkAscendAccess = async () => {
-      if (!isAuthenticated || !user) {
-        setAscendAccess({
-          hasAccess: false,
-          isSubscribed: false,
-          isVerified: false,
-          verified: false,
-        });
-        return;
-      }
 
-      try {
-        const result = await verifyAscendAccess();
-        setAscendAccess({
-          hasAccess: result.hasAccess,
-          isSubscribed: result.isSubscribed,
-          isVerified: result.isVerified,
-          verified: result.verified || result.isVerified,
-        });
-      } catch (error) {
-        console.error("Error verifying Ascend access:", error);
-        setAscendAccess({
-          hasAccess: false,
-          isSubscribed: false,
-          isVerified: false,
-          verified: false,
-        });
-      }
-    };
-
-    checkAscendAccess();
-  }, [isAuthenticated, user]);
 
   // Check if game is in cloud library
   useEffect(() => {
@@ -3398,7 +3353,7 @@ function InstalledGameScreen() {
               screenshots={screenshots}
               onEditGameInfo={() => setShowEditGameInfo(true)}
               isAuthenticated={isAuthenticated}
-              onGetAscend={() => navigate("/ascend")}
+              onGetAscend={() => navigate("/services?service=librarySync")}
               isOnLinux={isOnLinux}
               umuId={umuId}
               umuIdInput={umuIdInput}
@@ -3459,10 +3414,7 @@ function InstalledGameScreen() {
 
           {currentSection === "extras" && (
             <ModsTrainersTab
-              hasAscendAccess={isAuthenticated && ascendAccess.hasAccess}
-              isAuthenticated={isAuthenticated}
-              onGetAscend={() => navigate("/ascend")}
-              showTrainer={supportsFlingTrainer}
+                            showTrainer={supportsFlingTrainer}
               trainerProps={{
                 trainer: flingTrainerData,
                 trainerExists,
@@ -3970,9 +3922,7 @@ function InstalledGameScreen() {
             <AlertDialogDescription asChild>
               <div className="space-y-4 text-muted-foreground">
                 <p>
-                  {isAuthenticated && ascendAccess.hasAccess
-                    ? t("gameScreen.updateAvailableDescription")
-                    : t("gameScreen.updateAvailableDescriptionNoAuth")}
+                  {t("gameScreen.updateAvailableDescription")}
                 </p>
                 <div className="rounded-lg border bg-muted/50 p-3">
                   <div className="flex items-center justify-between">
@@ -3988,22 +3938,16 @@ function InstalledGameScreen() {
                     </span>
                   </div>
                 </div>
-                {isAuthenticated && ascendAccess.hasAccess && updateViaMagicLink && (
+                {updateViaMagicLink && (
                   <div className="flex items-start gap-2.5 rounded-lg bg-primary/5 px-3 py-2.5 text-xs leading-relaxed text-primary">
                     <WandSparkles className="mt-px h-4 w-4 shrink-0" />
                     <span>{t("gameScreen.updateViaMagicLink")}</span>
                   </div>
                 )}
-                {(!isAuthenticated || !ascendAccess.hasAccess) && (
-                  <p className="text-xs text-muted-foreground/80">
-                    {t("gameScreen.updateManualHint")}
-                  </p>
-                )}
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {isAuthenticated && ascendAccess.hasAccess ? (
-            <div className="space-y-2">
+          <div className="space-y-2">
               <DownloadButton
                 stage={updateLinkStage || (isStartingUpdate ? "busy" : "idle")}
                 label={
@@ -4033,21 +3977,6 @@ function InstalledGameScreen() {
                 {t("common.later")}
               </Button>
             </div>
-          ) : (
-            <AlertDialogFooter className="flex gap-2">
-              <Button
-                variant="outline"
-                className="text-primary"
-                onClick={() => setShowUpdateDialog(false)}
-              >
-                {t("common.later")}
-              </Button>
-              <Button className="text-secondary" onClick={handleStartUpdate}>
-                <Download className="mr-2 h-4 w-4" />
-                {t("gameScreen.getAscendToUpdate")}
-              </Button>
-            </AlertDialogFooter>
-          )}
         </AlertDialogContent>
       </AlertDialog>
 

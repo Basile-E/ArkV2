@@ -13,6 +13,7 @@ import it from "./translations/it.json";
 import de from "./translations/de.json";
 import fr from "./translations/fr.json";
 import realDebridResources from "./i18n/realDebridResources";
+import arkServiceResources from "./i18n/arkServiceResources";
 import featureCenterResources from "./i18n/featureCenterResources";
 
 // Base languages that come with the app
@@ -95,6 +96,10 @@ i18n.addResourceBundle("en", "translation", { realDebrid: realDebridResources },
 // Feature Center copy lives in its own bundle to keep the base translation files smaller.
 for (const [language, resources] of Object.entries(featureCenterResources)) {
   i18n.addResourceBundle(language, "translation", resources, true, true);
+}
+
+for (const language of Object.keys(baseLanguages)) {
+  i18n.addResourceBundle(language, "translation", arkServiceResources[language] || arkServiceResources.en, true, true);
 }
 
 export default i18n;

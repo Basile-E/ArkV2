@@ -87,7 +87,7 @@ const categories = [
       [
         "smoothTransitions",
         "Smooth transitions",
-        "Animate page changes, the startup splash and the Ascend celebration.",
+        "Animate page changes and the startup splash.",
       ],
     ],
   },
@@ -275,32 +275,28 @@ export function PreferencesSurface({
           </div>
           {!isAuthenticated && (
             <p className="bp-muted">
-              Sign in from Ascendara desktop to connect your account.
+              Optional account and server configuration are available in the Services page.
             </p>
           )}
           <div className="bp-profile-features">
             {[
               [
                 Cloud,
-                "Ascend",
-                userData?.ascendSubscription?.active
-                  ? "Subscription active"
-                  : "Ascend features",
-                userData?.ascendSubscription?.active
-                  ? "Individual features verify access when used."
-                  : "Cloud backups and expanded Retro platforms require Ascend access.",
+                "Cloud saves and achievements",
+                "Not connected yet",
+                "Configure these services in ArkV2 when their server implementation is ready.",
               ],
               [
                 Smartphone,
                 "Companion",
                 "Manage on desktop",
-                "Pair devices and manage connections in the Ascend Companion workspace.",
+                "Device pairing will be configured in Services.",
               ],
               [
                 Users,
                 "Account & social",
                 "Manage on desktop",
-                "Profile editing, account security, friends and messages are available in desktop Ascend.",
+                "Account options are available in ArkV2 Services; social features are not connected yet.",
               ],
             ].map(([Icon, title, status, description]) => (
               <article className="bp-feature" key={title}>

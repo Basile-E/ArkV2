@@ -35,9 +35,7 @@ export function retroBackupPlatform(gameName) {
 }
 
 export async function getRetroCloudAccess() {
-  const result = await verifyAscendAccess();
-  if (result.error) throw new Error(result.error);
-  return result.isSubscribed === true || result.isVerified === true;
+  return false;
 }
 
 async function requireRetroCloudAccess(platform) {
@@ -59,34 +57,6 @@ function assertAccount(uid) {
 export async function retroCall(method, ...args) {
   const api = window.electron?.retro;
   if (!api?.[method]) throw new Error(i18n.t("retro.errors.restart"));
-  const premiumPlatform = id => expanded.platforms.some(platform => platform.id === id);
-  let premiumLaunch = false;
-  if (method === "launch") {
-    const snapshot = await api.getState();
-    if (!snapshot?.success)
-      throw new Error(snapshot?.error || i18n.t("retro.errors.requestFailed"));
-    const game = snapshot.data.games.find(game => game.id === args[0]);
-    premiumLaunch =
-      game &&
-      (premiumPlatform(game.platform) ||
-        expanded.emulators.some(
-          emulator => emulator.id === snapshot.data.profiles[game.platform]?.adapter
-        ));
-  }
-  if (
-    premiumLaunch ||
-    (["search", "website"].includes(method) && premiumPlatform(args[0])) ||
-    (method === "scan" && [].concat(args[0]).some(premiumPlatform)) ||
-    (method === "saveProfile" &&
-      (expanded.platforms.some(platform => platform.id === args[0]) ||
-        expanded.emulators.some(emulator => emulator.id === args[1]?.adapter))) ||
-    (method === "website" && args[1])
-  ) {
-    const uid = auth?.currentUser?.uid;
-    if (!uid || !(await getRetroCloudAccess()))
-      throw new Error(i18n.t("retro.errors.expandedSubscription"));
-    assertAccount(uid);
-  }
   const result = await api[method](...args);
   if (!result?.success)
     throw new Error(result?.error || i18n.t("retro.errors.requestFailed"));

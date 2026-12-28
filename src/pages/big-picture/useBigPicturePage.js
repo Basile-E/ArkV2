@@ -550,10 +550,6 @@ function useBigPicturePage() {
     const cloud = provider.hostDownloadMode === "cloud";
     // A file link can expire in the queue: queue the host link, the queue resolves it
     if (!cloud && !forceStart && (await hasActiveDownloads())) {
-      if (!isAuthenticated) {
-        toast.error(t("download.toast.downloadQueueLimit"));
-        return;
-      }
       setPendingDownloadData({
         ...downloadDataFor(game, link),
         debridProviderId: provider.id,
@@ -679,11 +675,6 @@ function useBigPicturePage() {
     const downloadData = downloadDataFor(game, downloadUrl);
 
     if (!forceStart && (await hasActiveDownloads())) {
-      // Non-Ascend users can only have 1 download at a time
-      if (!isAuthenticated) {
-        toast.error(t("download.toast.downloadQueueLimit"));
-        return;
-      }
       setPendingDownloadData(downloadData);
       setShowQueuePrompt(true);
       return;

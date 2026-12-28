@@ -103,7 +103,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useSettings } from "@/context/SettingsContext";
-import { verifyAscendAccess } from "@/services/firebase/firebaseService";
 import ProtonOptionsDialog from "@/components/ProtonOptionsDialog";
 import TimemachineIntroDialog from "@/components/TimemachineIntroDialog";
 import HighballSettings from "@/components/HighballSettings";
@@ -271,11 +270,9 @@ function Settings() {
   const [bigPictureVolumeDraft, setBigPictureVolumeDraft] = useState(null);
   const [isSwitchingBranch, setIsSwitchingBranch] = useState(false);
   const [branchSwitchProgress, setBranchSwitchProgress] = useState(0);
-  const [hasAscendSubscription, setHasAscendSubscription] = useState(false);
   const [showBranchDialog, setShowBranchDialog] = useState(false);
   const [pendingBranch, setPendingBranch] = useState("");
   const [branchVersions, setBranchVersions] = useState(null);
-  const [showAscendPromoDialog, setShowAscendPromoDialog] = useState(false);
   const { theme, setTheme } = useTheme();
   const { language, changeLanguage, t } = useLanguage();
   const { settings, setSettings, setSettingsLocal } = useSettings();
@@ -434,22 +431,6 @@ function Settings() {
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, []);
-
-  useEffect(() => {
-    const checkSubscription = async () => {
-      try {
-        const result = await verifyAscendAccess();
-        setHasAscendSubscription(
-          result.isSubscribed === true ||
-            result.isVerified === true ||
-            result.hasAccess === true
-        );
-      } catch (e) {
-        setHasAscendSubscription(false);
-      }
-    };
-    checkSubscription();
   }, []);
 
   useEffect(() => {
@@ -868,7 +849,7 @@ function Settings() {
         case "verification":
           // Ascend shows the email verification screen once, regardless of account state
           localStorage.setItem("forceVerificationScreen", "true");
-          navigate("/ascend");
+          navigate("/services");
           break;
       }
     } catch (error) {
@@ -4140,8 +4121,6 @@ function Settings() {
                       : testingVersion || branchVersions?.[currentBranch]
                   }
                   branchVersions={branchVersions}
-                  hasAscendSubscription={hasAscendSubscription}
-                  onLocked={() => setShowAscendPromoDialog(true)}
                   onSwitch={branch => {
                     setPendingBranch({ ...branch, label: t(branch.labelKey) });
                     setShowBranchDialog(true);
@@ -4417,56 +4396,7 @@ function Settings() {
       </AlertDialog>
 
       {/* Ascend Promo Dialog */}
-      <AlertDialog open={showAscendPromoDialog} onOpenChange={setShowAscendPromoDialog}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2 text-2xl font-bold text-foreground">
-              {t("settings.ascendPromoDialog.title")}
-            </AlertDialogTitle>
-            <div className="space-y-4 text-muted-foreground">
-              <p>
-                {t("settings.ascendPromoDialog.experimentalBranchExclusivePrefix")}{" "}
-                <strong className="text-red-400">
-                  {t("settings.ascendPromoDialog.experimentalBranch")}
-                </strong>{" "}
-                {t("settings.ascendPromoDialog.experimentalBranchExclusiveSuffix")}
-              </p>
-              <div className="rounded-lg border border-primary/30 bg-primary/10 p-4">
-                <h3 className="mb-2 font-semibold text-foreground">
-                  {t("settings.ascendPromoDialog.whySubscribe")}
-                </h3>
-                <ul className="space-y-2 text-sm">
-                  <li className="flex items-start gap-2">
-                    <FlaskConical className="mt-0.5 h-4 w-4 flex-shrink-0 text-primary" />
-                    <span>{t("settings.ascendPromoDialog.benefit1")}</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Heart className="mt-0.5 h-4 w-4 flex-shrink-0 text-primary" />
-                    <span>{t("settings.ascendPromoDialog.benefit2")}</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Gift className="mt-0.5 h-4 w-4 flex-shrink-0 text-primary" />
-                    <span>{t("settings.ascendPromoDialog.benefit3")}</span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel className="text-primary">
-              {t("settings.ascendPromoDialog.maybeLater")}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                window.electron?.openURL("https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md");
-                setShowAscendPromoDialog(false);
-              }}
-            >
-              {t("settings.ascendPromoDialog.learnMore")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+
 
       {/* Torrent Warning Dialog */}
       <AlertDialog open={showTorrentWarning} onOpenChange={setShowTorrentWarning}>

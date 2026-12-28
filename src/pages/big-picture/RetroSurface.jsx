@@ -83,7 +83,7 @@ export function RetroSurface({ navigation, active, onBack }) {
     const item = platforms.find(candidate => candidate.id === id);
     if (!item) return;
     if (premiumPlatforms.has(id) && !access.allowed) {
-      toast.info("This console requires Ascend access.");
+      toast.info("This console is not available in this setup.");
       return;
     }
     setDraft({
@@ -254,7 +254,7 @@ export function RetroSurface({ navigation, active, onBack }) {
           {error && <p role="alert">{error}</p>}
           {!snapshot && !error && <p>Loading Retro library…</p>}
           {access.error && (
-            <p role="status">Ascend access could not be checked. {access.error}</p>
+            <p role="status">Retro access could not be checked. {access.error}</p>
           )}
           {!access.loading && !access.allowed && (
             <p className="bp-muted">

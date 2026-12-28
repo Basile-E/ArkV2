@@ -97,3 +97,9 @@ yarn test-downloader
 ```
 
 Tester ensuite le vrai paquet sur chaque OS, les imports locaux, le lancement, la connexion au serveur, la synchronisation manuelle et les fonctions que tu actives. Les identifiants internes, chemins et icônes de l'ancien projet restent à renommer séparément après migration des données.
+
+## Services ArkV2
+
+La page **Services** (`#/services`) remplace l'ancien espace compte. Les anciennes URLs et l'ordre de navigation sont migrés. Les services non implémentés sont explicitement indiqués comme tels, sans paiement ni faux statut d'abonné : sauvegardes cloud PC/rétro, succès, synchronisation de la bibliothèque, compagnon/téléchargements à distance, social, avis, mods et trainers. Le compte ArkV2 et le snapshot d'organisation existants restent facultatifs, connectés uniquement au serveur configuré.
+
+Les fonctions locales (file de téléchargement et reprise, liste Steam, mises à jour du catalogue configuré, sauvegardes Ludusavi, avatar local et préréglages rétro) n'ont pas besoin de compte ArkV2. La liste Steam nécessite toujours une connexion Steam et les fournisseurs tiers conservent leurs propres conditions et identifiants. Les fonctions qui dépendent d'outils natifs ne sont pas toutes disponibles dans le paquet macOS léger. Les alertes de liste Steam restent facultatives, activables dans les réglages de la liste.

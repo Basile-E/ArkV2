@@ -19,7 +19,6 @@ import { getControllerButtons } from "./controller";
 import { useControllerInput } from "./useControllerInput";
 import { getScreenshotColumns } from "./ScreenshotGallery";
 import {
-  hasActiveSubscription,
   uploadBackupToCloud,
 } from "@/services/cloud/cloudBackupService";
 import {
@@ -127,7 +126,7 @@ function useInstalledGameDetails({
   const [autoCloudBackupEnabled, setAutoCloudBackupEnabled] = useState(
     () => localStorage.getItem(`cloudBackup_${gameName}`) === "true"
   );
-  const cloudAvailable = !!user && hasActiveSubscription(userData);
+  const cloudAvailable = false; // Await the Ark self-hosted cloud service.
   const isSignedIn = !!user;
   useEffect(() => {
     if (backupDialogOpen) {
@@ -628,7 +627,7 @@ function useInstalledGameDetails({
       if (index === 2) {
         if (!cloudAvailable) {
           setBackupDialogOpen(false);
-          navigate("/ascend");
+          navigate("/services?service=cloudSaves");
           return;
         }
         setBackupScreen("cloudList");
@@ -723,14 +722,11 @@ function useInstalledGameDetails({
         result => !cancelled && setUpdateInfo(result?.updateAvailable ? result : null)
       )
       .catch(() => {});
-    if (user)
-      verifyAscendAccess()
-        .then(result => !cancelled && setCanAutoUpdateGame(Boolean(result?.hasAccess)))
-        .catch(() => {});
+    setCanAutoUpdateGame(true);
     return () => {
       cancelled = true;
     };
-  }, [game.gameID, game.version, game.isCustom, user]);
+  }, [game.gameID, game.version, game.isCustom]);
 
   const startUpdate = () => {
     if (!canAutoUpdateGame) {

@@ -353,14 +353,9 @@ export function IndexManager({ model: m, onBack, controllerType }) {
           {section === "automatic" && (
             <>
               <h2>Automatic updates</h2>
-              {!m.isAuthenticated && (
-                <p className="bp-index-note">
-                  Sign in to Ascend to enable automatic index updates.
-                </p>
-              )}
               {m.customSourcesMode && (
                 <p className="bp-index-note">
-                  Automatic updates apply to the Ascendara index. Turn off external
+                  Automatic updates apply to your configured catalogue. Turn off external
                   sources to configure them.
                 </p>
               )}

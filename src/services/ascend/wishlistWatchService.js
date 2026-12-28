@@ -31,7 +31,7 @@ const CHECK_INTERVAL_MS = 60 * 60 * 1000;
 const START_DELAY_MS = 20 * 1000;
 const MAX_MATCHES = 100;
 
-let user = null;
+let generation = 0;
 let active = false;
 let checking = false;
 let startTimer = null;
@@ -66,9 +66,9 @@ function writeState(uid, state) {
 
 export function isWishlistAlertsEnabled() {
   try {
-    return localStorage.getItem(WISHLIST_ALERTS_KEY) !== "false";
+    return localStorage.getItem(WISHLIST_ALERTS_KEY) === "true";
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -84,8 +84,7 @@ export function setWishlistAlertsEnabled(enabled) {
 
 /** Wishlist games found in the index for the signed-in user, newest first */
 export function getWishlistMatches() {
-  if (!user?.uid) return [];
-  return readState(user.uid).matches;
+  return readState("local").matches;
 }
 
 async function steamAccount() {
@@ -120,13 +119,13 @@ export async function matchWishlistToCatalog(wishlist = []) {
 }
 
 async function check() {
-  if (!active || checking || !user?.uid || !isWishlistAlertsEnabled()) return;
+  if (!active || checking || !isWishlistAlertsEnabled()) return;
   checking = true;
-  const uid = user.uid;
+  const run = generation;
   try {
     let account = await steamAccount();
     if (!account) return;
-
+    const uid = "local:" + (account.displayName || "steam");
     const state = readState(uid);
     if (!account.busy && Date.now() - state.lastRefresh > STEAM_REFRESH_INTERVAL_MS) {
       state.lastRefresh = Date.now();
@@ -165,7 +164,7 @@ async function check() {
     const initial = !state.baselined;
     state.baselined = true;
     state.matches = [...found.reverse(), ...state.matches].slice(0, MAX_MATCHES);
-    if (!active || user?.uid !== uid) return;
+    if (!active || run !== generation) return;
     writeState(uid, state);
 
     if (found.length) {
@@ -192,10 +191,8 @@ const handleAccountsUpdated = () => {
   if (!checking) scheduleCheck(2000);
 };
 
-export function initializeWishlistWatch(nextUser, hasAccess) {
+export function initializeWishlistWatch() {
   stopWishlistWatch();
-  if (!nextUser || !hasAccess) return;
-  user = nextUser;
   active = true;
   window.addEventListener("index-refreshed", handleIndexRefreshed);
   window.addEventListener("store-accounts-updated", handleAccountsUpdated);
@@ -205,7 +202,7 @@ export function initializeWishlistWatch(nextUser, hasAccess) {
 
 export function stopWishlistWatch() {
   active = false;
-  user = null;
+  generation++;
   clearTimeout(startTimer);
   clearInterval(intervalTimer);
   startTimer = null;

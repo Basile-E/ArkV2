@@ -10,7 +10,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useSettings } from "@/context/SettingsContext";
-import useAscendPage from "../ascend/useAscendPage";
 import { listBackups, deleteBackup } from "@/services/firebase/firebaseService";
 import { uploadBackupToCloud } from "@/services/cloud/cloudBackupService";
 import { restoreCloudSave } from "@/services/cloud/restoreCloudSave";
@@ -44,9 +43,10 @@ export function CloudSurface({
   controllerType,
   keyboardLayout,
 }) {
-  const cloud = useAscendPage({ cloudOnly: true });
+  // The self-hosted cloud service is not implemented. Local saves are independent.
+  const cloud = { user: null, setLibrarySearchQuery: () => {}, getFilteredLibraryGames: () => [] };
   const { settings, updateSetting } = useSettings();
-  const [tab, setTab] = useState("library");
+  const [tab, setTab] = useState("local");
   const [query, setQuery] = useState("");
   const [keyboard, setKeyboard] = useState(false);
   const [page, setPage] = useState(0);
@@ -65,20 +65,8 @@ export function CloudSurface({
   const operation = useRef(false);
   const backupRequest = useRef(0);
   const localRequest = useRef(0);
-  const verifiedEmail =
-    !cloud.user ||
-    cloud.user.emailVerified ||
-    cloud.user.providerData?.[0]?.providerId !== "password";
-  const libraryAllowed =
-    !!cloud.user &&
-    verifiedEmail &&
-    !cloud.checkingVersion &&
-    !cloud.isOutdated &&
-    !cloud.verifyingAccess &&
-    cloud.ascendAccess.verified &&
-    cloud.ascendAccess.hasAccess;
-  const savesAllowed =
-    libraryAllowed && (cloud.ascendAccess.isSubscribed || cloud.ascendAccess.isVerified);
+  const libraryAllowed = false;
+  const savesAllowed = false;
   const localReady = !!settings.ludusavi?.enabled && !!settings.ludusavi?.backupLocation;
   const locked = keyboard || !!confirmation || busy;
 
@@ -321,35 +309,11 @@ export function CloudSurface({
         ))}
       </BigPictureToolbar>
       {!allowed ? (
-        <BigPictureEmptyState
-          title={
-            cloud.authLoading ||
-            cloud.checkingVersion ||
-            (cloud.user && cloud.verifyingAccess)
-              ? "Checking cloud access…"
-              : !cloud.user
-                ? "Sign in to Ascend"
-                : cloud.isOutdated
-                  ? "Update Ascendara to use cloud features"
-                  : !verifiedEmail
-                    ? "Verify your email to continue"
-                    : tab === "backups"
-                      ? "Save backups require an Ascend subscription"
-                      : "Ascend access is required"
-          }
-        >
-          <p>
-            Manage your account in desktop Ascend. Local Saves are available without a
-            subscription.
-          </p>
+        <BigPictureEmptyState title="ArkV2 Services">
+          <p>Cloud library and cloud saves are not connected in this build. Local saves are available.</p>
           <div className="bp-actions">
-            {button("account", "Open Ascend account", onAccount)}
-            {button(
-              "retry-access",
-              "Check again",
-              () => perform(cloud.verifyAccess),
-              !cloud.user
-            )}
+            {button("account", "Open Services", onAccount)}
+            {button("retry-access", "Local saves", () => switchTab("local"))}
           </div>
         </BigPictureEmptyState>
       ) : selectedGame ? (

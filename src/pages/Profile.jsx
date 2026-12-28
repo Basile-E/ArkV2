@@ -308,7 +308,7 @@ const Profile = () => {
   const AscendPhoto = User?.photoURL || UserData?.photoURL || null;
 
   const AvatarSource = UseMemo(() => {
-    if (!IsAscendUser || AvatarMode === "emoji") return "emoji";
+    if (AvatarMode === "emoji") return "emoji";
     if (AvatarMode === "image" && ProfileImage) return "image";
     if (AscendPhoto) return "ascend";
     return "emoji";
@@ -893,7 +893,7 @@ const Profile = () => {
     const File = Event.target.files[0];
     Event.target.value = "";
 
-    if (!File || !IsAscendUser) return;
+    if (!File) return;
 
     if (File.size > MaxProfileImageBytes) {
       toast.error(T("profile.avatar.tooLarge"));
@@ -944,7 +944,7 @@ const Profile = () => {
   };
 
   const OpenAscend = Section => {
-    Navigate("/ascend", Section ? { state: { section: Section } } : undefined);
+    Navigate("/services", Section ? { state: { section: Section } } : undefined);
   };
 
   const RenderAvatar = (SizeClass, EmojiClass) => (
@@ -996,7 +996,7 @@ const Profile = () => {
           </button>
         )}
 
-        {IsAscendUser && ProfileImage && (
+        {ProfileImage && (
           <button
             type="button"
             onClick={() => SetAvatarMode("image")}
@@ -1023,29 +1023,13 @@ const Profile = () => {
         <Button
           variant="outline"
           className="w-full justify-start gap-2"
-          disabled={!IsAscendUser}
           onClick={() => FileInputPtr.current?.click()}
         >
-          {IsAscendUser ? <Upload className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+          <Upload className="h-4 w-4" />
           {T("profile.avatar.upload")}
         </Button>
 
-        {IsAscendUser ? (
-          <p className="text-xs text-muted-foreground">
-            {T("profile.avatar.uploadHint")}
-          </p>
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            {T("profile.avatar.signInToUpload")}{" "}
-            <button
-              type="button"
-              onClick={() => OpenAscend()}
-              className="font-medium text-primary hover:underline"
-            >
-              {T("profile.signIn")}
-            </button>
-          </p>
-        )}
+        <p className="text-xs text-muted-foreground">{T("profile.avatar.uploadHint")}</p>
       </div>
 
       <div className="border-t border-border/50 p-3">
@@ -1225,14 +1209,14 @@ const Profile = () => {
 
         {!IsAscendUser && (
           <div className="flex flex-col gap-3 border-t border-border/50 bg-muted/30 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-muted-foreground">{T("profile.signInPrompt")}</p>
+            <p className="text-sm text-muted-foreground">{T("arkServices.subtitle")}</p>
             <Button
               size="sm"
               className="shrink-0 gap-2 text-secondary"
               onClick={() => OpenAscend()}
             >
               <LogIn className="h-4 w-4" />
-              {T("profile.signInToAscend")}
+              {T("arkServices.open")}
             </Button>
           </div>
         )}

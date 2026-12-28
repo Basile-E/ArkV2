@@ -412,7 +412,7 @@ function BigPicture() {
                 games={allGames}
                 refreshLibrary={refreshLibrary}
                 onBack={() => changeView("carousel")}
-                onAccount={() => navigate("/ascend")}
+                onAccount={() => navigate("/services")}
                 t={t}
                 controllerType={controllerType}
                 keyboardLayout={keyboardLayout}
@@ -600,7 +600,6 @@ function BigPicture() {
           }}
           t={t}
           controllerType={settings.controllerType || "xbox"}
-          isAuthenticated={isAuthenticated}
         />
       )}
 

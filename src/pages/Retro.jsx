@@ -523,7 +523,7 @@ function GameDetails({ game, platform, profile, running, onClose, onChanged, onS
             </TabsTrigger>
             <TabsTrigger value="ascend" disabled={busy}>
               <Cloud className="mr-2 h-4 w-4" />
-              {t("retro.gameDetails.ascendTab")}
+              {t("arkServices.cloudSaves.title")}
             </TabsTrigger>
           </TabsList>
           <TabsContent value="ascend">
@@ -1141,7 +1141,7 @@ export default function Retro() {
           {access.allowed && (
             <span className="inline-flex items-center gap-1.5 text-primary">
               <Sparkles className="h-3.5 w-3.5" />
-              {t("retro.layout.ascendIncluded")}
+              {t("arkServices.local")}
             </span>
           )}
         </div>

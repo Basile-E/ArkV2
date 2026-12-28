@@ -104,10 +104,10 @@ const getSteps = t => [
   },
   {
     icon: AtSign,
-    title: t("tour.ascend.title"),
-    content: t("tour.ascend.content"),
-    spotlight: "a[href='/ascend']",
-    navigateTo: "/ascend",
+    title: t("arkServices.title"),
+    content: t("arkServices.subtitle"),
+    spotlight: "a[href='/services']",
+    navigateTo: "/services",
   },
   {
     icon: Settings2,

@@ -675,7 +675,7 @@ const MenuBar = () => {
             </AlertDialogDescription>
             <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border p-4">
               <span className="break-all font-mono text-sm">{API_URL}</span>
-              <button onClick={() => { setIsDialogOpen(false); navigate("/ascend"); }} className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Account</button>
+              <button onClick={() => { setIsDialogOpen(false); navigate("/services"); }} className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Services</button>
             </div>
           </AlertDialogHeader>
           <AlertDialogFooter></AlertDialogFooter>

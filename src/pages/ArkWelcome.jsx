@@ -85,6 +85,7 @@ export default function ArkWelcome({ onComplete }) {
         <button
           type="button"
           disabled={busy}
+          data-arkv2-welcome-complete
           onClick={finish}
           className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 font-medium text-secondary disabled:opacity-50"
         >

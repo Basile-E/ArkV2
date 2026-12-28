@@ -1,13 +1,12 @@
+import ArkServicePlaceholder from "@/components/ArkServicePlaceholder";
 import { restoreCloudSave } from "@/services/cloud/restoreCloudSave";
 import {
   uploadBackupToCloud,
-  hasActiveSubscription,
 } from "@/services/cloud/cloudBackupService";
 import { useState, useEffect } from "react";
 import {
   AlertDialog,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -35,7 +34,6 @@ import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
 import { ScrollArea } from "./ui/scroll-area";
 import { Switch } from "./ui/switch";
-import { Checkbox } from "./ui/checkbox";
 import { Label } from "./ui/label";
 import { Card, CardContent } from "./ui/card";
 import { listBackups as listCloudBackups } from "@/services/firebase/firebaseService";
@@ -52,18 +50,14 @@ const GamesBackupDialog = ({ game, open, onOpenChange, bigPictureMode = false })
   const [backupDetails, setBackupDetails] = useState({ error: null });
   const [restoreDetails, setRestoreDetails] = useState({ error: null });
   const [autoBackupEnabled, setAutoBackupEnabled] = useState(false);
-  const [autoCloudBackupEnabled, setAutoCloudBackupEnabled] = useState(() => {
-    const saved = localStorage.getItem(`cloudBackup_${game.game || game.name}`);
-    return saved === "true";
-  });
+  // Only local backup is supported until the Ark cloud module is implemented.
+  const autoCloudBackupEnabled = false;
   const [backupsList, setBackupsList] = useState([]);
   const [cloudBackupsList, setCloudBackupsList] = useState([]);
   const [isLoadingBackups, setIsLoadingBackups] = useState(false);
   const [loadBackupsError, setLoadBackupsError] = useState(null);
   const [selectedBackup, setSelectedBackup] = useState(null);
   const [isUploadingToCloud, setIsUploadingToCloud] = useState(false);
-  const [cloudBackupPromptOpen, setCloudBackupPromptOpen] = useState(false);
-  const [dontAskCloudBackupAgain, setDontAskCloudBackupAgain] = useState(false);
   const [restoringCloudBackup, setRestoringCloudBackup] = useState(null);
   const [lastBackupInfo, setLastBackupInfo] = useState(null); // { timestamp, isLocal, isCloud }
   const [isLoadingLastBackup, setIsLoadingLastBackup] = useState(false);
@@ -92,10 +86,6 @@ const GamesBackupDialog = ({ game, open, onOpenChange, bigPictureMode = false })
       setSelectedButtonIndex(0);
       setSelectedBackupIndex(0);
       setPathsDirty(false);
-      setDontAskCloudBackupAgain(
-        localStorage.getItem(`cloudBackupPromptDismissed_${game.game || game.name}`) ===
-          "true"
-      );
       loadLastBackupSummary();
 
       (async () => {
@@ -430,36 +420,7 @@ const GamesBackupDialog = ({ game, open, onOpenChange, bigPictureMode = false })
     }
   };
 
-  const handleBackupNow = () => {
-    if (
-      user &&
-      hasActiveSubscription(userData) &&
-      !autoCloudBackupEnabled &&
-      !dontAskCloudBackupAgain
-    ) {
-      setCloudBackupPromptOpen(true);
-      return;
-    }
-    handleBackupGame(autoCloudBackupEnabled);
-  };
-
-  const enableCloudBackupAndCreateBackup = () => {
-    setAutoCloudBackupEnabled(true);
-    localStorage.setItem(`cloudBackup_${game.game || game.name}`, "true");
-    setCloudBackupPromptOpen(false);
-    handleBackupGame(true);
-  };
-
-  const handleBackupLocallyOnly = () => {
-    if (dontAskCloudBackupAgain) {
-      localStorage.setItem(
-        `cloudBackupPromptDismissed_${game.game || game.name}`,
-        "true"
-      );
-    }
-    setCloudBackupPromptOpen(false);
-    handleBackupGame(false);
-  };
+  const handleBackupNow = () => handleBackupGame(false);
 
   const handleUploadBackupToCloud = async () => {
     if (!user) {
@@ -681,7 +642,7 @@ const GamesBackupDialog = ({ game, open, onOpenChange, bigPictureMode = false })
       }
 
       // Load cloud backups if user is authenticated and has subscription
-      if (user && hasActiveSubscription(userData)) {
+      if (autoCloudBackupEnabled && user) {
         try {
           const cloudResult = await listCloudBackups(gameName);
           if (!cloudResult.error && cloudResult.backups) {
@@ -743,7 +704,7 @@ const GamesBackupDialog = ({ game, open, onOpenChange, bigPictureMode = false })
         }
       }
 
-      if (user && hasActiveSubscription(userData)) {
+      if (autoCloudBackupEnabled && user) {
         try {
           const cloudResult = await listCloudBackups(gameName);
           if (!cloudResult.error && cloudResult.backups?.length) {
@@ -997,84 +958,7 @@ const GamesBackupDialog = ({ game, open, onOpenChange, bigPictureMode = false })
         </Button>
       </div>
 
-      <Card className="border-muted/50">
-        <CardContent className="flex items-start justify-between gap-4 p-4">
-          <div className="space-y-1">
-            <Label
-              htmlFor="autoCloudBackup"
-              className="flex items-center gap-2 font-semibold"
-            >
-              <Cloud className="h-4 w-4 text-primary" />
-              {t("library.backups.alwaysBackupToCloud") || "Always back up to cloud"}
-              {user && hasActiveSubscription(userData) && (
-                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">
-                  {t("library.backups.autoCloudBackupActive")}
-                </span>
-              )}
-            </Label>
-            <p className="text-sm text-muted-foreground">
-              {user && hasActiveSubscription(userData)
-                ? t("library.backups.cloudUploadClarification") ||
-                  "When enabled, Back up now saves locally and uploads that backup to your cloud account. Enable this on each PC you use."
-                : !user
-                  ? t("library.backups.autoCloudBackupSignInDesc")
-                  : t("library.backups.autoCloudBackupUpgradeDesc")}
-            </p>
-            {(!user || !hasActiveSubscription(userData)) && (
-              <Button
-                variant="link"
-                className="h-auto p-0 text-xs"
-                onClick={() => (window.location.hash = "#/ascend")}
-              >
-                {!user
-                  ? t("library.backups.autoCloudBackupLearnMore")
-                  : t("library.backups.autoCloudBackupUpgrade")}
-              </Button>
-            )}
-          </div>
-          <Switch
-            id="autoCloudBackup"
-            checked={autoCloudBackupEnabled}
-            onCheckedChange={checked => {
-              if (!user || !hasActiveSubscription(userData)) {
-                toast.error(
-                  !user
-                    ? t("library.backups.signInToUseCloudBackups")
-                    : t("library.backups.cloudBackupsRequirePremium"),
-                  {
-                    description: !user
-                      ? t("library.backups.cloudBackupsRequireAccount")
-                      : t("library.backups.cloudBackupsUpgradePrompt"),
-                    action: !user
-                      ? undefined
-                      : {
-                          label: t("library.backups.cloudBackupsUpgradeAction"),
-                          onClick: () => (window.location.hash = "#/ascend"),
-                        },
-                  }
-                );
-                return;
-              }
-              setAutoCloudBackupEnabled(checked);
-              localStorage.setItem(
-                `cloudBackup_${game.game || game.name}`,
-                checked.toString()
-              );
-              toast.success(
-                checked
-                  ? t("library.backups.cloudBackupsEnabledToast")
-                  : t("library.backups.cloudBackupsDisabledToast"),
-                {
-                  description: checked
-                    ? t("library.backups.cloudBackupsEnabledDesc")
-                    : t("library.backups.cloudBackupsDisabledDesc"),
-                }
-              );
-            }}
-            disabled={!user || !hasActiveSubscription(userData)}
-          />
-        </CardContent>
-      </Card>
+      <ArkServicePlaceholder service="cloudSaves" />
 
       <details className="group rounded-lg border border-border/60 bg-muted/10">
         <summary className="cursor-pointer list-none px-4 py-3 font-medium text-foreground [&::-webkit-details-marker]:hidden">
@@ -1763,45 +1647,6 @@ const GamesBackupDialog = ({ game, open, onOpenChange, bigPictureMode = false })
           {renderFooterButtons()}
         </AlertDialogFooter>
       </AlertDialogContent>
-      <AlertDialog open={cloudBackupPromptOpen} onOpenChange={setCloudBackupPromptOpen}>
-        <AlertDialogContent className="max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t("library.backups.cloudBackupDisabledTitle") ||
-                "Cloud backup is turned off"}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("library.backups.cloudBackupDisabledPrompt", {
-                game: game.game || game.name,
-              }) ||
-                `Your ${game.game || game.name} backup will only be saved on this PC. Turn on cloud backup and upload it now?`}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="flex items-center gap-2 pt-1">
-            <Checkbox
-              id="dontAskCloudBackupAgain"
-              checked={dontAskCloudBackupAgain}
-              onCheckedChange={setDontAskCloudBackupAgain}
-            />
-            <Label
-              htmlFor="dontAskCloudBackupAgain"
-              className="cursor-pointer text-sm font-normal text-muted-foreground"
-              onClick={() => setDontAskCloudBackupAgain(prev => !prev)}
-            >
-              {t("library.backups.cloudBackupDontAskAgain") ||
-                "Don't ask again for this game — always back up locally"}
-            </Label>
-          </div>
-          <AlertDialogFooter>
-            <Button variant="outline" onClick={handleBackupLocallyOnly}>
-              {t("library.backups.backupLocallyOnly") || "Just back up locally"}
-            </Button>
-            <Button className="text-secondary" onClick={enableCloudBackupAndCreateBackup}>
-              {t("library.backups.enableAndBackup") || "Enable and back up"}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </AlertDialog>
   );
 };

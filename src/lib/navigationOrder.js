@@ -5,7 +5,7 @@ export const DEFAULT_NAVIGATION_ORDER = [
   "/downloads",
   "/debriddownloads",
   "/profile",
-  "/ascend",
+  "/services",
   "/workshopdownloader",
   "/settings",
 ];
@@ -13,7 +13,7 @@ export const DEFAULT_NAVIGATION_ORDER = [
 export function normalizeNavigationOrder(order) {
   const knownPaths = new Set(DEFAULT_NAVIGATION_ORDER);
   const normalized = Array.isArray(order)
-    ? order.filter((path, index) => knownPaths.has(path) && order.indexOf(path) === index)
+    ? order.map(path => path === "/ascend" ? "/services" : path).filter((path, index, list) => knownPaths.has(path) && list.indexOf(path) === index)
     : [];
 
   return [

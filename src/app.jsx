@@ -99,7 +99,6 @@ import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import AdminWarningScreen from "@/components/AdminWarningScreen";
 import BrowserDownloadHandler from "@/components/BrowserDownloadHandler";
-import CheckoutReturnHandler from "@/components/CheckoutReturnHandler";
 import {
   Navigate,
   Route,
@@ -199,7 +198,7 @@ const pageLoaders = {
   debridDownloads: () => import("./pages/DebridDownloads"),
   gameScreen: () => import("./pages/GameScreen"),
   profile: () => import("./pages/Profile"),
-  ascend: () => import("./pages/ArkAccount"),
+  services: () => import("./pages/ArkServices"),
   library: () => import("./pages/Library"),
   folderView: () => import("./pages/FolderView"),
   externalSources: () => import("./pages/ExternalSources"),
@@ -217,7 +216,7 @@ const SidecarAndDependencies = lazyPage(pageLoaders.sidecarAndDependencies);
 const DebridDownloads = lazyPage(pageLoaders.debridDownloads);
 const GameScreen = lazyPage(pageLoaders.gameScreen);
 const Profile = lazyPage(pageLoaders.profile);
-const Ascend = lazyPage(pageLoaders.ascend);
+const ArkServices = lazyPage(pageLoaders.services);
 const Library = lazyPage(pageLoaders.library);
 const FolderView = lazyPage(pageLoaders.folderView);
 const ExternalSources = lazyPage(pageLoaders.externalSources);
@@ -257,98 +256,6 @@ function RetroRedirect() {
 afterBoot().then(() => {
   setTimeout(() => pageLoaders.library().catch(() => {}), 1000);
 });
-
-// Check for trial expiration warning and show dialog
-const TrialWarningChecker = () => {
-  const { t } = useTranslation();
-  const { user } = useAuth();
-  const navigate = useNavigate();
-  const [showTrialWarning, setShowTrialWarning] = useState(false);
-  const [trialDaysRemaining, setTrialDaysRemaining] = useState(0);
-
-  useEffect(() => {
-    if (!user?.uid) return;
-    const reminderKey = `ascend-trial-ending-reminder:${user.uid}`;
-    let canceled = false;
-
-    const checkTrialStatus = async () => {
-      if (canceled || localStorage.getItem(reminderKey) === "shown") return;
-      try {
-        const accessStatus = await verifyAscendAccess();
-
-        // Show once, during the final day of the seven-day trial.
-        if (
-          !canceled &&
-          !accessStatus.isSubscribed &&
-          !accessStatus.isVerified &&
-          accessStatus.hasAccess &&
-          accessStatus.daysRemaining > 0 &&
-          accessStatus.daysRemaining <= 1
-        ) {
-          setTrialDaysRemaining(accessStatus.daysRemaining);
-          setShowTrialWarning(true);
-        }
-      } catch (error) {
-        console.error("[TrialWarningChecker] Error checking trial status:", error);
-      }
-    };
-
-    // Delay the check to let the app initialize
-    const timeout = setTimeout(checkTrialStatus, 30000);
-    const interval = setInterval(checkTrialStatus, 60 * 60 * 1000);
-    return () => {
-      canceled = true;
-      clearTimeout(timeout);
-      clearInterval(interval);
-    };
-  }, [user?.uid]);
-
-  // Waits for any other prompt to close, and only counts as shown once it is
-  const open = useGatedPrompt("trialWarning", showTrialWarning);
-  useEffect(() => {
-    if (open && user?.uid) {
-      localStorage.setItem(`ascend-trial-ending-reminder:${user.uid}`, "shown");
-    }
-  }, [open, user?.uid]);
-
-  const handleSubscribe = () => {
-    setShowTrialWarning(false);
-    navigate("/ascend");
-  };
-
-  return (
-    <AlertDialog open={open} onOpenChange={setShowTrialWarning}>
-      <AlertDialogContent className="border-border">
-        <AlertDialogHeader>
-          <div className="flex items-center gap-4">
-            <AlertDialogTitle className="text-2xl font-bold text-foreground">
-              {t("ascend.access.trialEndingSoon")}
-            </AlertDialogTitle>
-          </div>
-          <AlertDialogDescription asChild>
-            <div className="space-y-4">
-              <div className="text-foreground">
-                {t("ascend.access.trialEndingSoonMessage", { days: trialDaysRemaining })}
-              </div>
-              <div className="text-muted-foreground">
-                {t("ascend.access.trialEndingSoonAction")}
-              </div>
-            </div>
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-
-        <AlertDialogFooter className="gap-3 sm:justify-end">
-          <AlertDialogCancel className="text-foreground">
-            {t("common.close")}
-          </AlertDialogCancel>
-          <AlertDialogAction onClick={handleSubscribe}>
-            {t("ascend.subscription.upgrade")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-};
 
 // Check for deprecated GiantBomb API key and show migration warning
 const GiantBombMigrationWarning = () => {
@@ -821,7 +728,7 @@ const UserActivityTracker = React.memo(() => {
         case "/settings":
           await setActivity(ActivityType.IN_SETTINGS);
           break;
-        case "/ascend":
+        case "/services":
           await setActivity(ActivityType.IN_ASCEND);
           break;
         case "/download": {
@@ -1064,7 +971,7 @@ const WishlistAlertNotifier = () => {
     const openGame = async gameID => {
       const game = await gameService.findGameByGameID(gameID);
       if (!game) {
-        navigate("/ascend", { state: { section: "notifications" } });
+        navigate("/library?tab=wishlist");
         return;
       }
       navigate("/download", {
@@ -1085,7 +992,7 @@ const WishlistAlertNotifier = () => {
           duration: 10000,
           action: {
             label: i18n.t("ascend.wishlist.view"),
-            onClick: () => navigate("/ascend", { state: { section: "notifications" } }),
+            onClick: () => navigate("/library?tab=wishlist"),
           },
         });
         if (!initial) {
@@ -1144,57 +1051,12 @@ const DownloadStallNotifier = () => {
   return null;
 };
 
-// Initialize download sync service when user is authenticated with Ascend access
-const DownloadSyncInitializer = () => {
-  const { user, isAuthenticated } = useAuth();
-
+// Wishlist matches are calculated locally, using only the optional connected Steam account.
+const LocalWishlistInitializer = () => {
   useEffect(() => {
-    initializeDesktopLibrarySync(isAuthenticated ? user : null);
-    const checkAccess = async () => {
-      if (isAuthenticated && user) {
-        try {
-          const accessStatus = await verifyAscendAccess();
-          const hasAccess =
-            accessStatus.hasAccess ||
-            accessStatus.isSubscribed ||
-            accessStatus.isVerified;
-
-          console.log(
-            "[App] Initializing download sync service for user:",
-            user.uid,
-            "Ascend access:",
-            hasAccess
-          );
-          initializeDownloadSync(user, hasAccess);
-          initializeFavoritesSync(user, hasAccess);
-          initializeAchievementsSync(user, hasAccess);
-          initializeWishlistWatch(user, hasAccess);
-        } catch (error) {
-          console.error("[App] Error checking Ascend access:", error);
-          stopDownloadSync();
-          stopFavoritesSync();
-          stopAchievementsSync();
-          stopWishlistWatch();
-        }
-      } else {
-        stopDownloadSync();
-        stopFavoritesSync();
-        stopAchievementsSync();
-        stopWishlistWatch();
-      }
-    };
-
-    checkAccess();
-
-    return () => {
-      stopDesktopLibrarySync();
-      stopDownloadSync();
-      stopFavoritesSync();
-      stopAchievementsSync();
-      stopWishlistWatch();
-    };
-  }, [isAuthenticated, user]);
-
+    initializeWishlistWatch();
+    return stopWishlistWatch;
+  }, []);
   return null;
 };
 
@@ -1233,7 +1095,7 @@ const MessageNotificationChecker = () => {
         newMessages.map(msg => [msg.conversationId, msg.unreadCount])
       );
       // The Ascend page shows new messages itself
-      if (!previous || pathnameRef.current === "/ascend") return;
+      if (!previous || pathnameRef.current === "/services") return;
 
       newMessages.forEach(msg => {
         if (msg.unreadCount <= (previous[msg.conversationId] || 0)) return;
@@ -1244,7 +1106,7 @@ const MessageNotificationChecker = () => {
             : undefined,
           action: {
             label: tRef.current("common.view"),
-            onClick: () => navigateRef.current("/ascend"),
+            onClick: () => navigateRef.current("/services"),
           },
           duration: 5000,
         });
@@ -1821,14 +1683,6 @@ const AppRoutes = () => {
   );
 
   useEffect(() => {
-    if (!firstPageReady || !user?.uid) return;
-    if (!user.emailVerified && user.providerData?.[0]?.providerId === "password") return;
-    import("@/pages/ascend/useAscendPage")
-      .then(module => module.warmAscendOverview(user.uid))
-      .catch(() => {});
-  }, [firstPageReady, user?.uid]);
-
-  useEffect(() => {
     if (startupError || isLoading || isUpdating || isInstalling) return;
     let cancelled = false;
     whenBootReady().then(() => {
@@ -2278,6 +2132,8 @@ const AppRoutes = () => {
       {splash}
       <MenuBar />
       {!effectiveShowWelcome && <BrowserDownloadHandler />}
+      {!effectiveShowWelcome && <LocalWishlistInitializer />}
+      {!effectiveShowWelcome && <WishlistAlertNotifier />}
       {!effectiveShowWelcome && <IndexRecoveryNotice />}
       {effectiveShowWelcome ? (
         <div className="min-h-screen bg-background text-foreground">
@@ -2328,7 +2184,8 @@ const AppRoutes = () => {
               }
             />
             <Route path="profile" element={<Profile />} />
-            <Route path="ascend" element={<Ascend />} />
+            <Route path="services" element={<ArkServices />} />
+            <Route path="ascend" element={<Navigate to="/services" replace />} />
             <Route path="workshopdownloader" element={<WorkshopDownloader />} />
             <Route
               path="download"

@@ -503,8 +503,8 @@ const Library = () => {
   const navigate = useNavigate();
   const location = useLocation();
   useEffect(() => {
-    if (new URLSearchParams(location.search).get("tab") === "retro")
-      setActiveTab("retro");
+    const tab = new URLSearchParams(location.search).get("tab");
+    if (tab === "retro" || tab === "wishlist") setActiveTab(tab);
   }, [location.search]);
   const { user, userData } = useAuth();
   const { settings } = useSettings();
@@ -1053,13 +1053,9 @@ const Library = () => {
     [games]
   );
 
-  // Check for game updates when games are loaded (only for Ascend subscribers)
+  // Check for updates in the configured local catalogue.
   useEffect(() => {
     if (!isInitialized) return;
-    if (!user || !ascendAccess.hasAccess) {
-      setGameUpdates({});
-      return;
-    }
     if (!updateCheckKey) {
       setGameUpdates({});
       return;
@@ -1101,7 +1097,7 @@ const Library = () => {
       clearInterval(retry);
       window.removeEventListener("index-refreshed", checkGameUpdates);
     };
-  }, [isInitialized, updateCheckKey, user, ascendAccess.hasAccess]);
+  }, [isInitialized, updateCheckKey]);
 
   // Load cloud-only games (games in cloud but not installed locally)
   useEffect(() => {
@@ -1518,7 +1514,7 @@ const Library = () => {
 
   const handleCloudSync = async () => {
     if (!user) {
-      navigate("/ascend");
+      navigate("/services?service=librarySync");
       return;
     }
 
@@ -1731,9 +1727,6 @@ const Library = () => {
       ? filteredGames.filter(g => !g.isFolder && favorites.includes(g.game || g.name))
       : filteredGames;
 
-  const hasAscend = Boolean(
-    ascendAccess.hasAccess || ascendAccess.isSubscribed || ascendAccess.isVerified
-  );
   const steamAccount = storeLibrary.accounts.find(
     account => account.store === "steam" && account.connected
   );
@@ -1782,9 +1775,8 @@ const Library = () => {
       id: "wishlist",
       label: t("library.wishlist.title"),
       icon: <Bookmark className="h-4 w-4" />,
-      count: hasAscend ? steamAccount?.wishlist?.length || 0 : 0,
-      // Members without Ascend can dismiss the pitch; getting Ascend brings it back
-      hidden: !hasAscend && wishlistTabHidden,
+      count: steamAccount?.wishlist?.length || 0,
+      hidden: wishlistTabHidden,
     },
     {
       id: "playLater",
@@ -1841,7 +1833,7 @@ const Library = () => {
       icon: tab.icon,
       visible:
         !hiddenSidebarTabs.includes(tab.id) &&
-        !(tab.id === "wishlist" && !hasAscend && wishlistTabHidden),
+        !(tab.id === "wishlist" && wishlistTabHidden),
       hint:
         tab.id === "hiddenFolders" && tab.hidden
           ? t("library.pagesDialog.hiddenFoldersHint")
@@ -2351,7 +2343,7 @@ const Library = () => {
                   {t("library.cloudSync") || "Sync to Cloud"}
                   {!user && (
                     <span className="text-xs text-muted-foreground">
-                      {t("library.signInToSync") || "Sign in to sync"}
+                      {t("arkServices.planned")}
                     </span>
                   )}
                 </span>
@@ -2458,11 +2450,6 @@ const Library = () => {
           onToggle={setSidebarTabVisible}
         />
         <LibraryBackupsDialog
-          canManage={
-            !!user &&
-            ascendAccess.hasAccess &&
-            (ascendAccess.isSubscribed || ascendAccess.isVerified)
-          }
           open={isLibraryBackupsOpen}
           onOpenChange={setIsLibraryBackupsOpen}
           gameNames={[
@@ -3447,7 +3434,6 @@ const Library = () => {
           {/* ── Steam wishlist tab (Ascend) ── */}
           {activeTab === "wishlist" && (
             <WishlistTab
-              hasAscend={hasAscend}
               steamAccount={steamAccount}
               onConnectSteam={() => setIsStoreAccountsOpen(true)}
               onHide={() => {
@@ -3827,44 +3813,6 @@ const Library = () => {
           </AlertDialogHeader>
 
           <div className="flex-1 overflow-y-auto py-4">
-            {/* Ascend Promo for non-subscribers */}
-            {!user && libraryValueData?.totalValue > 0 && (
-              <div className="mb-4 rounded-lg border border-primary/30 bg-gradient-to-r from-primary/5 to-primary/10 p-4">
-                <div className="flex items-start gap-3">
-                  <div className="rounded-full bg-primary/20 p-2">
-                    <Clock className="h-4 w-4 text-primary" />
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-sm font-medium text-primary">
-                      {t("library.libraryValue.ascendPromo.title") ||
-                        "You've saved a fortune!"}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {t("library.libraryValue.ascendPromo.message", {
-                        months: Math.floor(
-                          libraryValueData.totalValue / 2
-                        ).toLocaleString(),
-                        years: Math.floor(
-                          libraryValueData.totalValue / 2 / 12
-                        ).toLocaleString(),
-                      })}
-                    </p>
-                    <Button
-                      variant="link"
-                      size="sm"
-                      className="mt-2 h-auto p-0 text-xs text-primary"
-                      onClick={() => {
-                        setIsLibraryValueOpen(false);
-                        navigate("/ascend");
-                      }}
-                    >
-                      {t("library.libraryValue.ascendPromo.cta") || "Learn about Ascend"}{" "}
-                      →
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            )}
             {isCalculatingValue ? (
               <div className="flex flex-col items-center justify-center space-y-4 py-8">
                 <Loader className="h-8 w-8 animate-spin text-primary" />

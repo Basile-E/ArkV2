@@ -81,7 +81,7 @@ const SupportDialog = ({ onClose }) => {
 
   const handleAscend = () => {
     handleClose();
-    navigate("/ascend");
+    navigate("/services");
   };
 
   const handleFeedback = () => {
@@ -239,7 +239,7 @@ const SupportDialog = ({ onClose }) => {
                   className="flex-1 gap-2 whitespace-nowrap text-secondary"
                 >
                   <Sparkles className="h-4 w-4" aria-hidden="true" />
-                  {t("app.supportDialog.ascend")}
+                  {t("arkServices.open")}
                 </Button>
                 <Button
                   variant="outline"

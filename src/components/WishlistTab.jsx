@@ -134,7 +134,7 @@ function EmptyPanel({ icon: Icon, title, description, action }) {
 
 // Library tab for the Ascend Steam wishlist feature: everything on the
 // wishlist, with the games already on Ascendara first
-export default function WishlistTab({ hasAscend, steamAccount, onConnectSteam, onHide }) {
+export default function WishlistTab({ steamAccount, onConnectSteam, onHide }) {
   const { t } = useLanguage();
   const navigate = useNavigate();
   const [matches, setMatches] = useState(() => new Map());
@@ -143,7 +143,7 @@ export default function WishlistTab({ hasAscend, steamAccount, onConnectSteam, o
   const wishlist = useMemo(() => steamAccount?.wishlist || [], [steamAccount]);
 
   useEffect(() => {
-    if (!hasAscend || !wishlist.length) return;
+    if (!wishlist.length) return;
     let cancelled = false;
     const load = () =>
       matchWishlistToCatalog(wishlist)
@@ -155,7 +155,7 @@ export default function WishlistTab({ hasAscend, steamAccount, onConnectSteam, o
       cancelled = true;
       window.removeEventListener("index-refreshed", load);
     };
-  }, [hasAscend, wishlist]);
+  }, [wishlist]);
 
   const sorted = useMemo(
     () =>
@@ -167,29 +167,6 @@ export default function WishlistTab({ hasAscend, steamAccount, onConnectSteam, o
     [wishlist, matches]
   );
   const shown = filter === "available" ? sorted.filter(item => matches.has(item.id)) : sorted;
-
-  if (!hasAscend) {
-    return (
-      <EmptyPanel
-        icon={Bookmark}
-        title={t("library.wishlist.ascendTitle")}
-        description={t("library.wishlist.ascendDescription")}
-        action={
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <Button className="text-secondary" onClick={() => navigate("/ascend")}>
-              {t("library.wishlist.getAscend")}
-            </Button>
-            {onHide && (
-              <Button variant="outline" className="gap-2" onClick={onHide}>
-                <EyeOff className="h-4 w-4" />
-                {t("library.wishlist.hidePage")}
-              </Button>
-            )}
-          </div>
-        }
-      />
-    );
-  }
 
   if (!steamAccount) {
     return (

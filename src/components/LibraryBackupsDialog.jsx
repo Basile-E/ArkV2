@@ -1,3 +1,4 @@
+import ArkServicePlaceholder from "@/components/ArkServicePlaceholder";
 import { useLibraryBackupStore } from "@/services/library/libraryBackupStore";
 import LocalLibraryBackupsDialog from "@/components/LocalLibraryBackupsDialog";
 import { useTranslation } from "react-i18next";
@@ -40,7 +41,6 @@ export default function LibraryBackupsDialog({
   open,
   onOpenChange,
   gameNames,
-  canManage = false,
 }) {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
@@ -64,6 +64,7 @@ export default function LibraryBackupsDialog({
   const [restoreConfirmed, setRestoreConfirmed] = useState(false);
 
   useEffect(() => {
+    if (open && screen === "import") setScreen("backup");
     if (!open) {
       setSelected([]);
       setCloudBackups([]);
@@ -73,7 +74,7 @@ export default function LibraryBackupsDialog({
   }, [open]);
 
   useEffect(() => {
-    if (!open || screen !== "import" || !user || !canManage) return;
+    if (!open || screen !== "import" || !user) return;
     let active = true;
     setLoadingCloud(true);
     setCloudError("");
@@ -94,13 +95,9 @@ export default function LibraryBackupsDialog({
     return () => {
       active = false;
     };
-  }, [open, screen, user, canManage]);
+  }, [open, screen, user]);
 
   const checkAccess = async () => {
-    const access = await verifyAscendAccess();
-    if (!user || !access.hasAccess || (!access.isSubscribed && !access.isVerified)) {
-      throw new Error(t("library.libraryBackups.membershipRequired"));
-    }
     if (!settings.ludusavi?.backupLocation) {
       throw new Error(t("library.libraryBackups.locationRequired"));
     }
@@ -327,17 +324,6 @@ export default function LibraryBackupsDialog({
     selected.length === latestBackupIds.length &&
     latestBackupIds.every(id => selected.includes(id));
 
-  if (!canManage) {
-    return (
-      <LocalLibraryBackupsDialog
-        open={open}
-        onOpenChange={onOpenChange}
-        gameNames={gameNames}
-        backupLocation={settings.ludusavi?.backupLocation}
-      />
-    );
-  }
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -351,7 +337,7 @@ export default function LibraryBackupsDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Button
               variant={screen === "backup" ? "default" : "outline"}
               className={`h-auto min-h-10 gap-2 px-3 py-2 ${screen === "backup" ? "text-secondary" : "text-foreground"}`}
@@ -364,19 +350,6 @@ export default function LibraryBackupsDialog({
             >
               <CloudUpload className="h-4 w-4 shrink-0" aria-hidden="true" />
               {t("library.libraryBackups.backupTab")}
-            </Button>
-            <Button
-              variant={screen === "import" ? "default" : "outline"}
-              className={`h-auto min-h-10 gap-2 px-3 py-2 ${screen === "import" ? "text-secondary" : "text-foreground"}`}
-              aria-pressed={screen === "import"}
-              disabled={busy}
-              onClick={() => {
-                setScreen("import");
-                setResults([]);
-              }}
-            >
-              <CloudDownload className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {t("library.libraryBackups.importTab")}
             </Button>
             <Button
               variant={screen === "restore" ? "default" : "outline"}
@@ -400,21 +373,7 @@ export default function LibraryBackupsDialog({
                   count: gameNames.length,
                 })}
               </p>
-              <label className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/20 p-4 text-sm">
-                <span>
-                  <span className="block font-medium text-foreground">
-                    {t("library.libraryBackups.uploadLabel")}
-                  </span>
-                  <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
-                    {t("library.libraryBackups.uploadDescription")}
-                  </span>
-                </span>
-                <Switch
-                  checked={uploadToCloud}
-                  onCheckedChange={setUploadToCloud}
-                  disabled={busy}
-                />
-              </label>
+              <ArkServicePlaceholder service="cloudSaves" />
             </div>
           ) : screen === "restore" ? (
             <div className="space-y-4 text-sm">

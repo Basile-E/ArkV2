@@ -3,7 +3,7 @@ import { Zap, ListEnd } from "lucide-react";
 import { getControllerButtons, getButtonBadgeClass } from "./controller";
 import { useControllerInput } from "./useControllerInput";
 
-// Queue Prompt Dialog for Ascend users
+// Queue Prompt Dialog for all local users
 const QueuePromptDialog = ({
   isOpen,
   onClose,
@@ -11,7 +11,6 @@ const QueuePromptDialog = ({
   onAddToQueue,
   t,
   controllerType,
-  isAuthenticated,
 }) => {
   const [selectedButton, setSelectedButton] = useState(0);
   const buttons = getControllerButtons(controllerType);
@@ -84,7 +83,6 @@ const QueuePromptDialog = ({
             <Zap className="h-5 w-5" />
             {t("download.queue.startNow")}
           </button>
-          {isAuthenticated && (
             <button
               onClick={onAddToQueue}
               className={`flex flex-1 items-center justify-center gap-3 rounded-xl px-6 py-4 text-lg font-bold transition-all duration-150 ${
@@ -96,7 +94,6 @@ const QueuePromptDialog = ({
               <ListEnd className="h-5 w-5" />
               {t("download.queue.addToQueue")}
             </button>
-          )}
         </div>
         <div className="mt-6 flex justify-center gap-8 text-xs font-bold uppercase tracking-widest text-muted-foreground">
           <span>

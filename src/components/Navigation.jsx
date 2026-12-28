@@ -16,9 +16,6 @@ import {
   CircleArrowDown,
   AtSign,
 } from "lucide-react";
-import { useAscendNotificationCount } from "@/services/ascend/ascendNotificationBadgeService";
-import { useNewSecurityFeature } from "@/services/ascend/newFeatureBadgeService";
-import { prefetchAscendData } from "@/services/ascend/ascendPrefetch";
 import { normalizeNavigationOrder } from "@/lib/navigationOrder";
 import {
   NAVIGATION_EDGE_PADDING_PX,
@@ -98,9 +95,6 @@ const Navigation = memo(({ items }) => {
     return savedSize ? parseFloat(savedSize) : 100;
   });
   const [downloadCount, setDownloadCount] = useState(0);
-  // Unseen notifications, plus one while two-step verification is new to this member
-  const ascendNotificationCount =
-    useAscendNotificationCount() + (useNewSecurityFeature() ? 1 : 0);
   const downloadCountRef = useRef(0);
   const isGamePage = ["/download", "/gamescreen"].includes(location.pathname);
   // The router renders the next page in a transition, so location only
@@ -217,9 +211,9 @@ const Navigation = memo(({ items }) => {
     });
 
     items.push({
-      path: "/ascend",
-      label: "ArkV2",
-      icon: AtSign,
+      path: "/services",
+      label: t("common.services"),
+      icon: ServerIcon,
       color: "from-fuchsia-400 to-fuchsia-600",
     });
 
@@ -584,10 +578,6 @@ const Navigation = memo(({ items }) => {
                           }
                           if (item.path !== location.pathname) setPendingPath(item.path);
                         }}
-                        // Fetch Ascend's data on the way to the click
-                        onPointerEnter={
-                          item.path === "/ascend" ? prefetchAscendData : undefined
-                        }
                         className={`group relative flex ${compatMode ? "h-10 w-10 rounded-lg" : "h-12 w-12 rounded-xl"} items-center justify-center transition-all duration-300 ${
                           item.disabled
                             ? "z-0 scale-100 cursor-not-allowed text-muted-foreground opacity-35"
@@ -618,13 +608,6 @@ const Navigation = memo(({ items }) => {
                           {item.icon === CircleArrowDown && downloadCount > 0 && (
                             <div className="text-primary-foreground absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full border border-primary/30 bg-primary/90 px-1 text-[10px] font-semibold shadow-lg shadow-primary/25 backdrop-blur-sm">
                               {downloadCount}
-                            </div>
-                          )}
-                          {item.path === "/ascend" && ascendNotificationCount > 0 && (
-                            <div className="text-primary-foreground absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full border border-primary/30 bg-primary/90 px-1 text-[10px] font-semibold shadow-lg shadow-primary/25 backdrop-blur-sm">
-                              {ascendNotificationCount > 99
-                                ? "99+"
-                                : ascendNotificationCount}
                             </div>
                           )}
                         </div>

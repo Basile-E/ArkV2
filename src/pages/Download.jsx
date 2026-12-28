@@ -1,6 +1,6 @@
 import GameReviews from "@/components/GameReviews";
 import PrivateGameDetails from "@/components/download/PrivateGameDetails";
-import AscendPerks from "@/components/download/AscendPerks";
+import ArkServicePlaceholder from "@/components/ArkServicePlaceholder";
 import {
   ExistingInstallDialog,
   NoDownloadPathDialog,
@@ -30,11 +30,7 @@ import TorznabResults, {
   formatSize,
   torznabEntry,
 } from "@/components/download/TorznabResults";
-import { ModsSection } from "@/components/gamescreen/ModsTrainersTab";
-import ModDetailsDialog from "@/components/gamescreen/ModDetailsDialog";
 import DevArtworkPreview from "@/components/download/DevArtworkPreview";
-import { useNexusMods } from "@/hooks/useNexusMods";
-import { verifyAscendAccess } from "@/services/firebase/firebaseService";
 import {
   canRetryExtraction,
   retryExtraction,
@@ -42,7 +38,6 @@ import {
 import { AlertDialog, AlertDialogDescription } from "@/components/ui/alert-dialog";
 import { useLanguage } from "@/context/LanguageContext";
 import { useSettings } from "@/context/SettingsContext";
-import { useAuth } from "@/context/AuthContext";
 import { sanitizeText } from "@/lib/utils";
 import { gameSource } from "@/lib/combinedSources";
 import { useGameViews } from "@/hooks/useGameViews";
@@ -98,8 +93,6 @@ import {
   fetchProviderPatterns,
   getProviderPattern,
 } from "@/services/downloads/providerPatternService";
-import nexusModsService from "@/services/integrations/nexusModsService";
-import flingTrainerService from "@/services/integrations/flingTrainerService";
 import verifiedGamesService from "@/services/games/verifiedGamesService";
 import gameService from "@/services/games/gameService";
 import installedGamesService from "@/services/library/installedGamesService";
@@ -222,7 +215,6 @@ function PublicDownloadPage() {
   const { t } = useLanguage();
   const { settings, setSettings } = useSettings();
   const debridHosts = useDebridHosts(settings);
-  const { isAuthenticated, userData } = useAuth();
 
   const handleBack = () => {
     if (
@@ -431,16 +423,6 @@ function PublicDownloadPage() {
   const [gameRating, setGameRating] = useState(gameData?.rating || 0);
   const [writtenReviews, setWrittenReviews] = useState({ gameID: null, count: 0 });
   const reviewsRef = useRef(null);
-  const [supportsModManaging, setSupportsModManaging] = useState(false);
-  const [nexusGameData, setNexusGameData] = useState(null);
-  const [hasAscendAccess, setHasAscendAccess] = useState(false);
-  const [showModsBrowser, setShowModsBrowser] = useState(false);
-  // Loads once the browser is first opened
-  const nexusMods = useNexusMods(nexusGameData, showModsBrowser, {
-    gameName: gameData?.game,
-  });
-  const [supportsFlingTrainer, setSupportsFlingTrainer] = useState(false);
-  const [flingTrainerData, setFlingTrainerData] = useState(null);
   const [isPlayLater, setIsPlayLater] = useState(() => {
     const list = JSON.parse(localStorage.getItem("play-later-games") || "[]");
     return list.some(g => g.game === state?.gameData?.game);
@@ -559,65 +541,6 @@ function PublicDownloadPage() {
       checkIndexAge();
     }
   }, [settings.usingLocalIndex]);
-
-  // Check Nexus Mods support for the game
-  useEffect(() => {
-    const checkNexusModSupport = async () => {
-      if (gameData?.game) {
-        try {
-          const result = await nexusModsService.checkModSupport(gameData.game);
-          setSupportsModManaging(result.supported);
-          setNexusGameData(result.gameData);
-        } catch (error) {
-          console.error("Error checking Nexus Mods support:", error);
-          setSupportsModManaging(false);
-        }
-      }
-    };
-
-    checkNexusModSupport();
-  }, [gameData?.game]);
-
-  // Ascend perks and mod browsing follow the same access as the library's
-  // Extras tab, which also covers the free trial
-  useEffect(() => {
-    if (!isAuthenticated) {
-      setHasAscendAccess(false);
-      return;
-    }
-    let cancelled = false;
-    verifyAscendAccess()
-      .then(result => !cancelled && setHasAscendAccess(!!result?.hasAccess))
-      .catch(error => {
-        console.error("Error verifying Ascend access:", error);
-        if (!cancelled) setHasAscendAccess(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isAuthenticated]);
-
-  useEffect(() => {
-    setShowModsBrowser(false);
-  }, [gameData?.game]);
-
-  // Check FLiNG Trainer support for the game
-  useEffect(() => {
-    const checkFlingTrainerSupport = async () => {
-      if (gameData?.game) {
-        try {
-          const result = await flingTrainerService.checkTrainerSupport(gameData.game);
-          setSupportsFlingTrainer(result.supported);
-          setFlingTrainerData(result.trainerData);
-        } catch (error) {
-          console.error("Error checking FLiNG Trainer support:", error);
-          setSupportsFlingTrainer(false);
-        }
-      }
-    };
-
-    checkFlingTrainerSupport();
-  }, [gameData?.game]);
 
   // Check if game is verified
   useEffect(() => {
@@ -1115,12 +1038,11 @@ function PublicDownloadPage() {
 
     // Check if there's an active download
     const hasActive = await hasActiveDownloads();
-    console.log("[DL] hasActive:", hasActive, "isAuthenticated:", isAuthenticated);
+    console.log("[DL] hasActive:", hasActive);
     // With only a paused download, offer to queue behind it while there's room
     const behindPaused =
       !hasActive &&
       !forceStart &&
-      (isAuthenticated || getDownloadQueue().length < 1) &&
       (await hasPausedDownloads());
 
     const cloudTorrentRequest =
@@ -1168,20 +1090,7 @@ function PublicDownloadPage() {
       };
 
       setQueueBehindPaused(behindPaused);
-      // Non-Ascend users can queue 1 download max
-      if (!isAuthenticated) {
-        const currentQueue = getDownloadQueue();
-        if (currentQueue.length >= 1) {
-          toast.error(t("download.toast.downloadQueueLimit"));
-          return;
-        }
-        // Allow queuing 1 download
-        setPendingDownloadData(downloadData);
-        setShowQueuePrompt(true);
-        return;
-      }
-
-      // Ascend users get the queue dialog with unlimited queue
+      // The local queue is available to every ArkV2 installation.
       setPendingDownloadData(downloadData);
       setShowQueuePrompt(true);
       return;
@@ -1232,11 +1141,6 @@ function PublicDownloadPage() {
         gameData,
         dir,
       });
-
-      if (!isAuthenticated && getDownloadQueue().length >= 1) {
-        toast.error(t("download.toast.downloadQueueLimit"));
-        return true;
-      }
 
       setPendingDownloadData(downloadData);
       setShowQueuePrompt(true);
@@ -2318,23 +2222,8 @@ function PublicDownloadPage() {
               steamAppId={steamData?.appid}
               controllerSupport={steamData?.controller_support}
             />
-            <AscendPerks
-              gameName={gameData.game}
-              isAuthenticated={isAuthenticated}
-              hasAccess={!!userData?.ascendSubscription?.active || hasAscendAccess}
-              supportsModManaging={supportsModManaging}
-              supportsFlingTrainer={supportsFlingTrainer}
-              supportsAutoUpdates={
-                providers.some(p => seamlessProviders.includes(p)) &&
-                !isExternalSourcesMode
-              }
-              onGetAscend={() => navigate("/ascend")}
-              onBrowseMods={
-                hasAscendAccess && nexusGameData?.domainName
-                  ? () => setShowModsBrowser(true)
-                  : undefined
-              }
-            />
+            <ArkServicePlaceholder service="remoteDownloads" />
+            <ArkServicePlaceholder service="cloudSaves" />
           </aside>
 
           <div className="min-w-0 space-y-6 lg:col-start-1">
@@ -2357,14 +2246,6 @@ function PublicDownloadPage() {
       </div>
 
       {/* Dialogs */}
-      <Dialog open={showModsBrowser} onOpenChange={setShowModsBrowser}>
-        <DialogContent className="max-h-[85vh] max-w-5xl overflow-y-auto bg-card p-0 pt-8">
-          <DialogTitle className="sr-only">{t("gameScreen.modsTitle")}</DialogTitle>
-          <ModsSection {...nexusMods.sectionProps} />
-        </DialogContent>
-      </Dialog>
-      <ModDetailsDialog {...nexusMods.detailsProps} />
-
       <ReportGameDialog
         open={showReportDialog}
         onOpenChange={setShowReportDialog}
@@ -2526,7 +2407,6 @@ function PublicDownloadPage() {
       <QueueDialog
         open={showQueuePrompt}
         onOpenChange={setShowQueuePrompt}
-        isAuthenticated={isAuthenticated}
         behindPaused={queueBehindPaused}
         onCancel={() => {
           setShowQueuePrompt(false);

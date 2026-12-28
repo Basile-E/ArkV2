@@ -1,3 +1,4 @@
+import ArkServicePlaceholder from "@/components/ArkServicePlaceholder";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -41,56 +42,13 @@ const isGuestReview = review => {
   );
 };
 
-// Shown when someone without an Ascend account, or whose trial or
-// subscription has ended, tries to like a review
-function LikeUpsellDialog({ t, review, username, expired, onClose }) {
-  const navigate = useNavigate();
-  const perks = [
-    { icon: Heart, key: "like" },
-    { icon: Palette, key: "cards" },
-    ...(expired ? [] : [{ icon: Sparkles, key: "trial" }]),
-  ];
+// Community reactions are not connected to a self-hosted backend yet.
+function LikeUpsellDialog({ review, onClose }) {
   return (
     <Dialog open={!!review} onOpenChange={open => !open && onClose()}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-foreground">
-            <Heart className="h-5 w-5 fill-red-500 text-red-500" aria-hidden="true" />
-            {t("download.reviews.likeUpsell.title")}
-          </DialogTitle>
-          <DialogDescription>
-            {t(
-              expired
-                ? "download.reviews.likeUpsell.expiredDescription"
-                : "download.reviews.likeUpsell.description"
-            )}
-          </DialogDescription>
-        </DialogHeader>
-        {review && (
-          <div className="pointer-events-none select-none">
-            <ReviewCard review={review} username={username} isGuest={false} />
-          </div>
-        )}
-        <ul className="space-y-2">
-          {perks.map(({ icon: Icon, key }) => (
-            <li key={key} className="flex items-center gap-2 text-sm text-foreground">
-              <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-              {t(`download.reviews.likeUpsell.perks.${key}`)}
-            </li>
-          ))}
-        </ul>
-        <DialogFooter>
-          <Button variant="outline" className="text-primary" onClick={onClose}>
-            {t("download.reviews.likeUpsell.later")}
-          </Button>
-          <Button className="text-secondary" onClick={() => navigate("/ascend")}>
-            {t(
-              expired
-                ? "download.reviews.likeUpsell.expiredCta"
-                : "download.reviews.likeUpsell.cta"
-            )}
-          </Button>
-        </DialogFooter>
+        <DialogHeader><DialogTitle>Reviews</DialogTitle></DialogHeader>
+        <ArkServicePlaceholder service="reviews" />
       </DialogContent>
     </Dialog>
   );

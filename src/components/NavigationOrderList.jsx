@@ -3,7 +3,6 @@ import { Reorder, useDragControls } from "framer-motion";
 import {
   ArrowDown,
   ArrowUp,
-  AtSign,
   CircleArrowDown,
   GripVertical,
   Home,
@@ -31,7 +30,7 @@ const items = [
     optional: true,
   },
   { path: "/profile", labelKey: "common.profile", icon: User },
-  { path: "/ascend", labelKey: "common.ascend", icon: AtSign },
+  { path: "/services", labelKey: "common.services", icon: ServerIcon },
   {
     path: "/workshopdownloader",
     labelKey: "common.workshopDownloader",

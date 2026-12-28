@@ -1,0 +1,220 @@
+const en = {
+  common: { services: "Services" },
+  arkServices: {
+    title: "Services",
+    subtitle:
+      "Configure the optional services for your ArkV2 installation. Your local library is always available without an account.",
+    local: "Local mode",
+    localDescription:
+      "Library, local save backups, download queue and Retro are available without signing in. Features still depend on the appropriate local tools and your own configured sources.",
+    server: "Your server",
+    serverDescription:
+      "Connect to your own ArkV2 instance to back up library organization. No external account is needed.",
+    available: "Available · self-hosted",
+    planned: "Not connected yet",
+    plannedHint:
+      "Not implemented in this build. You will configure this service here once it is ready.",
+    open: "Open Services",
+    view: "Service details",
+    configure: "Configure server",
+    organization: {
+      title: "Library organization",
+      description: "Manually back up favorites, folders and preferences to your server.",
+    },
+    cloudSaves: {
+      title: "Cloud saves",
+      description: "Back up and restore PC and Retro save files on your own storage.",
+    },
+    achievements: {
+      title: "Achievements",
+      description: "Synchronize achievements and playtime across your devices.",
+    },
+    librarySync: {
+      title: "Library sync",
+      description: "Keep game metadata and library state in sync between devices.",
+    },
+    remoteDownloads: {
+      title: "Remote downloads & companion",
+      description: "Manage downloads and pair devices with your own server.",
+    },
+    social: {
+      title: "Friends & community",
+      description: "Profiles, friends, messaging and community features.",
+    },
+    reviews: {
+      title: "Reviews",
+      description: "Community reviews, ratings and likes on your own instance.",
+    },
+    mods: {
+      title: "Mods",
+      description: "Configure compatible mod integrations using your own sources.",
+    },
+    trainers: {
+      title: "Trainers",
+      description: "Configure optional trainer integrations using your own sources.",
+    },
+  },
+};
+const fr = {
+  common: { services: "Services" },
+  arkServices: {
+    title: "Services",
+    subtitle:
+      "Configure les services facultatifs de ton installation ArkV2. La bibliothèque locale reste accessible sans compte.",
+    local: "Mode local",
+    localDescription:
+      "Bibliothèque, sauvegardes locales, file de téléchargement et rétro sont accessibles sans connexion. Ces fonctions dépendent des outils locaux nécessaires et des sources que tu configures.",
+    server: "Ton serveur",
+    serverDescription:
+      "Connecte-toi à ta propre instance ArkV2 pour sauvegarder l’organisation de ta bibliothèque. Aucun compte externe requis.",
+    available: "Disponible · auto-hébergé",
+    planned: "Pas encore connecté",
+    plannedHint:
+      "Non implémenté dans cette version. Tu pourras configurer ce service ici lorsqu’il sera prêt.",
+    open: "Ouvrir les services",
+    view: "Détails du service",
+    configure: "Configurer le serveur",
+    organization: {
+      title: "Organisation de la bibliothèque",
+      description:
+        "Sauvegarde manuelle des favoris, dossiers et préférences sur ton serveur.",
+    },
+    cloudSaves: {
+      title: "Sauvegardes cloud",
+      description:
+        "Sauvegarder et restaurer les fichiers de sauvegarde PC et rétro sur ton propre stockage.",
+    },
+    achievements: {
+      title: "Succès",
+      description: "Synchroniser les succès et le temps de jeu entre tes appareils.",
+    },
+    librarySync: {
+      title: "Synchronisation de bibliothèque",
+      description:
+        "Synchroniser les métadonnées et l’état de la bibliothèque entre appareils.",
+    },
+    remoteDownloads: {
+      title: "Téléchargements à distance et compagnon",
+      description: "Gérer les téléchargements et associer des appareils à ton serveur.",
+    },
+    social: {
+      title: "Amis et communauté",
+      description: "Profils, amis, messagerie et communauté.",
+    },
+    reviews: {
+      title: "Avis",
+      description: "Avis, notes et mentions J’aime sur ta propre instance.",
+    },
+    mods: {
+      title: "Mods",
+      description: "Configurer des intégrations de mods avec tes propres sources.",
+    },
+    trainers: {
+      title: "Trainers",
+      description:
+        "Configurer les intégrations facultatives de trainers avec tes propres sources.",
+    },
+  },
+};
+export default { en, fr };
+
+// Replace inherited visible copy without altering the translations needed by
+// the historical, unmounted account UI.
+Object.assign(en, {
+  bigPicture: { ascendPremiumFeatures: "ArkV2 Services" },
+  settings: {
+    smoothTransitionsDescription: "Animate page changes and the startup splash.",
+  },
+  profile: {
+    signInToAscend: "Open Services",
+    signInPrompt: "Configure optional account services in ArkV2.",
+    avatar: { uploadHint: "Your picture is stored on this device." },
+  },
+  library: {
+    libraryBackups: {
+      description:
+        "Back up and restore local save data across your library with Ludusavi.",
+      viewerAscendHint: "Local backups are available without an account.",
+    },
+    backups: {
+      transferIntro:
+        "Local backups are available here. Cloud save transfer will be configured in Services.",
+      cloudBackupsRequirePremium: "Cloud saves are not connected yet.",
+      signInToUseCloudBackups: "Configure cloud saves in Services when available.",
+    },
+    playTimeEdit: {
+      description: "Set the playtime shown for this game. It stays on this device.",
+      edited: "Edited on this device.",
+    },
+    rateGame: {
+      anonymousDescription: "Hide your username and picture.",
+      anonymousGuestDescription: "Reviews without an account are anonymous.",
+    },
+  },
+  storeAccounts: {
+    wishlist: {
+      description:
+        "Get notified when a game on your wishlist is added to your configured catalogue. Watching {{count}} games.",
+    },
+  },
+  retro: {
+    expanded: {
+      description:
+        "Explore more systems, standalone emulators and setup resources using your own local files.",
+    },
+    layout: {
+      cloudSavesHint: "Cloud saves will be configured in Services.",
+      ascendIncluded: "Local mode",
+    },
+  },
+});
+Object.assign(fr, {
+  bigPicture: { ascendPremiumFeatures: "Services ArkV2" },
+  settings: {
+    smoothTransitionsDescription:
+      "Anime les changements de page et l’écran de démarrage.",
+  },
+  profile: {
+    signInToAscend: "Ouvrir les services",
+    signInPrompt: "Configure les services de compte facultatifs dans ArkV2.",
+    avatar: { uploadHint: "Ton image est stockée sur cet appareil." },
+  },
+  library: {
+    libraryBackups: {
+      description:
+        "Sauvegarde et restaure les données locales de ta bibliothèque avec Ludusavi.",
+      viewerAscendHint: "Les sauvegardes locales sont accessibles sans compte.",
+    },
+    backups: {
+      transferIntro:
+        "Les sauvegardes locales sont disponibles ici. Le transfert cloud sera configuré dans Services.",
+      cloudBackupsRequirePremium: "Les sauvegardes cloud ne sont pas encore connectées.",
+      signInToUseCloudBackups:
+        "Configure les sauvegardes cloud dans Services lorsqu’elles seront disponibles.",
+    },
+    playTimeEdit: {
+      description: "Modifie le temps de jeu affiché. Il reste sur cet appareil.",
+      edited: "Modifié sur cet appareil.",
+    },
+    rateGame: {
+      anonymousDescription: "Masque ton nom et ton image.",
+      anonymousGuestDescription: "Les avis sans compte sont anonymes.",
+    },
+  },
+  storeAccounts: {
+    wishlist: {
+      description:
+        "Sois averti lorsqu’un jeu de ta liste apparaît dans ton catalogue. {{count}} jeux suivis.",
+    },
+  },
+  retro: {
+    expanded: {
+      description:
+        "Explore davantage de consoles, émulateurs et ressources de configuration avec tes propres fichiers locaux.",
+    },
+    layout: {
+      cloudSavesHint: "Les sauvegardes cloud seront configurées dans Services.",
+      ascendIncluded: "Mode local",
+    },
+  },
+});
