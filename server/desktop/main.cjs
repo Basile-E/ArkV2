@@ -32,7 +32,7 @@ function trusted(event) {
 function networkInfo() { return { enabled: config.lanEnabled, addresses: lanAddresses(server.address().port) }; }
 function registerIpc() {
   const guard = (channel, handler) => ipcMain.handle(channel, (event, ...args) => { trusted(event); return handler(...args); });
-  guard("ark-server-desktop-session", () => ({ token: config.adminToken, gamesDir: config.gamesDir, importOrigins: config.importOrigins }));
+  guard("ark-server-desktop-session", () => ({ token: config.adminToken, gamesDir: config.gamesDir, additionalGamesDirs: config.additionalGamesDirs, importOrigins: config.importOrigins }));
   guard("ark-server-desktop-network", networkInfo);
   guard("ark-server-desktop-copy-address", value => {
     if (!config.lanEnabled || !networkInfo().addresses.some(address => address.url === value))
@@ -70,13 +70,36 @@ function registerIpc() {
       const relative = path.relative(base, value);
       return relative === "" || (!relative.startsWith(".."+path.sep) && relative !== ".." && !path.isAbsolute(relative));
     };
-    if (within(directory, publicRoot) || within(publicRoot, directory) || within(directory, databaseRoot) || within(databaseRoot, directory))
+    if (config.additionalGamesDirs.some(dir => within(directory,dir) || within(dir,directory)) || within(directory, publicRoot) || within(publicRoot, directory) || within(directory, databaseRoot) || within(databaseRoot, directory))
       throw Error("Choisis un dossier de jeux séparé des données privées et publiques du serveur.");
     const answer = await dialog.showMessageBox(win, { type:"warning", buttons:["Annuler","Changer et redémarrer"], defaultId:0, cancelId:0,
       title:"Changer de dossier", message:"Redémarrer le serveur avec ce dossier ?", detail:"Les anciennes archives restent dans leur dossier actuel. Les transferts actifs seront interrompus." });
     if (answer.response !== 1) return false;
     const next = { ...config, gamesDir: directory }; saveConfig(root, next); config = next;
     restart(); return true;
+  });
+  guard("ark-server-desktop-add-storage", async () => {
+    const picked = await dialog.showOpenDialog(win, { title:"Ajouter un dossier de jeux", properties:["openDirectory"] });
+    if (picked.canceled || !picked.filePaths[0]) return false;
+    const directory = fs.realpathSync(picked.filePaths[0]);
+    const within = (base, child) => {
+      const rel = path.relative(base, child);
+      return !rel || (!rel.startsWith(".."+path.sep) && rel !== ".." && !path.isAbsolute(rel));
+    };
+    if ([config.gamesDir, ...config.additionalGamesDirs, path.join(root,"public"), path.join(root,"data")].some(other => within(other,directory) || within(directory,other)))
+      throw Error("Choisis un dossier distinct, sans chevauchement avec les autres dossiers ou les données du serveur.");
+    if (config.additionalGamesDirs.length >= 30) throw Error("Limite de 30 dossiers supplémentaires.");
+    const answer = await dialog.showMessageBox(win,{type:"warning",buttons:["Annuler","Ajouter et redémarrer"],defaultId:0,cancelId:0,title:"Ajouter un dossier",message:"Partager les jeux détectés dans ce dossier ?",detail:"Les clients du réseau autorisé pourront les télécharger sans compte. Les transferts actifs seront interrompus."});
+    if (answer.response !== 1) return false;
+    const next = {...config, additionalGamesDirs:[...config.additionalGamesDirs,directory]};
+    saveConfig(root,next); config=next; restart(); return true;
+  });
+  guard("ark-server-desktop-remove-storage", async directory => {
+    if (!config.additionalGamesDirs.includes(directory)) return false;
+    const answer = await dialog.showMessageBox(win,{type:"warning",buttons:["Annuler","Retirer et redémarrer"],defaultId:0,cancelId:0,title:"Retirer un dossier",message:"Retirer ce dossier du catalogue ?",detail:"Aucun fichier ne sera supprimé. Les transferts actifs seront interrompus."});
+    if (answer.response !== 1) return false;
+    const next = {...config,additionalGamesDirs:config.additionalGamesDirs.filter(dir=>dir!==directory)};
+    saveConfig(root,next); config=next; restart(); return true;
   });
   guard("ark-server-desktop-origins", async values => {
     const origins = normalizeOrigins(values);
@@ -97,7 +120,7 @@ async function start() {
   config = loadConfig(root);
   if (smoke) config = { ...config, lanEnabled: true };
   server = createServer({
-    dataDir: path.join(root, "data"), publicDir: path.join(root, "public"), gamesDir: config.gamesDir,
+    dataDir: path.join(root, "data"), publicDir: path.join(root, "public"), gamesDir: config.gamesDir, additionalGamesDirs: config.additionalGamesDirs,
     adminToken: config.adminToken, allowRegistration: config.registrationEnabled, importOrigins: config.importOrigins,
     releaseTag: version.tag || "v" + version.version, lanMode: config.lanEnabled,
     updateRegistration: enabled => {

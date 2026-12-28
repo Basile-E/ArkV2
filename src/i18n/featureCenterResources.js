@@ -85,7 +85,7 @@ const featureCenterResources = {
       summaryHosts: "Hosted links",
       summaryMagnets: "Magnets",
       routeDirect: "Direct download",
-      routeLocal: "Ascendara",
+      routeLocal: "ArkV2",
       routeNone: "Not handled",
       openDownloads: "Open debrid downloads",
       torrentParts: {
@@ -200,11 +200,11 @@ const featureCenterResources = {
       },
       commandPalette: {
         category: "Commands",
-        empty: "Search games, settings, or run an Ascendara command",
+        empty: "Search games, settings, or run an ArkV2 command",
         suggested: "Suggested actions",
         toasts: {
-          upToDate: "Ascendara is up to date",
-          updateAvailable: "An Ascendara update is available",
+          upToDate: "ArkV2 is up to date",
+          updateAvailable: "An ArkV2 update is available",
           updateAvailableDescription:
             "Use the update button in the menu bar to install it.",
         },
@@ -214,12 +214,12 @@ const featureCenterResources = {
             description: "App info, health checks, storage and recovery tools",
           },
           about: {
-            label: "About My Ascendara",
+            label: "About My ArkV2",
             description: "Version, release channel, build details and system info",
           },
           checkUpdates: {
             label: "Check for updates",
-            description: "See whether a newer version of Ascendara is available",
+            description: "See whether a newer version of ArkV2 is available",
           },
           health: {
             label: "Run health check",
@@ -235,15 +235,15 @@ const featureCenterResources = {
           },
           createRecovery: {
             label: "Create Settings Recovery Point",
-            description: "Save the current Ascendara settings outside browser storage",
+            description: "Save the current ArkV2 settings outside browser storage",
           },
           restoreRecovery: {
             label: "Restore Latest Settings Recovery Point",
             description:
-              "Restore the newest saved settings snapshot and reload Ascendara",
+              "Restore the newest saved settings snapshot and reload ArkV2",
           },
           rollback: {
-            label: "Rollback to Previous Ascendara Version",
+            label: "Rollback to Previous ArkV2 Version",
             description:
               "Windows live branch only · uses an older official GitHub release",
           },
@@ -258,7 +258,7 @@ const featureCenterResources = {
           },
           bigPicture: {
             label: "Enter Big Picture Mode",
-            description: "Open Ascendara's controller-first interface",
+            description: "Open ArkV2's controller-first interface",
           },
           localRefresh: {
             label: "Refresh Local Index",
@@ -266,7 +266,7 @@ const featureCenterResources = {
           },
           settings: {
             label: "Open Settings",
-            description: "Go directly to Ascendara settings",
+            description: "Go directly to ArkV2 settings",
           },
           reload: {
             label: "Reload interface",
@@ -275,18 +275,18 @@ const featureCenterResources = {
         },
       },
       system: {
-        title: "Ascendara System Center",
+        title: "ArkV2 System Center",
         description:
-          "Everything about this Ascendara install: app info, health, storage and recovery.",
+          "Everything about this ArkV2 install: app info, health, storage and recovery.",
         tabs: {
-          about: "My Ascendara",
+          about: "My ArkV2",
           version: "Version",
           health: "Health",
           storage: "Storage",
           recovery: "Recovery",
         },
         about: {
-          openFromLogo: "My Ascendara",
+          openFromLogo: "My ArkV2",
           tagline: "Your games, downloads and tools, all in one place.",
           version: "Version",
           channel: "Release channel",
@@ -349,17 +349,17 @@ const featureCenterResources = {
         },
         health: {
           title: "System health",
-          description: "Checks the current Ascendara configuration without changing it.",
+          description: "Checks the current ArkV2 configuration without changing it.",
           runAgain: "Run again",
           checking: "Checking…",
-          checkingApp: "Checking Ascendara…",
+          checkingApp: "Checking ArkV2…",
           settings: "Settings",
-          settingsOk: "Ascendara can read its current configuration.",
-          settingsError: "Ascendara could not read its configuration.",
+          settingsOk: "ArkV2 can read its current configuration.",
+          settingsError: "ArkV2 could not read its configuration.",
           gameDirectory: "Game directory",
           noGameDirectory: "No primary game directory is configured.",
           gameDirectoryBlocked:
-            "Ascendara cannot create files in the configured game directory.",
+            "ArkV2 cannot create files in the configured game directory.",
           gameDirectoryLowSpace:
             "The directory is writable, but only {{freeSpace}} is free.",
           gameDirectoryOk: "The directory is writable{{freeSpaceText}}.",
@@ -374,14 +374,14 @@ const featureCenterResources = {
           gameIndex: "Game Index",
           gameIndexMissing:
             "No Local Index is configured and External Sources mode is not active.",
-          services: "Ascendara services",
-          servicesOffline: "No connection to Ascendara services was detected.",
+          services: "ArkV2 services",
+          servicesOffline: "No connection to ArkV2 services was detected.",
           servicesPartial:
             "Unavailable: {{services}}. Local features can continue to work.",
           servicesOk: "Monitor, API, CDN and R2 endpoints are reachable.",
           tools: "Optional tools",
-          toolsCount: "{{count}} optional Ascendara tool(s) are registered as installed.",
-          toolsError: "Ascendara could not inspect optional tools.",
+          toolsCount: "{{count}} optional ArkV2 tool(s) are registered as installed.",
+          toolsError: "ArkV2 could not inspect optional tools.",
           dependencies: "Windows game dependencies",
           dependenciesMissing: "{{count}} missing: {{dependencies}}.",
           dependenciesOk: "Required game dependencies were detected.",
@@ -407,7 +407,7 @@ const featureCenterResources = {
         storage: {
           title: "Storage Manager",
           description:
-            "Uses Ascendara's existing directory scanner and drive-space cache.",
+            "Uses ArkV2's existing directory scanner and drive-space cache.",
           games: "Games",
           freeSpace: "Free space",
           totalCapacity: "Total capacity",
@@ -441,7 +441,7 @@ const featureCenterResources = {
           clearBrowserDataDescription:
             "Clears Chromium cache, cookies, LocalStorage and IndexedDB. You may be signed out. Game files and settings stored by Electron are not deleted.",
           clearBrowserDataConfirm:
-            "Clear Ascendara browser data? This clears Chromium cache, cookies, LocalStorage and IndexedDB. You may be signed out. Continue?",
+            "Clear ArkV2 browser data? This clears Chromium cache, cookies, LocalStorage and IndexedDB. You may be signed out. Continue?",
           clearAndReload: "Clear and reload",
           recoveryPoints: "Settings recovery points",
           recoveryPointsDescription:
@@ -450,23 +450,23 @@ const featureCenterResources = {
           noPoints: "No settings recovery points have been created yet.",
           restore: "Restore",
           restoreConfirm:
-            "Restore the saved settings from {{date}} and reload Ascendara? Settings added by newer versions are kept when they are not present in this recovery point.",
+            "Restore the saved settings from {{date}} and reload ArkV2? Settings added by newer versions are kept when they are not present in this recovery point.",
           manual: "manual",
           beforeUpdate: "before update",
           beforeRollback: "before rollback",
           rollback: "Version rollback",
           rollbackDescription:
-            "On Windows live builds, Ascendara can reinstall the previous official GitHub release after creating a settings recovery point.",
+            "On Windows live builds, ArkV2 can reinstall the previous official GitHub release after creating a settings recovery point.",
           rollbackChecking: "Checking official releases…",
           rollbackAvailable: "Previous official version: {{version}}",
           rollbackUnavailable:
             "No supported previous official version is available for this build.",
           rollbackButton: "Rollback to {{version}}",
           rollbackConfirm:
-            "Rollback Ascendara to {{version}}? A settings recovery point will be created first, the official installer will be downloaded, and Ascendara will close.",
+            "Rollback ArkV2 to {{version}}? A settings recovery point will be created first, the official installer will be downloaded, and ArkV2 will close.",
           developerDiagnostics: "Developer diagnostics",
           developerDiagnosticsDescription:
-            "Opens DevTools through Ascendara's existing Electron command for support and development builds.",
+            "Opens DevTools through ArkV2's existing Electron command for support and development builds.",
           openDevTools: "Open DevTools",
           devToolsUnavailable: "DevTools are unavailable in this build.",
         },
@@ -482,7 +482,7 @@ const featureCenterResources = {
           rollbackNone: "No supported previous version is available",
           rollbackNoneDescription:
             "Binary rollback is available only on Windows live builds with an older official release.",
-          rollbackDownloading: "Downloading Ascendara {{version}}…",
+          rollbackDownloading: "Downloading ArkV2 {{version}}…",
           rollbackFailed: "Rollback could not start",
         },
       },
@@ -522,22 +522,22 @@ const featureCenterResources = {
         closeConfirm: "Close Game Profiles and discard unsaved changes?",
         launchCommands: "Launch commands",
         launchCommandsDescription:
-          "Uses Ascendara's existing per-game launch command field.",
+          "Uses ArkV2's existing per-game launch command field.",
         launchCommandsPlaceholder:
           "Leave empty to use the game's default launch behavior",
         autoBackup: "Automatic save backups",
         autoBackupDescription:
-          "Uses the same Ludusavi auto-backup setting already supported by Ascendara.",
+          "Uses the same Ludusavi auto-backup setting already supported by ArkV2.",
         umuId: "UMU game ID",
         umuIdDescription:
           "Overrides the game-specific UMU mapping without changing global Proton settings.",
         optional: "Optional",
         savePaths: "Custom save paths",
         savePathsDescription:
-          "These paths are passed to Ascendara's existing backup integration.",
+          "These paths are passed to ArkV2's existing backup integration.",
         saveDirectory: "Save directory",
         noSavePaths: "No custom save paths. Ludusavi will use its normal detection.",
-        compatibilityNote: "Profile settings reuse Ascendara's official per-game APIs.",
+        compatibilityNote: "Profile settings reuse ArkV2's official per-game APIs.",
         backupTimeline: "Backup Timeline",
         saveProfile: "Save profile",
         saving: "Saving…",
@@ -552,7 +552,7 @@ const featureCenterResources = {
       collections: {
         title: "Smart Collections",
         description:
-          "Automatic views built from the library data Ascendara already tracks.",
+          "Automatic views built from the library data ArkV2 already tracks.",
         refresh: "Refresh library",
         searchPlaceholder: "Filter this collection",
         count: "{{count}} game(s)",
@@ -564,7 +564,7 @@ const featureCenterResources = {
         collections: {
           continue: {
             label: "Continue Playing",
-            description: "Games Ascendara has seen you launch most recently.",
+            description: "Games ArkV2 has seen you launch most recently.",
           },
           neverPlayed: {
             label: "Never Played",
@@ -576,7 +576,7 @@ const featureCenterResources = {
           },
           custom: {
             label: "Custom Games",
-            description: "Games added manually to your Ascendara library.",
+            description: "Games added manually to your ArkV2 library.",
           },
           online: {
             label: "Online",
@@ -611,7 +611,7 @@ const featureCenterResources = {
       },
       commandPalette: {
         category: "Comandos",
-        empty: "Pesquise jogos e configurações ou execute um comando do Ascendara",
+        empty: "Pesquise jogos e configurações ou execute um comando do ArkV2",
         suggested: "Ações sugeridas",
         commands: {
           systemCenter: {
@@ -639,10 +639,10 @@ const featureCenterResources = {
           },
           restoreRecovery: {
             label: "Restaurar ponto de recuperação mais recente",
-            description: "Restaure o snapshot mais recente e recarregue o Ascendara",
+            description: "Restaure o snapshot mais recente e recarregue o ArkV2",
           },
           rollback: {
-            label: "Voltar para a versão anterior do Ascendara",
+            label: "Voltar para a versão anterior do ArkV2",
             description:
               "Somente Windows na branch live · usa uma release oficial anterior do GitHub",
           },
@@ -658,7 +658,7 @@ const featureCenterResources = {
           },
           bigPicture: {
             label: "Entrar no Modo Big Picture",
-            description: "Abra a interface do Ascendara feita para controle",
+            description: "Abra a interface do ArkV2 feita para controle",
           },
           localRefresh: {
             label: "Atualizar Índice Local",
@@ -666,7 +666,7 @@ const featureCenterResources = {
           },
           settings: {
             label: "Abrir Configurações",
-            description: "Vá diretamente para as configurações do Ascendara",
+            description: "Vá diretamente para as configurações do ArkV2",
           },
           reload: {
             label: "Recarregar interface",
@@ -675,9 +675,9 @@ const featureCenterResources = {
         },
       },
       system: {
-        title: "Central do Sistema Ascendara",
+        title: "Central do Sistema ArkV2",
         description:
-          "Diagnóstico, armazenamento e recuperação sem alterar como o Ascendara guarda seus jogos.",
+          "Diagnóstico, armazenamento e recuperação sem alterar como o ArkV2 guarda seus jogos.",
         tabs: { health: "Saúde", storage: "Armazenamento", recovery: "Recuperação" },
         status: {
           healthy: "Saudável",
@@ -687,17 +687,17 @@ const featureCenterResources = {
         },
         health: {
           title: "Saúde do sistema",
-          description: "Verifica a configuração atual do Ascendara sem fazer alterações.",
+          description: "Verifica a configuração atual do ArkV2 sem fazer alterações.",
           runAgain: "Executar novamente",
           checking: "Verificando…",
-          checkingApp: "Verificando o Ascendara…",
+          checkingApp: "Verificando o ArkV2…",
           settings: "Configurações",
-          settingsOk: "O Ascendara consegue ler a configuração atual.",
-          settingsError: "O Ascendara não conseguiu ler a configuração.",
+          settingsOk: "O ArkV2 consegue ler a configuração atual.",
+          settingsError: "O ArkV2 não conseguiu ler a configuração.",
           gameDirectory: "Pasta de jogos",
           noGameDirectory: "Nenhuma pasta principal de jogos está configurada.",
           gameDirectoryBlocked:
-            "O Ascendara não consegue criar arquivos na pasta de jogos configurada.",
+            "O ArkV2 não consegue criar arquivos na pasta de jogos configurada.",
           gameDirectoryLowSpace:
             "A pasta permite gravação, mas há apenas {{freeSpace}} livres.",
           gameDirectoryOk: "A pasta permite gravação{{freeSpaceText}}.",
@@ -712,15 +712,15 @@ const featureCenterResources = {
           gameIndex: "Índice de Jogos",
           gameIndexMissing:
             "Nenhum Índice Local está configurado e o modo de Fontes Externas não está ativo.",
-          services: "Serviços do Ascendara",
-          servicesOffline: "Não foi detectada conexão com os serviços do Ascendara.",
+          services: "Serviços do ArkV2",
+          servicesOffline: "Não foi detectada conexão com os serviços do ArkV2.",
           servicesPartial:
             "Indisponíveis: {{services}}. Os recursos locais podem continuar funcionando.",
           servicesOk: "Os endpoints Monitor, API, CDN e R2 estão acessíveis.",
           tools: "Ferramentas opcionais",
           toolsCount:
-            "{{count}} ferramenta(s) opcional(is) do Ascendara está(ão) registrada(s) como instalada(s).",
-          toolsError: "O Ascendara não conseguiu verificar as ferramentas opcionais.",
+            "{{count}} ferramenta(s) opcional(is) do ArkV2 está(ão) registrada(s) como instalada(s).",
+          toolsError: "O ArkV2 não conseguiu verificar as ferramentas opcionais.",
           dependencies: "Dependências de jogos do Windows",
           dependenciesMissing: "{{count}} ausente(s): {{dependencies}}.",
           dependenciesOk: "As dependências necessárias para jogos foram detectadas.",
@@ -746,7 +746,7 @@ const featureCenterResources = {
         storage: {
           title: "Gerenciador de Armazenamento",
           description:
-            "Usa o scanner de diretórios e o cache de espaço em disco que o Ascendara já possui.",
+            "Usa o scanner de diretórios e o cache de espaço em disco que o ArkV2 já possui.",
           games: "Jogos",
           freeSpace: "Espaço livre",
           totalCapacity: "Capacidade total",
@@ -780,7 +780,7 @@ const featureCenterResources = {
           clearBrowserDataDescription:
             "Limpa cache do Chromium, cookies, LocalStorage e IndexedDB. Sua sessão pode ser encerrada. Jogos e configurações salvas pelo Electron não são apagados.",
           clearBrowserDataConfirm:
-            "Limpar os dados do navegador do Ascendara? Isso remove cache do Chromium, cookies, LocalStorage e IndexedDB e pode encerrar sua sessão. Continuar?",
+            "Limpar os dados do navegador do ArkV2? Isso remove cache do Chromium, cookies, LocalStorage e IndexedDB e pode encerrar sua sessão. Continuar?",
           clearAndReload: "Limpar e recarregar",
           recoveryPoints: "Pontos de recuperação das configurações",
           recoveryPointsDescription:
@@ -789,23 +789,23 @@ const featureCenterResources = {
           noPoints: "Nenhum ponto de recuperação das configurações foi criado ainda.",
           restore: "Restaurar",
           restoreConfirm:
-            "Restaurar as configurações salvas de {{date}} e recarregar o Ascendara? Configurações adicionadas por versões mais novas são preservadas quando não existem neste ponto de recuperação.",
+            "Restaurar as configurações salvas de {{date}} e recarregar o ArkV2? Configurações adicionadas por versões mais novas são preservadas quando não existem neste ponto de recuperação.",
           manual: "manual",
           beforeUpdate: "antes da atualização",
           beforeRollback: "antes do rollback",
           rollback: "Rollback de versão",
           rollbackDescription:
-            "Em builds live do Windows, o Ascendara pode reinstalar a release oficial anterior do GitHub após criar um ponto de recuperação.",
+            "Em builds live do Windows, o ArkV2 pode reinstalar a release oficial anterior do GitHub após criar um ponto de recuperação.",
           rollbackChecking: "Verificando releases oficiais…",
           rollbackAvailable: "Versão oficial anterior: {{version}}",
           rollbackUnavailable:
             "Nenhuma versão oficial anterior compatível está disponível para esta build.",
           rollbackButton: "Voltar para {{version}}",
           rollbackConfirm:
-            "Voltar o Ascendara para {{version}}? Um ponto de recuperação será criado primeiro, o instalador oficial será baixado e o Ascendara será fechado.",
+            "Voltar o ArkV2 para {{version}}? Um ponto de recuperação será criado primeiro, o instalador oficial será baixado e o ArkV2 será fechado.",
           developerDiagnostics: "Diagnóstico para desenvolvedores",
           developerDiagnosticsDescription:
-            "Abre o DevTools pelo comando Electron existente do Ascendara para suporte e builds de desenvolvimento.",
+            "Abre o DevTools pelo comando Electron existente do ArkV2 para suporte e builds de desenvolvimento.",
           openDevTools: "Abrir DevTools",
           devToolsUnavailable: "O DevTools não está disponível nesta build.",
         },
@@ -821,7 +821,7 @@ const featureCenterResources = {
           rollbackNone: "Nenhuma versão anterior compatível está disponível",
           rollbackNoneDescription:
             "O rollback binário está disponível apenas em builds live do Windows com uma release oficial anterior.",
-          rollbackDownloading: "Baixando Ascendara {{version}}…",
+          rollbackDownloading: "Baixando ArkV2 {{version}}…",
           rollbackFailed: "Não foi possível iniciar o rollback",
         },
       },
@@ -861,22 +861,22 @@ const featureCenterResources = {
         closeConfirm: "Fechar Perfis de Jogos e descartar as alterações não salvas?",
         launchCommands: "Comandos de inicialização",
         launchCommandsDescription:
-          "Usa o campo de comandos por jogo que já existe no Ascendara.",
+          "Usa o campo de comandos por jogo que já existe no ArkV2.",
         launchCommandsPlaceholder: "Deixe vazio para usar o comportamento padrão do jogo",
         autoBackup: "Backups automáticos de saves",
         autoBackupDescription:
-          "Usa a mesma opção de backup automático do Ludusavi já suportada pelo Ascendara.",
+          "Usa a mesma opção de backup automático do Ludusavi já suportada pelo ArkV2.",
         umuId: "ID do jogo no UMU",
         umuIdDescription:
           "Substitui o mapeamento UMU deste jogo sem alterar as configurações globais do Proton.",
         optional: "Opcional",
         savePaths: "Pastas personalizadas de saves",
         savePathsDescription:
-          "Essas pastas são enviadas para a integração de backup que o Ascendara já possui.",
+          "Essas pastas são enviadas para a integração de backup que o ArkV2 já possui.",
         saveDirectory: "Pasta de saves",
         noSavePaths: "Nenhuma pasta personalizada. O Ludusavi usará a detecção normal.",
         compatibilityNote:
-          "As configurações do perfil reutilizam as APIs oficiais por jogo do Ascendara.",
+          "As configurações do perfil reutilizam as APIs oficiais por jogo do ArkV2.",
         backupTimeline: "Linha do Tempo de Backups",
         saveProfile: "Salvar perfil",
         saving: "Salvando…",
@@ -892,7 +892,7 @@ const featureCenterResources = {
       collections: {
         title: "Coleções Inteligentes",
         description:
-          "Visões automáticas criadas a partir dos dados da biblioteca que o Ascendara já acompanha.",
+          "Visões automáticas criadas a partir dos dados da biblioteca que o ArkV2 já acompanha.",
         refresh: "Atualizar biblioteca",
         searchPlaceholder: "Filtrar esta coleção",
         count: "{{count}} jogo(s)",
@@ -905,7 +905,7 @@ const featureCenterResources = {
         collections: {
           continue: {
             label: "Continue Jogando",
-            description: "Jogos que o Ascendara viu você iniciar mais recentemente.",
+            description: "Jogos que o ArkV2 viu você iniciar mais recentemente.",
           },
           neverPlayed: {
             label: "Nunca Jogados",
@@ -918,7 +918,7 @@ const featureCenterResources = {
           },
           custom: {
             label: "Jogos Personalizados",
-            description: "Jogos adicionados manualmente à sua biblioteca do Ascendara.",
+            description: "Jogos adicionados manualmente à sua biblioteca do ArkV2.",
           },
           online: {
             label: "Online",

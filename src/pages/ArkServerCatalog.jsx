@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Download, FolderOpen, Gamepad2, HardDrive, RefreshCw, Search, Server, X } from "lucide-react";
+import { Download, FolderOpen, Gamepad2, RefreshCw, Search, Server, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ProtonDbCard from "@/components/download/ProtonDbCard";
 import { API_URL } from "@/config/api";
-import { arkRequest, useArkSession } from "@/services/app/arkAccountService";
+import { arkRequest, getCatalogToken } from "@/services/app/arkAccountService";
 
 function size(value) {
   if (value == null) return "—";
@@ -17,8 +17,7 @@ const activeStates = new Set(["queued", "preparing", "downloading"]);
 export default function ArkServerCatalog() {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
-  const session = useArkSession();
-  const token = session?.token;
+  const token = getCatalogToken();
   const [games, setGames] = useState([]);
   const [jobs, setJobs] = useState([]);
   const [transfers, setTransfers] = useState([]);
@@ -33,7 +32,7 @@ export default function ArkServerCatalog() {
     if (!token) return;
     setLoading(true); setError("");
     try {
-      return await Promise.all([arkRequest("/ark/v1/catalog", { token }), arkRequest("/ark/v1/jobs", { token })]);
+      return await Promise.all([arkRequest("/ark/v1/catalog"), arkRequest("/ark/v1/jobs", { token })]);
     } finally { setLoading(false); }
   }, [token]);
   useEffect(() => {
@@ -102,17 +101,9 @@ export default function ArkServerCatalog() {
           {token && <Button variant="outline" onClick={reload} disabled={loading}><RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />{t("arkCatalog.refresh")}</Button>}
         </div>
       </header>
-      {!token ? (
-        <section className="rounded-xl border bg-card p-8 text-center" data-arkv2-catalog-signin>
-          <HardDrive className="mx-auto mb-4 h-10 w-10 text-primary" />
-          <h2 className="text-xl font-semibold">{t("arkCatalog.connectTitle")}</h2>
-          <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">{t("arkCatalog.connectDescription")}</p>
-          <Link to="/services?service=serverCatalog" className="mt-5 inline-block rounded-lg bg-primary px-4 py-2 font-medium text-secondary">{t("arkCatalog.connect")}</Link>
-        </section>
-      ) : (
-        <>
+      <>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
-            <div className="text-sm"><span className="font-medium">{session.user.username}</span><span className="ml-3 text-muted-foreground">{API_URL}</span></div>
+            <div className="text-sm"><span className="font-medium">{t("arkCatalog.guest")}</span><span className="ml-3 text-muted-foreground">{API_URL}</span></div>
             <div className="text-sm text-muted-foreground">{t("arkCatalog.count", { count: games.length })} · {games.filter(g => g.state === "available").length} {t("arkCatalog.readyCount")}</div>
           </div>
           {error && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-500">{error} <Link to="/services" className="ml-2 underline">{t("arkCatalog.connect")}</Link></p>}
@@ -162,8 +153,7 @@ export default function ArkServerCatalog() {
               {history.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0"><div className="font-medium">{item.title}</div><p className="text-xs text-muted-foreground">{t("arkCatalog.serverRequest")} · {status(item.state)} · {size(item.total)}</p>{item.error && <p className="text-xs text-red-500">{item.error}</p>}</div>{games.some(g => g.id === item.gameId && g.state !== "missing") && <Button size="sm" variant="outline" disabled={busy || transfers.some(x => x.gameId === item.gameId && activeStates.has(x.state))} onClick={() => start(games.find(g => g.id === item.gameId))}>{t("arkCatalog.download")}</Button>}</div>)}
             </div>
           </section>
-        </>
-      )}
+      </>
     </main>
   );
 }

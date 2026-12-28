@@ -333,7 +333,7 @@ const SystemCenter = () => {
     try {
       const cleared = await window.electron.clearCache();
       if (cleared !== true) {
-        throw new Error("Ascendara could not clear Chromium browser data");
+        throw new Error("ArkV2 could not clear Chromium browser data");
       }
       clearTransientUiState();
       window.location.reload();

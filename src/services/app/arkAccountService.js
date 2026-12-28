@@ -23,3 +23,16 @@ export async function arkRequest(path, { method = "GET", data, token } = {}) {
   if (!response.ok) throw new Error(result.error || "Server request failed.");
   return result;
 }
+
+// Separate per-server capability; no account or sign-in required.
+let guestToken;
+export function getCatalogToken() {
+  if (guestToken) return guestToken;
+  const key = "arkv2-catalog-guest:" + API_URL;
+  try { guestToken = localStorage.getItem(key); } catch {}
+  if (!/^guest-[a-f0-9]{64}$/.test(guestToken || "")) {
+    guestToken = "guest-" + Array.from(crypto.getRandomValues(new Uint8Array(32)), x => x.toString(16).padStart(2, "0")).join("");
+    try { localStorage.setItem(key, guestToken); } catch {}
+  }
+  return guestToken;
+}

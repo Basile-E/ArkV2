@@ -6,6 +6,7 @@ const crypto = require("node:crypto");
 const { Readable, Transform } = require("node:stream");
 const { pipeline } = require("node:stream/promises");
 
+const { discover, safeFile, cacheInfo, archiveFolder } = require("./discovery.cjs");
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const gameId = /^[a-z0-9][a-z0-9_-]{0,95}$/;
 const uuid = /^[a-f0-9-]{36}$/;
@@ -19,9 +20,29 @@ const MAX_PENDING = 30;
 const MAX_PACKAGE_BYTES = 1024 ** 4;
 const MAX_MANIFEST_BYTES = 1024 * 1024;
 
-function createCatalog({ db, gamesDir, importOrigins = [], adminToken = "", fetchImpl = globalThis.fetch }) {
+function createCatalog({ db, gamesDir, additionalGamesDirs = [], cacheDir, importOrigins = [], adminToken = "", fetchImpl = globalThis.fetch }) {
   fs.mkdirSync(gamesDir, { recursive: true, mode: 0o750 });
   const root = fs.realpathSync(gamesDir);
+  const roots = [root, ...additionalGamesDirs];
+  fs.mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
+  let discoveredAt = 0, discovered = [];
+  function scan() {
+    if (Date.now() - discoveredAt > 5000) {
+      discovered = discover(roots, isPackage, root, MAX_GAMES);
+      discoveredAt = Date.now();
+    }
+    return discovered;
+  }
+  function entryFile(entry) {
+    if (entry.folder) {
+      try {
+        const info = cacheInfo(entry.root, entry.folder, cacheDir);
+        const stat = fs.lstatSync(info.file);
+        return stat.isFile() && !stat.isSymbolicLink() && stat.size > 0 ? { file: info.file, stat } : null;
+      } catch { return null; }
+    }
+    return entry.discovered ? safeFile(entry.root, entry.relative) : localFile(entry.file);
+  }
   const allowOrigins = new Set(importOrigins.map(raw => {
     const origin = new URL(raw);
     if (origin.protocol !== "https:" || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash)
@@ -123,13 +144,13 @@ function createCatalog({ db, gamesDir, importOrigins = [], adminToken = "", fetc
           source: null, steamAppId: null, description: "", platform: null });
       }
     } finally { directory.closeSync(); }
-    return configured.sort((a, b) => a.title.localeCompare(b.title));
+    return [...configured, ...scan().filter(e => !ids.has(e.id))].slice(0, MAX_GAMES).sort((a, b) => a.title.localeCompare(b.title));
   }
   function present(entry) {
-    const file = localFile(entry.file);
+    const file = entry.folder ? null : entryFile(entry);
     return { id: entry.id, title: entry.title, fileName: entry.file, description: entry.description,
       platform: entry.platform, steamAppId: entry.steamAppId, bytes: file?.stat.size ?? entry.source?.bytes ?? null,
-      state: file ? (entry.source && file.stat.size !== entry.source.bytes ? "missing" : "available") : entry.source ? "onDemand" : "missing" };
+      state: file ? (entry.source && file.stat.size !== entry.source.bytes ? "missing" : "available") : (entry.source || entry.folder) ? "onDemand" : "missing", ...(entry.discovered ? { discovered: true } : {}) };
   }
   function list() { return entries().map(present); }
   function find(id) {
@@ -163,12 +184,13 @@ function createCatalog({ db, gamesDir, importOrigins = [], adminToken = "", fetc
     const currentEntries = entries();
     const current = id ? currentEntries.find(entry => entry.id === id) : null;
     if (id && !current) throw fail(404, "Game not found.");
+    if (current?.discovered) throw fail(409, "Automatically detected entries are read-only.");
     if (current && data.revision !== revision(current)) throw fail(409, "Game changed. Reopen the editor before saving.");
     const owned = configured.find(entry => entry.file.toLowerCase() === String(data.fileName).toLowerCase() && entry.id !== id);
     if (owned) throw fail(409, "This package is already associated with another configured game.");
     // Adopt an automatically discovered package rather than duplicating it or
     // changing the ID of requests made before it had metadata.
-    const auto = !id && currentEntries.find(entry => entry.file === data.fileName && !configured.some(row => row.id === entry.id));
+    const auto = !id && currentEntries.find(entry => !entry.discovered && entry.file === data.fileName && !configured.some(row => row.id === entry.id));
     const game = metadata(data, id || auto?.id || "game-" + crypto.randomUUID());
     const presentFile = localFile(game.file);
     if (!presentFile && !game.source && (!current || game.file !== current.file))
@@ -264,9 +286,9 @@ function createCatalog({ db, gamesDir, importOrigins = [], adminToken = "", fetc
     const entry = find(id);
     const existing = db.prepare("SELECT * FROM catalog_jobs WHERE user_id=? AND game_id=? AND state IN ('queued','preparing') ORDER BY created DESC LIMIT 1").get(user.id, id);
     if (existing) return jobView(existing);
-    const file = localFile(entry.file);
+    const file = entryFile(entry);
     if (file && entry.source && file.stat.size !== entry.source.bytes) throw fail(409, "Existing package does not match the operator manifest. Contact the administrator.");
-    if (!file && !entry.source) throw fail(409, "File is not available on the server.");
+    if (!file && !entry.source && !entry.folder) throw fail(409, "File is not available on the server.");
     if (!file && db.prepare("SELECT COUNT(*) AS n FROM catalog_jobs WHERE state IN ('queued','preparing')").get().n >= MAX_PENDING)
       throw fail(429, "Server download queue is full.");
     const requestId = crypto.randomUUID();
@@ -275,7 +297,7 @@ function createCatalog({ db, gamesDir, importOrigins = [], adminToken = "", fetc
       SELECT id FROM catalog_jobs WHERE user_id=? AND state NOT IN ('queued','preparing') AND COALESCE(transfer_state,'') != 'sending' ORDER BY created DESC LIMIT -1 OFFSET 199
     )`).run(user.id, user.id);
     db.prepare("INSERT INTO catalog_jobs (id,user_id,game_id,title,state,bytes,total,created,updated) VALUES (?,?,?,?,?,?,?,?,?)")
-      .run(requestId, user.id, id, entry.title, "queued", 0, file?.stat.size ?? entry.source.bytes, now(), now());
+      .run(requestId, user.id, id, entry.title, "queued", 0, file?.stat.size ?? entry.source?.bytes ?? null, now(), now());
     if (file) markReady(requestId, entry, file);
     else schedule();
     return jobView(job(requestId, user.id));
@@ -290,13 +312,29 @@ function createCatalog({ db, gamesDir, importOrigins = [], adminToken = "", fetc
     const controller = new AbortController();
     activeController = controller;
     const timeout = setTimeout(() => controller.abort(), 24 * 60 * 60 * 1000);
-    const temp = path.join(root, ".ark-import-" + row.id + ".part");
+    let temp = path.join(root, ".ark-import-" + row.id + ".part");
     try {
       const entry = find(row.game_id);
-      const file = localFile(entry.file);
+      const file = entryFile(entry);
       if (file) {
         if (entry.source && file.stat.size !== entry.source.bytes) throw Error("Existing package size mismatch.");
         markReady(row.id, entry, file); return;
+      }
+      if (entry.folder) {
+        const info = cacheInfo(entry.root, entry.folder, cacheDir);
+        temp = path.join(cacheDir, ".ark-import-" + row.id + ".part");
+        await fsp.unlink(temp).catch(() => {});
+        let last = 0;
+        await archiveFolder(entry.root, info, temp, controller.signal, bytes => {
+          if (!stopped && Date.now() - last >= 1000) {
+            last = Date.now();
+            db.prepare("UPDATE catalog_jobs SET bytes=?,total=?,updated=? WHERE id=? AND state='preparing'").run(bytes,info.bytes,now(),row.id);
+          }
+        });
+        if (stopped || controller.signal.aborted) throw Error("Preparation cancelled.");
+        if (cacheInfo(entry.root, entry.folder, cacheDir).file !== info.file) throw Error("Installation changed.");
+        try { await fsp.link(temp, info.file); } catch (e) { if (e.code !== "EEXIST") throw e; }
+        markReady(row.id, entry, entryFile(entry)); return;
       }
       if (!entry.source) throw Error("Import source unavailable.");
       // URL/length/hash are controlled by the local operator, never by clients.
@@ -354,7 +392,7 @@ function createCatalog({ db, gamesDir, importOrigins = [], adminToken = "", fetc
   async function sendFile(req, res, row) {
     if (row.state !== "ready") throw fail(409, "Request is not ready.");
     const entry = find(row.game_id);
-    const current = entry.file === row.file_name && localFile(entry.file);
+    const current = entry.file === row.file_name && entryFile(entry);
     if (!current || current.stat.size !== row.file_size || current.stat.mtimeMs !== row.file_mtime)
       throw fail(409, "Package changed. Create a new download request.");
     const transfer = req.method !== "HEAD";
@@ -404,26 +442,26 @@ function createCatalog({ db, gamesDir, importOrigins = [], adminToken = "", fetc
     if (!token || !crypto.timingSafeEqual(Buffer.from(digest(token)), Buffer.from(digest(adminToken))))
       throw fail(401, "Invalid administration token.");
   }
-  async function handle({ req, res, route, requireUser, body, json }) {
+  async function handle({ req, res, route, requireUser, requireCatalogUser, body, json }) {
     const method = req.method;
     if (route === "/ark/v1/catalog" && method === "GET") {
-      requireUser(req); json(res, 200, { games: list() }); return true;
+      json(res, 200, { games: list() }); return true;
     }
     if (route === "/ark/v1/jobs") {
-      const user = requireUser(req);
+      const user = requireCatalogUser(req, method === "POST");
       if (method === "GET") { json(res, 200, { jobs: db.prepare("SELECT * FROM catalog_jobs WHERE user_id=? ORDER BY created DESC LIMIT 200").all(user.id).map(jobView) }); return true; }
       if (method === "POST") { const { gameId } = await body(req, 4096); json(res, 201, { job: request(user, gameId) }); return true; }
     }
     const match = /^\/ark\/v1\/jobs\/([a-f0-9-]{36})(\/file)?$/.exec(route);
     if (match) {
-      const row = job(match[1], requireUser(req).id);
+      const row = job(match[1], requireCatalogUser(req).id);
       if (match[2] && ["GET","HEAD"].includes(method)) { await sendFile(req, res, row); return true; }
       if (!match[2] && method === "GET") { json(res, 200, { job: jobView(row) }); return true; }
       if (!match[2] && method === "DELETE") { json(res, 200, { job: cancel(row) }); return true; }
     }
     if (route === "/ark/v1/admin/catalog" && method === "GET") {
       requireAdmin(req);
-      json(res, 200, { games: list(), importOrigins: [...allowOrigins], jobs: db.prepare("SELECT catalog_jobs.*,users.username FROM catalog_jobs JOIN users ON user_id=users.id ORDER BY created DESC LIMIT 200").all().map(row => ({ ...jobView(row), username: row.username })) });
+      json(res, 200, { games: list(), folders: roots, importOrigins: [...allowOrigins], jobs: db.prepare("SELECT catalog_jobs.*,users.username FROM catalog_jobs JOIN users ON user_id=users.id ORDER BY created DESC LIMIT 200").all().map(row => ({ ...jobView(row), username: row.user_id.startsWith("guest-") ? "Guest " + row.user_id.slice(6,14) : row.username })) });
       return true;
     }
     if (route === "/ark/v1/admin/games" && method === "POST") {

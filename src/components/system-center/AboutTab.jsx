@@ -1,14 +1,11 @@
 import { forwardRef, useEffect, useState } from "react";
 import {
   BookOpen,
-  CheckCircle2,
   Copy,
   Cpu,
   ExternalLink,
   Link2,
   Github,
-  Globe,
-  MessageCircle,
   MessageSquareText,
   Monitor,
   RefreshCw,
@@ -23,17 +20,14 @@ import {
   FeatureStat,
 } from "@/components/feature-centers/FeatureCenterPrimitives";
 import { useAppIcon } from "@/hooks/useAppIcon";
-import { useVersionStatus } from "@/services/app/updateCheckingService";
 
 const REVISION = (typeof __APP_REVISION__ !== "undefined" ? __APP_REVISION__ : "")
   .toString()
   .trim();
-const APP_VERSION = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "";
+const APP_VERSION = __ARK_VERSION__;
 
 const LINKS = [
-  { id: "website", icon: Globe, url: "https://github.com/Basile-E/ArkV2" },
   { id: "docs", icon: BookOpen, url: "https://github.com/Basile-E/ArkV2/blob/main/README_SELFHOST.md" },
-  { id: "discord", icon: MessageCircle, url: "https://github.com/Basile-E/ArkV2/issues" },
   { id: "github", icon: Github, url: "https://github.com/Basile-E/ArkV2" },
   { id: "feedback", icon: MessageSquareText, url: "https://github.com/Basile-E/ArkV2/issues" },
 ];
@@ -111,7 +105,6 @@ function DetailList({ rows }) {
 
 const AboutTab = forwardRef(function AboutTab({ t, hideLogo, onOpenVersion }, logoRef) {
   const iconData = useAppIcon();
-  const { checking, isOutdated } = useVersionStatus();
   const [info, setInfo] = useState(cachedInfo);
   const [specs, setSpecs] = useState(cachedSpecs);
   const [specsFailed, setSpecsFailed] = useState(false);
@@ -145,7 +138,7 @@ const AboutTab = forwardRef(function AboutTab({ t, hideLogo, onOpenVersion }, lo
   const branch = info?.branch || "live";
   const branchLabel = t(BRANCH_LABEL_KEYS[branch] || BRANCH_LABEL_KEYS.live);
   const version =
-    branch !== "live" && info?.testingVersion ? info.testingVersion : APP_VERSION;
+    APP_VERSION;
   const buildType = info
     ? t(
         info.portable
@@ -204,7 +197,6 @@ const AboutTab = forwardRef(function AboutTab({ t, hideLogo, onOpenVersion }, lo
     }
   };
 
-  const updateState = checking ? "checking" : isOutdated ? "available" : "latest";
 
   return (
     <div className="space-y-5">
@@ -232,37 +224,8 @@ const AboutTab = forwardRef(function AboutTab({ t, hideLogo, onOpenVersion }, lo
               <Badge variant="outline">{branchLabel}</Badge>
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
-              {t("featureCenters.system.about.tagline")}
+              {t("arkServices.subtitle")}
             </p>
-            {/* Update checks and release notes live on the Version tab */}
-            <button
-              type="button"
-              onClick={onOpenVersion}
-              className="mt-2 flex items-center gap-1.5 text-sm hover:underline"
-            >
-              {updateState === "checking" ? (
-                <>
-                  <RefreshCw className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
-                  <span className="text-muted-foreground">
-                    {t("featureCenters.system.about.checking")}
-                  </span>
-                </>
-              ) : updateState === "available" ? (
-                <>
-                  <Sparkles className="h-3.5 w-3.5 text-primary" />
-                  <span className="font-medium text-primary">
-                    {t("featureCenters.system.about.updateAvailable")}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="h-3.5 w-3.5 text-green-500" />
-                  <span className="text-muted-foreground">
-                    {t("featureCenters.system.about.upToDate")}
-                  </span>
-                </>
-              )}
-            </button>
           </div>
           <Button
             variant="outline"

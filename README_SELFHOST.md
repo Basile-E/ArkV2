@@ -31,7 +31,7 @@ TAG="$(node scripts/arkv2-version.cjs)"
 open "$(find "dist/desktop/$TAG" -type d -name "ArkV2-$TAG.app" -print -quit)"
 ```
 
-Pour produire aussi un installateur DMG : `yarn dist-mac-app --dmg`. Le paquet ad-hoc est destiné au développement local, sans notarisation Apple. Déplacer `ArkV2-v0.1.1-<commit>.app` dans Applications pour la lancer depuis Finder sans terminal, Vite ou serveur. La configuration du serveur distant reste facultative. Ce paquet **n'inclut pas les helpers natifs historiques** de téléchargement/installation, notifications avancées, traduction, rapports de crash, suivi des succès et Highball ; pour ces fonctions, compiler le paquet complet. Les versions distribuées sont disponibles dans [Releases ArkV2](https://github.com/Basile-E/ArkV2/releases), après réussite des compilations macOS et Windows. Les artifacts du workflow restent disponibles pour le diagnostic ou un build individuel.
+Pour produire aussi un installateur DMG : `yarn dist-mac-app --dmg`. Le paquet ad-hoc est destiné au développement local, sans notarisation Apple. Déplacer `ArkV2-v0.1.2-<commit>.app` dans Applications pour la lancer depuis Finder sans terminal, Vite ou serveur. La configuration du serveur distant reste facultative. Ce paquet **n'inclut pas les helpers natifs historiques** de téléchargement/installation, notifications avancées, traduction, rapports de crash, suivi des succès et Highball ; pour ces fonctions, compiler le paquet complet. Les versions distribuées sont disponibles dans [Releases ArkV2](https://github.com/Basile-E/ArkV2/releases), dès leur publication depuis chaque machine native. Les builds nouveaux sont générés localement.
 
 ### Paquet complet
 
@@ -167,7 +167,7 @@ Configure `ARKV2_IMPORT_ORIGINS=https://packages.example.net` (plusieurs origine
 ### Côté client
 
 1. Dans **Services**, saisis l’adresse IP locale de ton serveur Windows (ou son origine HTTPS), puis clique **Tester et connecter**. ArkV2 vérifie le serveur et redémarre automatiquement si l’adresse change.
-2. Connecte ton compte ArkV2 ou crée-le tant que les inscriptions sont autorisées. Ensuite désactive les inscriptions depuis l’application Windows (ou `ARKV2_ALLOW_REGISTRATION` et redémarre en mode CLI/Docker).
+2. Aucun compte n’est nécessaire pour ouvrir le catalogue ou demander un transfert. Les comptes restent facultatifs pour la sauvegarde des préférences.
 3. Ouvre **Catalogue serveur** depuis la navigation ou Services. Sélectionne un jeu et clique **Télécharger depuis le serveur** ; choisis le dossier de destination.
 4. Suis la préparation puis le transfert dans **Transferts serveur**. Le téléchargement continue pendant la navigation. Une fois terminé, ouvre son dossier et installe ou importe manuellement le jeu dans la bibliothèque.
 
@@ -181,21 +181,23 @@ Tests : `yarn test:selfhost` (comptes, catalogue, autorisation, file, intégrit�
 
 ## Versions ArkV2 et application serveur Windows
 
-Les distributions ArkV2 ont désormais un tag de version indépendant : `v0.1.1-<commit Git sur 8 caractères>`. Le numéro ArkV2 se trouve dans `server/version.json` ; le numéro hérité de l’application reste inchangé pour la compatibilité interne. Un build local non commité ajoute `-dirty`. Le bundle Finder et son ZIP portent ce tag, et le fichier exécutable serveur Windows également. Le nom interne de l’exécutable macOS et l’identifiant du bundle restent stables pour éviter de perturber le profil de bibliothèque. Les anciens scripts de compilation complète des helpers ne sont pas renommés par cette migration.
+Les distributions ArkV2 ont désormais un tag de version indépendant : `v0.1.2-<commit Git sur 8 caractères>`. Le numéro ArkV2 se trouve dans `server/version.json` ; le numéro hérité de l’application reste inchangé pour la compatibilité interne. Un build local non commité ajoute `-dirty`. Le bundle Finder et son ZIP portent ce tag, et le fichier exécutable serveur Windows également. Le nom interne de l’exécutable macOS et l’identifiant du bundle restent stables pour éviter de perturber le profil de bibliothèque. Les anciens scripts de compilation complète des helpers ne sont pas renommés par cette migration.
 
-### Publication automatique dans GitHub Releases
+### Publication locale dans GitHub Releases
 
-Chaque push applicatif sur `main` déclenche le workflow **ArkV2 desktop client and Windows server**. Les deux compilations sont indépendantes : dès qu’une plateforme réussit, son fichier est publié directement dans [Releases ArkV2](https://github.com/Basile-E/ArkV2/releases), sans attendre l’autre. Une version avec une seule plateforme est affichée comme préversion ; elle devient une release complète lorsque la seconde plateforme du même commit réussit. Les noms incluent le tag du commit, les sommes SHA-256 sont individuelles et le changelog est automatique. Les fichiers restent aussi disponibles dans Actions pendant 14 jours.
+GitHub ne compile plus les releases. Sur chaque machine native, installe Node 24, Yarn Classic et GitHub CLI, puis depuis le même commit propre et déjà poussé sur GitHub :
 
-Pour réduire la durée des builds, les tests de démarrage et les suites de tests ne bloquent plus la distribution. Les tests restent disponibles manuellement. Le serveur Windows installe uniquement Electron et electron-builder (et leurs dépendances verrouillées), sans installer React/Vite ni télécharger le binaire Electron une deuxième fois au moment de l’installation Yarn. Les dépendances Yarn sont mises en cache. Les builds rapides ne sont pas validés au lancement.
+```bash
+gh auth login
+yarn install --frozen-lockfile
+yarn release:local
+```
 
-**Autorisation de publication :** `main` est la branche principale d’ArkV2. Le tag versionné est créé en parallèle des compilations, avant l’envoi des fichiers. La publication utilise exclusivement le jeton automatique `GITHUB_TOKEN` de GitHub Actions, avec `contents: write` limité à la préparation du tag et aux jobs de publication. Aucun token personnel ni secret Actions supplémentaire n’est requis. La branche `arkv2/selfhost-migration` est conservée comme archive ; les nouvelles distributions sont générées depuis `main`. Les anciens fichiers restent accessibles dans leurs runs Actions tant que les artifacts n’ont pas expiré.
-
-Le marqueur de commit `[release-only]` saute les deux compilations lorsqu’on modifie uniquement le système de publication. Les téléchargements sont vérifiés rapidement quant à leur identité et intégrité ; aucune analyse de lancement n’est imposée. L’éventuel traitement de sécurité réalisé par GitHub lui-même n’est pas désactivé. Les contrôles de source restent accessibles sur demande ou sur les pull requests, et ne bloquent pas les distributions directes de `main`.
+macOS : compilation du client léger et archive ZIP Finder. Windows x64 : compilation du serveur portable EXE. Les deux machines publient sous le même tag commit/version avec SHA-256, en préversion de test. Il n'y a pas de test automatique ni d'écrasement d'un fichier existant. `yarn release:local --build-only` crée les fichiers sans les publier. Les tests restent disponibles manuellement. Aucun runner GitHub n'est utilisé pour construire ces paquets.
 
 ### Serveur Windows portable (recommandé sur un PC Windows x64)
 
-Dans [Releases ArkV2](https://github.com/Basile-E/ArkV2/releases), télécharge directement `ArkV2-Server-<tag>-Windows-x64.exe` et ouvre-le. Un build individuel reste également disponible sous forme d’artifact `ArkV2-Server-Windows-<tag>` (à dézipper). C’est une application portable indépendante qui embarque Electron, Node, SQLite et le serveur. Aucun Docker, Rust, Python ni Node à installer sur le PC serveur. Le build de développement n’est pas signé avec un certificat Windows : SmartScreen peut afficher un avertissement.
+Dans [Releases ArkV2](https://github.com/Basile-E/ArkV2/releases), télécharge directement `ArkV2-Server-<tag>-Windows-x64.exe` et ouvre-le. C’est une application portable indépendante qui embarque Electron, Node, SQLite et le serveur. Aucun Docker, Rust, Python ni Node à installer sur le PC serveur. Le build de développement n’est pas signé avec un certificat Windows : SmartScreen peut afficher un avertissement.
 
 Au premier lancement :
 - Le serveur ouvre sa propre fenêtre d’administration et génère une clé d’administration privée. La connexion à cette fenêtre locale est automatique.
@@ -209,7 +211,7 @@ Au premier lancement :
 1. Sur le PC Windows, lance ArkV2 Server et clique **Activer le réseau local** dans **Connexion des clients** ; confirme le redémarrage. Cette option est mémorisée et peut être désactivée à tout moment.
 2. L’interface affiche les adresses IPv4 privées du PC (Wi-Fi, Ethernet, etc.) avec leur port, par exemple `http://192.168.1.50:8787`. Si Windows demande l’accès réseau, autorise uniquement les **réseaux privés**. Si nécessaire, autorise le port TCP 8787 sur le profil privé du pare-feu Windows ; ne désactive pas le pare-feu.
 3. Sur le Mac, ouvre **Services**, colle l’adresse (ou saisis simplement `192.168.1.50`), puis clique **Tester et connecter**. Le client teste le serveur sans identifiants, enregistre l’adresse et redémarre si nécessaire. Sur macOS, accepte l’autorisation d’accès au réseau local si demandée ; sinon vérifie Réglages Système → Confidentialité et sécurité → Réseau local, puis relance le test.
-4. Connecte ton compte ArkV2 ou crée-le depuis Services si les inscriptions sont autorisées. Le catalogue et les transferts utilisent directement le serveur.
+4. Ouvre directement le Catalogue serveur. Aucun compte n’est nécessaire ; les transferts utilisent une identité de visiteur distincte par installation.
 
 Le mode LAN de l’EXE écoute sur IPv4, refuse les clients hors plages privées et les requêtes utilisant un nom d’hôte inattendu. L’administration reste accessible uniquement depuis le PC serveur via sa fenêtre native ou `http://127.0.0.1:8787/admin`. Le serveur ne change pas automatiquement les règles du pare-feu ni du routeur. Les mots de passe et les transferts HTTP ne sont pas chiffrés : utilise un réseau privé de confiance, des identifiants dédiés, et **ne redirige pas le port 8787 sur Internet**. Si l’IP change (DHCP), copie la nouvelle adresse et reconnecte le client. Pour HTTPS avec un reverse proxy, désactive le mode LAN et configure le proxy vers le service loopback ; un tunnel SSH reste possible.
 
@@ -228,3 +230,11 @@ Résultat : `dist/server-desktop/<tag>/ArkV2-Server-<tag>-Windows-x64.exe`.
 L’interface `/admin` permet aussi d’ajouter ou de modifier tous les jeux existants. Un upload binaire nécessite un fichier non vide et un nom unique ; l’archive est écrite en streaming dans un fichier temporaire, puis publiée sans écraser un fichier existant. Si tu veux remplacer le package d’un jeu, envoie une archive portant un nouveau nom et associe-la au jeu : l’ancienne archive reste sur le disque. Les modifications de titre, description, plateforme, App ID et source sont atomiques. Pour modifier un jeu préparé à la demande, l’origine doit avoir été autorisée auparavant ; les URL sources ne sont jamais renvoyées dans le catalogue client. Les modifications concurrentes ou les changements de package pendant une préparation ou un transfert actif sont refusés.
 
 Pour un reverse proxy HTTPS, adapte sa limite de taille et ses délais d’upload aux archives volumineuses. Le serveur gère un upload à la fois, jusqu’à 1 Tio avec espace disque disponible. Les envois interrompus repartent du début ; les fichiers partiels sont nettoyés. L’application n’exécute aucun fichier téléchargé automatiquement.
+
+
+## Nouveautés 0.1.2
+
+- Le dossier principal conserve ses archives, son manifeste et les uploads existants. Sur Windows, ajoute ou retire d'autres dossiers dans Configuration du serveur. Aucun fichier n'est déplacé ou supprimé. Pour Node/Docker, configure `ARKV2_ADDITIONAL_GAMES_DIRS` avec un tableau JSON de chemins absolus ; monte chaque dossier correspondant dans le conteneur.
+- Détection renouvelée automatiquement : archives et installations Windows identifiables, en ignorant les liens symboliques, les redistribuables et les exécutables ambigus. Inspirée du principe de parcours et classement de Hydra, sans appeler son API. Les installations sont regroupées par dossier direct et préparées à la demande en TAR.GZ ; les archives produites sont conservées dans `data/packaged-games`. Elles peuvent occuper de l'espace disque. Les entrées détectées supplémentaires sont en lecture seule ; les métadonnées des archives du dossier principal restent modifiables.
+- Le catalogue peut être consulté sans identifiant. Un jeton aléatoire local isole les transferts de chaque visiteur. Les comptes ne sont nécessaires que pour les services personnels de sauvegarde. L’administration reste protégée et locale en mode LAN.
+- IMPORTANT : ne rends pas le serveur accessible à tout Internet. Le catalogue et ses fichiers sont disponibles sans compte à tous les clients pouvant joindre le service ; utilise un LAN de confiance, VPN ou contrôle d’accès au reverse proxy.

@@ -36,7 +36,7 @@ const routes = new Map([
 ]);
 async function requestArkJson(origin, route, { method = "GET", data, token } = {}, fetchImpl = globalThis.fetch, timeout = 15000) {
   if (!routes.get(route)?.includes(method)) throw Error("Invalid ArkV2 API request.");
-  if (token !== undefined && (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token))) throw Error("Invalid ArkV2 session.");
+  if (token !== undefined && (typeof token !== "string" || !(/^[a-f0-9]{64}$/.test(token) || (route === "/ark/v1/jobs" && /^guest-[a-f0-9]{64}$/.test(token))))) throw Error("Invalid ArkV2 session.");
   const body = data === undefined ? undefined : JSON.stringify(data);
   if (body && Buffer.byteLength(body) > 2 * 1024 * 1024) throw Error("Request too large.");
   const response = await fetchImpl(normalizeServer(origin) + route, {

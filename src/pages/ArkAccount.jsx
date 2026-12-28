@@ -86,7 +86,7 @@ export default function ArkAccount() {
       </section>
       {!session ? (
         <form className="space-y-3 rounded-xl border bg-card p-5" onSubmit={event => { event.preventDefault(); authenticate("login"); }}>
-          <h2 className="text-lg font-semibold">Sign in</h2>
+          <h2 className="text-lg font-semibold">{t("arkConnection.optionalAccount", { defaultValue: "Optional account — organization backup" })}</h2><p className="text-sm text-muted-foreground">{t("arkCatalog.connectDescription")}</p>
           <label className="block text-sm">Username<input className="mt-1 block w-full rounded-md border bg-background p-2" value={username} onChange={event => setUsername(event.target.value)} autoComplete="username" required minLength={3} maxLength={32} /></label>
           <label className="block text-sm">Password<input className="mt-1 block w-full rounded-md border bg-background p-2" type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required minLength={12} maxLength={256} /></label>
           <div className="flex flex-wrap gap-2">

@@ -21,6 +21,7 @@ function renderGames() {
     small.textContent = game.fileName; first.append(small);
     cell(row, size(game.bytes)); cell(row, game.steamAppId || "—"); cell(row, badge(game.state));
     const action = cell(row, "");
+    if (game.discovered) { action.textContent = "Détecté automatiquement"; continue; }
     const edit = document.createElement("button"); edit.type = "button"; edit.className = "secondary action-button"; edit.textContent = "Modifier";
     edit.addEventListener("click", async () => {
       edit.disabled = true;
@@ -103,6 +104,7 @@ function openEditor(game = null) {
   $("source-origins").textContent = allowedOrigins.length ? "Origines autorisées : " + allowedOrigins.join(", ") : "Aucune origine HTTPS configurée. Configure-les d’abord dans le serveur.";
   const list = $("package-files"); list.replaceChildren();
   for (const item of catalog) {
+    if (item.discovered) continue;
     if (item.state !== "available" && item.id !== game?.id) continue;
     const option = document.createElement("option"); option.value = item.fileName; list.append(option);
   }
@@ -248,6 +250,13 @@ async function loadSettings() {
       $("desktop-network").hidden = false;
       $("desktop-info").textContent = "Serveur local : " + location.origin + ". L’application reste active tant que le serveur tourne.";
       $("storage-path").textContent = desktop.gamesDir;
+      $("extra-storage").replaceChildren();
+      for (const dir of desktop.additionalGamesDirs || []) {
+        const row = document.createElement("p"); row.className="path"; row.textContent=dir+" ";
+        const btn = document.createElement("button"); btn.type="button"; btn.className="secondary"; btn.textContent="Retirer";
+        btn.addEventListener("click", async()=>{try{await window.arkServerDesktop.removeStorage(dir)}catch(e){$("settings-message").textContent=e.message}});
+        row.append(btn); $("extra-storage").append(row);
+      }
       $("import-origins").value = desktop.importOrigins.join("\n");
       await loadNetwork();
     }
@@ -265,6 +274,7 @@ async function connectDesktop() {
   catch (error) { $("login-error").textContent = error.message; }
 }
 $("open-storage").addEventListener("click", async () => { try { await window.arkServerDesktop.openStorage(); } catch (error) { $("settings-message").textContent = error.message; } });
+$("add-storage").addEventListener("click", async () => { try { await window.arkServerDesktop.addStorage(); } catch(error) { $("settings-message").textContent=error.message; } });
 $("pick-storage").addEventListener("click", async () => { try { await window.arkServerDesktop.pickStorage(); } catch (error) { $("settings-message").textContent = error.message; } });
 $("save-origins").addEventListener("click", async () => { try { await window.arkServerDesktop.saveOrigins($("import-origins").value.split(/\r?\n/).map(x => x.trim()).filter(Boolean)); } catch (error) { $("settings-message").textContent = error.message; } });
 $("copy-admin").addEventListener("click", async () => { try { await window.arkServerDesktop.copyAdmin(); $("settings-message").textContent = "Clé admin copiée."; } catch (error) { $("settings-message").textContent = error.message; } });

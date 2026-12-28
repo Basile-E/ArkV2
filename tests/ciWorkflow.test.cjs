@@ -3,25 +3,10 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const workflow = fs.readFileSync(
-  path.join(__dirname, "../.github/workflows/build.yml"),
-  "utf8"
-);
-
-test("development pull requests and direct pushes run the source-check workflow", () => {
-  assert.match(workflow, /push:\s*\n\s*branches:\s*\[main, development\]/);
-  assert.match(
-    workflow,
-    /pull_request:\s*\n\s*branches:\s*\[main, development\]/
-  );
-});
-
-test("the source-check job enforces the JavaScript regression suite", () => {
-  const testStep = workflow.indexOf("- run: yarn test");
-  const buildStep = workflow.indexOf("- run: yarn build");
-
-  assert.notEqual(testStep, -1, "yarn test must be a PR gate");
-  assert.notEqual(buildStep, -1, "yarn build must remain a PR gate");
-  assert.ok(testStep < buildStep, "tests should run before the build step");
-  assert.match(workflow, /- run: cargo test --locked/);
+test("release builds are local only; no GitHub Actions workflow is active", () => {
+  const dir = path.join(__dirname, "../.github/workflows");
+  const workflows = fs.existsSync(dir) ? fs.readdirSync(dir).filter(name => /\.ya?ml$/.test(name)) : [];
+  assert.deepEqual(workflows, []);
+  const pkg = require("../package.json");
+  assert.equal(pkg.scripts["release:local"], "node scripts/release-local.cjs");
 });

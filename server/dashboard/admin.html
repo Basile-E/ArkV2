@@ -45,7 +45,7 @@
       <p id="error" role="alert"></p>
       <section class="panel">
         <div class="section-title"><h2>Catalogue</h2><div class="actions"><input id="filter" type="search" placeholder="Rechercher un jeu…" aria-label="Rechercher un jeu"><button id="add-game">Ajouter un jeu</button></div></div>
-        <p>Importe une archive depuis ton ordinateur ou modifie les informations d’un jeu existant.</p>
+        <p>Les jeux sont détectés automatiquement dans les dossiers configurés. Tu peux aussi importer une archive.</p>
         <div class="table-wrap"><table><thead><tr><th>Jeu / fichier</th><th>Taille</th><th>Steam ID</th><th>État</th><th>Action</th></tr></thead><tbody id="games"></tbody></table></div>
       </section>
       <section class="panel" id="server-settings" hidden>
@@ -53,12 +53,14 @@
         <p id="desktop-info"></p>
         <div class="settings-grid">
           <div id="storage-settings" hidden>
-            <label>Dossier des jeux</label><p class="path" id="storage-path"></p>
+            <label>Dossier principal (uploads et imports)</label><p class="path" id="storage-path"></p>
             <div class="actions left"><button type="button" class="secondary" id="open-storage">Ouvrir le dossier</button><button type="button" class="secondary" id="pick-storage">Changer de dossier…</button></div>
+            <label>Dossiers supplémentaires</label><div id="extra-storage"></div>
+            <button type="button" class="secondary" id="add-storage">Ajouter un dossier…</button><p class="fine">Détection automatique des archives et installations identifiables. Retirer un dossier ne supprime aucun fichier.</p>
           </div>
           <div id="registration-settings" hidden>
-            <label class="check"><input type="checkbox" id="allow-registration"> Autoriser la création de comptes clients</label>
-            <p class="fine">Désactive les inscriptions après avoir créé ton compte.</p>
+            <label class="check"><input type="checkbox" id="allow-registration"> Autoriser les comptes facultatifs (préférences)</label>
+            <p class="fine">La bibliothèque serveur fonctionne sans compte.</p>
           </div>
           <div id="desktop-network" hidden>
             <label for="import-origins">Origines HTTPS autorisées pour les imports à la demande</label>

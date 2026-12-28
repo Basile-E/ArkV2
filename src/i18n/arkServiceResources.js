@@ -9,7 +9,7 @@ const en = {
       "Library, local save backups, download queue and Retro are available without signing in. Features still depend on the appropriate local tools and your own configured sources.",
     server: "Your server",
     serverDescription:
-      "Connect to your own ArkV2 instance to browse the server catalog, request downloads and back up library organization. No external account is needed.",
+      "Connect to your own ArkV2 instance to browse the server catalog, request downloads and back up library organization. No account is needed for browsing or downloading. Accounts are optional for organization backups.",
     available: "Available · self-hosted",
     planned: "Not connected yet",
     plannedHint:
@@ -66,7 +66,7 @@ const fr = {
       "Bibliothèque, sauvegardes locales, file de téléchargement et rétro sont accessibles sans connexion. Ces fonctions dépendent des outils locaux nécessaires et des sources que tu configures.",
     server: "Ton serveur",
     serverDescription:
-      "Connecte-toi à ton instance ArkV2 pour parcourir le catalogue, demander des téléchargements et sauvegarder l’organisation de ta bibliothèque. Aucun compte externe requis.",
+      "Connecte-toi à ton instance ArkV2 pour parcourir le catalogue, demander des téléchargements et sauvegarder l’organisation de ta bibliothèque. Aucun compte requis pour consulter ou télécharger ; compte facultatif pour les sauvegardes.",
     available: "Disponible · auto-hébergé",
     planned: "Pas encore connecté",
     plannedHint:
@@ -228,22 +228,22 @@ Object.assign(fr.arkServices, {
 en.download = { protondb: { noAppId: "No exact Steam match found. Enter the Steam App ID to look up this game.", loading: "Loading community and Steam Deck ratings…", unavailable: "Compatibility data unavailable. Open ProtonDB to check directly.", lookup: "Look up" } };
 fr.download = { protondb: { deck: "Deck", noAppId: "Aucune correspondance Steam exacte. Renseigne le Steam App ID pour consulter les notes.", loading: "Chargement des notes de la communauté et du Steam Deck…", unavailable: "Données de compatibilité indisponibles. Consulte ProtonDB directement.", lookup: "Rechercher" } };
 en.arkCatalog = {
-  title: "Server catalog", subtitle: "Games stored or prepared on your personal ArkV2 server.", open: "Open server catalog",
+  guest: "Guest access", title: "Server catalog", subtitle: "Games stored or prepared on your personal ArkV2 server.", open: "Open server catalog",
   admin: "Server administration", refresh: "Refresh", connectTitle: "Connect to your ArkV2 server",
-  connectDescription: "Sign in with your ArkV2 account in Services to browse this private catalog.",
+  connectDescription: "Configure the server address in Services. No account is needed.",
   connect: "Configure server", count: "{{count}} games", readyCount: "available", search: "Search server games…",
-  loading: "Loading catalog…", empty: "No matching games. Add packages to your server's game directory.",
+  loading: "Loading catalog…", empty: "No matching games. Add games to your server folders.",
   fileSize: "Size", status: "Status", download: "Download from server", downloadHint: "Choose a destination. ArkV2 prepares and transfers the package; it does not run installers automatically.",
   transfers: "Server transfers", transferHint: "Transfers continue while you browse ArkV2. Server requests persist if you close the app.",
   noTransfers: "No download requests yet.", cancel: "Cancel", reveal: "Show in folder", serverRequest: "Server request",
   state: { available: "Available", onDemand: "On demand", missing: "Missing", queued: "Queued", preparing: "Preparing on server", ready: "Ready on server", downloading: "Downloading", complete: "Complete", failed: "Failed", cancelled: "Cancelled" }
 };
 fr.arkCatalog = {
-  title: "Catalogue serveur", subtitle: "Jeux stockés ou préparés sur ton serveur ArkV2 personnel.", open: "Ouvrir le catalogue serveur",
+  guest: "Accès sans compte", title: "Catalogue serveur", subtitle: "Jeux stockés ou préparés sur ton serveur ArkV2 personnel.", open: "Ouvrir le catalogue serveur",
   admin: "Administration serveur", refresh: "Actualiser", connectTitle: "Connecte-toi à ton serveur ArkV2",
-  connectDescription: "Connecte ton compte ArkV2 dans Services pour accéder à ce catalogue privé.",
+  connectDescription: "Configure l’adresse du serveur dans Services. Aucun compte requis.",
   connect: "Configurer le serveur", count: "{{count}} jeux", readyCount: "disponibles", search: "Rechercher un jeu serveur…",
-  loading: "Chargement du catalogue…", empty: "Aucun jeu correspondant. Ajoute des archives dans le dossier de jeux du serveur.",
+  loading: "Chargement du catalogue…", empty: "Aucun jeu correspondant. Ajoute des jeux dans les dossiers du serveur.",
   fileSize: "Taille", status: "État", download: "Télécharger depuis le serveur", downloadHint: "Choisis une destination. ArkV2 prépare et transfère le fichier ; aucun installateur n’est exécuté automatiquement.",
   transfers: "Transferts serveur", transferHint: "Les transferts continuent pendant la navigation. Les demandes serveur sont conservées si tu fermes l’app.",
   noTransfers: "Aucune demande de téléchargement.", cancel: "Annuler", reveal: "Afficher dans le dossier", serverRequest: "Demande serveur",
@@ -252,6 +252,7 @@ fr.arkCatalog = {
 
 
 en.arkConnection = {
+  optionalAccount: "Optional account — organization backup",
   title: "Server connection", connected: "Connected", offline: "Offline", checking: "Checking…", reconnecting: "Reconnecting…",
   instructions: "On the server PC, enable local network access in ArkV2 Server and copy its address. Both devices must be on the same trusted network.",
   test: "Test & connect", testing: "Testing…", httpHint: "An IP address alone uses port 8787. HTTP is accepted for private IPv4 addresses; accounts and transfers are unencrypted. Use only on a trusted network.",
@@ -260,6 +261,7 @@ en.arkConnection = {
   offlineHint: "If the server is offline, check the address and allow ArkV2 Server through the Windows firewall for private networks. On macOS, allow local network access in System Settings if prompted. Your local library still works.",
 };
 fr.arkConnection = {
+  optionalAccount: "Compte facultatif — sauvegarde des préférences",
   title: "Connexion au serveur", connected: "Connecté", offline: "Hors ligne", checking: "Vérification…", reconnecting: "Reconnexion…",
   instructions: "Sur le PC serveur, active le réseau local dans ArkV2 Server et copie son adresse. Les deux appareils doivent être sur le même réseau de confiance.",
   test: "Tester et connecter", testing: "Test en cours…", httpHint: "Une IP seule utilise le port 8787. HTTP est accepté pour les IPv4 privées : comptes et transferts ne sont pas chiffrés. Utilise uniquement un réseau de confiance.",

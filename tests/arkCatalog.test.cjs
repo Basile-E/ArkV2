@@ -56,7 +56,7 @@ test("private server catalog, real streamed transfer, admin progress and path sa
   const f = await fixture(t);
   const { call, register, gamesDir, clientDir } = f;
   fs.writeFileSync(path.join(gamesDir, "catalog.json"), JSON.stringify({ games: [{ id: "fixture", title: "Test game", file: "Original Test.zip", steamAppId: 12345 }] }));
-  assert.equal((await call("/ark/v1/catalog")).status, 401);
+  assert.equal((await call("/ark/v1/catalog")).status, 200);
   assert.equal((await call("/health")).result.catalog, true);
   assert.equal((await call("/admin")).status, 200);
   assert.equal((await call("/ark/v1/admin/catalog")).status, 401);

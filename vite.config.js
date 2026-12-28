@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import path from "path";
 import { execSync } from "child_process";
 import pkg from "./package.json";
+import ark from "./server/version.json";
 
 const plugins = [react()];
 let revision = "local";
@@ -19,6 +20,7 @@ export default defineConfig({
   envDir: __dirname,
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
+    __ARK_VERSION__: JSON.stringify(ark.version),
     __APP_REVISION__: JSON.stringify(revision),
   },
   root: path.join(__dirname, "src"),

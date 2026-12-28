@@ -38,6 +38,8 @@ function loadConfig(root) {
     throw Error("Configuration ArkV2 Server invalide.");
   if (value.lanEnabled === undefined) value.lanEnabled = false; // Migrate existing installations safely.
   if (typeof value.lanEnabled !== "boolean") throw Error("Configuration réseau invalide.");
+  value.additionalGamesDirs = value.additionalGamesDirs || [];
+  if (!Array.isArray(value.additionalGamesDirs) || value.additionalGamesDirs.length > 30 || value.additionalGamesDirs.some(dir => typeof dir !== "string" || !path.isAbsolute(dir))) throw Error("Dossiers de jeux invalides.");
   value.importOrigins = normalizeOrigins(value.importOrigins || []);
   fs.mkdirSync(value.gamesDir, { recursive: true });
   return value;

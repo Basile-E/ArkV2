@@ -1,6 +1,6 @@
 FROM node:24-bookworm-slim
 WORKDIR /app
-COPY server.cjs catalog.cjs network.cjs version.json .
+COPY server.cjs catalog.cjs discovery.cjs network.cjs version.json .
 COPY dashboard ./dashboard
 RUN mkdir -p /data /public /games && chown -R node:node /data /public /games /app
 USER node

@@ -5,6 +5,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { promisify } = require("node:util");
 const { DatabaseSync } = require("node:sqlite");
+const { within } = require("./discovery.cjs");
 const { createCatalog } = require("./catalog.cjs");
 const { lanRequestAllowed } = require("./network.cjs");
 const scrypt = promisify(crypto.scrypt);
@@ -59,19 +60,35 @@ async function body(req, limit = MAX_BODY) {
 
 function createServer({ dataDir, publicDir, allowRegistration = false,
   version = "12.4.2", gamesDir = path.join(dataDir, "games"),
-  adminToken = "", importOrigins = [], fetchImpl, updateRegistration, releaseTag = "dev", lanMode = false }) {
+  additionalGamesDirs = [], adminToken = "", importOrigins = [], fetchImpl, updateRegistration, releaseTag = "dev", lanMode = false }) {
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   fs.mkdirSync(publicDir, { recursive: true });
   fs.mkdirSync(gamesDir, { recursive: true, mode: 0o750 });
   const publicRoot = fs.realpathSync(publicDir), gamesRoot = fs.realpathSync(gamesDir);
-  if (gamesRoot === publicRoot || gamesRoot.startsWith(publicRoot + path.sep))
-    throw Error("ARKV2_GAMES_DIR must be separate from public files.");
+  const dataRoot = fs.realpathSync(dataDir);
+  if (!Array.isArray(additionalGamesDirs) || additionalGamesDirs.length > 30) throw Error("Invalid game folders.");
+  const roots = [gamesRoot];
+  for (const candidate of additionalGamesDirs) {
+    if (typeof candidate !== "string" || !path.isAbsolute(candidate)) throw Error("Game folders must be absolute.");
+    // Removable disks may be temporarily offline; retain their configuration.
+    let real; try { real = fs.realpathSync(candidate); } catch (e) { if (e.code === "ENOENT") continue; throw e; }
+    if (!fs.statSync(real).isDirectory()) throw Error("Game folder is not a directory.");
+    if (!roots.includes(real)) roots.push(real);
+  }
+  for (const directory of roots) {
+    if (directory === publicRoot || within(publicRoot, directory) || within(directory, publicRoot) ||
+        directory === dataRoot || within(directory, dataRoot) ||
+        (directory !== gamesRoot && within(dataRoot, directory)))
+      throw Error("Game folders must be separate from public and private server data.");
+  }
+  const extraRoots = roots.slice(1).filter(dir => !roots.some(other => other !== dir && within(other, dir)));
+  if (extraRoots.some(dir => within(dir, gamesRoot))) throw Error("Additional folders cannot contain the primary folder.");
   const db = new DatabaseSync(path.join(dataDir, "arkv2.sqlite"));
   db.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
   db.exec("CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL);"
     + "CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL);"
     + "CREATE TABLE IF NOT EXISTS snapshots (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, document TEXT NOT NULL, updated TEXT NOT NULL);");
-  const catalog = createCatalog({ db, gamesDir, adminToken, importOrigins, fetchImpl });
+  const catalog = createCatalog({ db, gamesDir, additionalGamesDirs: extraRoots, cacheDir: path.join(dataDir, "packaged-games"), adminToken, importOrigins, fetchImpl });
   const dummySalt = crypto.randomBytes(16).toString("hex");
   let activeAuthentication = 0;
   const attempts = new Map();
@@ -97,6 +114,21 @@ function createServer({ dataDir, publicDir, allowRegistration = false,
     const user = db.prepare("SELECT users.id, users.username FROM users JOIN sessions ON sessions.user_id = users.id WHERE sessions.token = ? AND sessions.expires > ?").get(digest, Date.now());
     if (!user) throw fail(401, "Session expired. Sign in again.");
     return { ...user, digest };
+  }
+  // Anonymous per-device capability, not a login or a shared guest account.
+  // Never authorize account snapshots or administration with this token.
+  function requireCatalogUser(req, create = false) {
+    const guest = /^Bearer guest-([a-f0-9]{64})$/.exec(req.headers.authorization || "");
+    if (!guest) return requireUser(req);
+    const id = "guest-" + tokenHash(guest[1]);
+    let user = db.prepare("SELECT id, username FROM users WHERE id=?").get(id);
+    if (!user && create) {
+      throttle(req);
+      const username = id;
+      db.prepare("INSERT OR IGNORE INTO users VALUES (?,?,?,?)").run(id, username, crypto.randomBytes(16).toString("hex"), crypto.randomBytes(64).toString("hex"));
+      user = { id, username };
+    }
+    return user || { id, username: "guest" };
   }
   // Serve only the operator's public files. No upstream proxy, no open redirects, no secrets.
   function servePublic(req, res, url) {
@@ -222,7 +254,7 @@ function createServer({ dataDir, publicDir, allowRegistration = false,
         return json(res, 200, { registrationEnabled: allowRegistration,
           canChangeRegistration: typeof updateRegistration === "function", releaseTag });
       }
-      if (await catalog.handle({ req, res, route, requireUser, body, json })) return;
+      if (await catalog.handle({ req, res, route, requireUser, requireCatalogUser, body, json })) return;
       if (read && ["/admin", "/admin.js", "/admin.css", "/admin-icon.png"].includes(route)) {
         const file = route === "/admin" ? "admin.html" : route.slice(1);
         const content = fs.readFileSync(path.join(__dirname, "dashboard", file));
@@ -253,6 +285,7 @@ if (require.main === module) {
     version: process.env.ARKV2_APP_VERSION || "12.4.2",
     releaseTag: process.env.ARKV2_RELEASE_TAG || require("./version.json").version,
     gamesDir: process.env.ARKV2_GAMES_DIR || path.join(__dirname, "games"),
+    additionalGamesDirs: JSON.parse(process.env.ARKV2_ADDITIONAL_GAMES_DIRS || "[]"),
     adminToken: process.env.ARKV2_ADMIN_TOKEN || "",
     importOrigins: (process.env.ARKV2_IMPORT_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean)
   });

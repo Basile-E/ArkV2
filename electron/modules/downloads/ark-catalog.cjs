@@ -9,14 +9,14 @@ const { setTimeout: delay } = require("node:timers/promises");
 
 const ID = /^[a-f0-9-]{36}$/;
 const GAME_ID = /^[a-z0-9][a-z0-9_-]{0,95}$/;
-const TOKEN = /^[a-f0-9]{64}$/;
+const TOKEN = /^(?:guest-)?[a-f0-9]{64}$/;
 function validFilename(value) {
   return typeof value === "string" && value.length <= 184 && !value.startsWith(".") &&
     !/[/\\\x00-\x1f\x7f:<>|"*?]/.test(value) && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(value) &&
     /\.(zip|7z|rar|tar\.gz|tgz|iso|dmg|exe|msi|pkg|appimage)$/i.test(value);
 }
 const key = token => crypto.createHash("sha256").update(token).digest("hex");
-function tokenCheck(token) { if (typeof token !== "string" || !TOKEN.test(token)) throw Error("Sign in to your ArkV2 server first."); }
+function tokenCheck(token) { if (typeof token !== "string" || !TOKEN.test(token)) throw Error("Invalid ArkV2 transfer identity."); }
 async function api(origin, route, token, { method = "GET", data, signal } = {}) {
   const res = await fetch(origin + route, {
     method, redirect: "error", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
