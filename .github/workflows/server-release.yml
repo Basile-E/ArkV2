@@ -1,0 +1,39 @@
+name: ArkV2 Server Windows x64
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/server-release.yml'
+      - 'server/**'
+      - 'scripts/pack-portable.py'
+      - 'scripts/package-server-win.cjs'
+      - 'scripts/arkv2-version.cjs'
+      - 'branding/ark-icon.ico'
+permissions:
+  contents: write
+concurrency: server-release-${{ github.sha }}
+jobs:
+  server:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Assemble Windows server ZIP
+        run: python3 scripts/pack-portable.py --target win32-x64
+      - name: Publish Windows server only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(node scripts/arkv2-version.cjs)
+          cd "dist/portable/$tag"
+          zip="ArkV2-Server-$tag-Windows-x64.zip"
+          sha256sum -c "$zip.sha256"
+          gh release create "$tag" "$zip" "$zip.sha256" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "ArkV2 Server $tag — Windows x64" --notes "Extraire tout le ZIP et lancer ArkV2 Server.exe. Serveur Windows x64 uniquement, non signé. Bibliothèque accessible sans compte aux appareils pouvant joindre le serveur. Utiliser sur un réseau de confiance."
