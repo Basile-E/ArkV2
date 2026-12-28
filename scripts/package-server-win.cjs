@@ -38,10 +38,13 @@ function main() {
   const release = resolveVersion();
   const staging = prepareStage(release);
   const output = path.join(ROOT,"dist","server-desktop",release.tag);
-  const config = createServerConfig({ output, release, electronVersion: require("electron/package.json").version, icon:path.join(ROOT,"branding","ark-icon.ico") });
+  const tools = process.env.ARKV2_SERVER_BUILD_TOOLS || ROOT;
+  const electronVersion = require(require.resolve("electron/package.json", { paths: [tools] })).version;
+  const builderDir = path.dirname(require.resolve("electron-builder/package.json", { paths: [tools] }));
+  const config = createServerConfig({ output, release, electronVersion, icon:path.join(ROOT,"branding","ark-icon.ico") });
   const configFile = path.join(staging,"builder.json");
   fs.writeFileSync(configFile, JSON.stringify(config,null,2));
-  const result = spawnSync(process.execPath, [path.join(ROOT,"node_modules/electron-builder/cli.js"),
+  const result = spawnSync(process.execPath, [path.join(builderDir,"cli.js"),
     "--projectDir", staging, "--config", configFile, "--win", "portable", "--x64", "--publish", "never"], { cwd:ROOT, stdio:"inherit" });
   if (result.error) throw result.error;
   if (result.status !== 0) throw Error("Windows packaging failed: " + (result.status ?? result.signal));

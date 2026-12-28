@@ -10,6 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   macos-desktop:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[release-only]')
     runs-on: macos-15
     timeout-minutes: 25
     env:
@@ -49,6 +50,7 @@ jobs:
           retention-days: 14
 
   windows-server:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[release-only]')
     runs-on: windows-latest
     timeout-minutes: 25
     env:
@@ -67,13 +69,21 @@ jobs:
           node-version: '24'
           cache: yarn
           cache-dependency-path: yarn.lock
-      - run: yarn install --frozen-lockfile --prefer-offline
+      - name: Install only Windows server packaging dependencies
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: |
+          node scripts/prepare-server-build-tools.cjs
+          yarn --cwd .cache/arkv2-server-tools install --frozen-lockfile --prefer-offline
       - name: Determine release tag
         shell: pwsh
         run: |
           $tag = node scripts/arkv2-version.cjs
           "ARKV2_RELEASE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-      - run: yarn dist-server-win
+      - name: Package portable Windows server
+        env:
+          ARKV2_SERVER_BUILD_TOOLS: ${{ github.workspace }}/.cache/arkv2-server-tools
+        run: node scripts/package-server-win.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: ArkV2-Server-Windows-${{ env.ARKV2_RELEASE_TAG }}
@@ -82,82 +92,33 @@ jobs:
           compression-level: 0
           retention-days: 14
 
-  publish-release:
-    name: Publish ArkV2 GitHub Release
-    needs: [macos-desktop, windows-server, import-existing-release]
-    if: always() && !cancelled() && needs.macos-desktop.result == 'success' && needs.windows-server.result == 'success' && github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/arkv2/selfhost-migration'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - name: Determine release tag
-        run: echo "ARKV2_RELEASE_TAG=$(node scripts/arkv2-version.cjs)" >> "$GITHUB_ENV"
-      - name: Download compiled macOS package
-        uses: actions/download-artifact@v4
-        with:
-          name: ArkV2-macOS-${{ env.ARKV2_RELEASE_TAG }}
-          path: release-files/macos
-      - name: Download compiled Windows server executable
-        uses: actions/download-artifact@v4
-        with:
-          name: ArkV2-Server-Windows-${{ env.ARKV2_RELEASE_TAG }}
-          path: release-files/windows
-      - name: Publish versioned release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/publish-arkv2-release.cjs release-files
 
-
-  import-existing-release:
-    name: Import existing ArkV2 binaries
-    # One-time migration of the last successful paired build, without rebuilding.
-    # A retry of this run is safe; subsequent pushes skip the import.
-    if: github.event_name == 'push' && github.event.before == 'a8732184c846fab451afeed6069161e68b7b02d9' && github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/arkv2/selfhost-migration'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+  publish-windows:
+    name: Publish Windows executable
+    needs: windows-server
+    if: needs.windows-server.result == 'success' && github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/arkv2/selfhost-migration'
     permissions:
       contents: write
       actions: read
-    env:
-      SOURCE_RUN: '52341030868'
-      SOURCE_SHA: f62df685e93d9914c788081e64381feb06bceb4c
-      SOURCE_TAG: v0.1.1-f62df685
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - name: Download existing successful build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Never publish files from an unsuccessful or different source commit.
-          actual="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" --jq '[.head_sha,.conclusion,.head_branch] | @tsv')"
-          expected="$(printf '%s\tsuccess\tarkv2/selfhost-migration' "$SOURCE_SHA")"
-          test "$actual" = "$expected"
-          git worktree add --detach "$RUNNER_TEMP/arkv2-release-source" "$SOURCE_SHA"
-          test "$(cd "$RUNNER_TEMP/arkv2-release-source" && GITHUB_SHA="$SOURCE_SHA" node scripts/arkv2-version.cjs)" = "$SOURCE_TAG"
-          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --name "ArkV2-macOS-$SOURCE_TAG" --dir "$RUNNER_TEMP/arkv2-release-files/macos"
-          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --name "ArkV2-Server-Windows-$SOURCE_TAG" --dir "$RUNNER_TEMP/arkv2-release-files/windows"
-      - name: Publish existing version
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/arkv2-release-source"
-          ARKV2_RELEASE_SOURCE_SHA="$SOURCE_SHA" ARKV2_RELEASE_SOURCE_RUN_ID="$SOURCE_RUN" ARKV2_RELEASE_TESTED=1 \
-            node "$GITHUB_WORKSPACE/scripts/publish-arkv2-release.cjs" "$RUNNER_TEMP/arkv2-release-files"
+    uses: ./.github/workflows/publish-desktop.yml
+    with:
+      source_run: ${{ github.run_id }}
+      source_sha: ${{ github.sha }}
+      platforms: windows
+    secrets:
+      release_token: ${{ secrets.ARKV2_RELEASE_TOKEN }}
+
+  publish-macos:
+    name: Publish macOS client
+    needs: macos-desktop
+    if: needs.macos-desktop.result == 'success' && github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/arkv2/selfhost-migration'
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/publish-desktop.yml
+    with:
+      source_run: ${{ github.run_id }}
+      source_sha: ${{ github.sha }}
+      platforms: macos
+    secrets:
+      release_token: ${{ secrets.ARKV2_RELEASE_TOKEN }}

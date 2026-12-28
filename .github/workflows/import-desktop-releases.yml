@@ -1,0 +1,38 @@
+name: Import compiled ArkV2 executables
+on:
+  push:
+    branches: [arkv2/selfhost-migration]
+    paths:
+      - '.github/workflows/import-desktop-releases.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  last-complete:
+    name: Import last complete Mac and Windows build
+    if: github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/arkv2/selfhost-migration'
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/publish-desktop.yml
+    with:
+      source_run: '52341030868'
+      source_sha: f62df685e93d9914c788081e64381feb06bceb4c
+      platforms: macos,windows
+      tested: true
+    secrets:
+      release_token: ${{ secrets.ARKV2_RELEASE_TOKEN }}
+  newest-windows:
+    name: Import newer Windows executable
+    needs: last-complete
+    if: always() && !cancelled() && github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/arkv2/selfhost-migration'
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/publish-desktop.yml
+    with:
+      source_run: '52359402777'
+      source_sha: c340b637691694ec5ea4893ba116be8f9f935937
+      platforms: windows
+    secrets:
+      release_token: ${{ secrets.ARKV2_RELEASE_TOKEN }}

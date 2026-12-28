@@ -1,0 +1,77 @@
+name: Publish existing ArkV2 package
+on:
+  workflow_call:
+    inputs:
+      source_run:
+        required: true
+        type: string
+      source_sha:
+        required: true
+        type: string
+      platforms:
+        required: true
+        type: string
+      tested:
+        type: boolean
+        default: false
+    secrets:
+      release_token:
+        required: false
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/arkv2/selfhost-migration'
+    concurrency:
+      group: arkv2-publish-${{ inputs.source_sha }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+    env:
+      SOURCE_RUN: ${{ inputs.source_run }}
+      SOURCE_SHA: ${{ inputs.source_sha }}
+      PLATFORMS: ${{ inputs.platforms }}
+      TESTED: ${{ inputs.tested && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Download successful platform build(s)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ && "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$PLATFORMS" == windows || "$PLATFORMS" == macos || "$PLATFORMS" == macos,windows ]]
+          actual="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" --jq '[.head_sha,.head_branch] | @tsv')"
+          expected="$(printf '%s\tarkv2/selfhost-migration' "$SOURCE_SHA")"
+          test "$actual" = "$expected"
+          git worktree add --detach "$RUNNER_TEMP/arkv2-release-source" "$SOURCE_SHA"
+          tag="$(cd "$RUNNER_TEMP/arkv2-release-source" && GITHUB_SHA="$SOURCE_SHA" node scripts/arkv2-version.cjs)"
+          jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/jobs?per_page=100" --paginate --jq '.jobs[] | select(.conclusion == "success") | .name')"
+          if [[ "$PLATFORMS" == *macos* ]]; then
+            grep -Fxq macos-desktop <<< "$jobs"
+            gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --name "ArkV2-macOS-$tag" --dir "$RUNNER_TEMP/arkv2-release-files/macos"
+          fi
+          if [[ "$PLATFORMS" == *windows* ]]; then
+            grep -Fxq windows-server <<< "$jobs"
+            gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --name "ArkV2-Server-Windows-$tag" --dir "$RUNNER_TEMP/arkv2-release-files/windows"
+          fi
+      - name: Publish compiled files without rebuilding
+        env:
+          GH_TOKEN: ${{ secrets.release_token || github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/arkv2-release-source"
+          ARKV2_RELEASE_SOURCE_SHA="$SOURCE_SHA" ARKV2_RELEASE_SOURCE_RUN_ID="$SOURCE_RUN" \
+            ARKV2_RELEASE_TESTED="$TESTED" ARKV2_RELEASE_PLATFORMS="$PLATFORMS" \
+            node "$GITHUB_WORKSPACE/scripts/publish-arkv2-release.cjs" "$RUNNER_TEMP/arkv2-release-files"
