@@ -66,8 +66,8 @@ async function requestArkJson(origin, route, { method = "GET", data, token } = {
 async function probeServer(value, fetchImpl = globalThis.fetch) {
   const url = normalizeServerInput(value);
   let info;
-  try { info = await requestArkJson(url, "/health", {}, fetchImpl, 6000); }
-  catch { throw Error("Cannot reach ArkV2 Server. Check its address, LAN mode, and the Windows private-network firewall."); }
+  try { info = await requestArkJson(url, "/health", {}, fetchImpl, 10000); }
+  catch { throw Error("Cannot reach ArkV2 Server. Check its address, LAN mode, Windows private-network firewall and macOS local network permission."); }
   if (info?.service !== "ArkV2") throw Error("This address is not an ArkV2 Server.");
   return { url, info };
 }

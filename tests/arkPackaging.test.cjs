@@ -18,6 +18,7 @@ test("one ArkV2 version tag identifies distinct Mac and Windows server artifacts
   assert.equal(mac.productName,"ArkV2"); assert.equal(mac.appId,"com.arkv2.desktop");
   assert.ok(mac.mac.artifactName.includes(a.tag));
   assert.ok(mac.files.includes("server/network.cjs"));
+  assert.match(mac.mac.extendInfo.NSLocalNetworkUsageDescription,/personal game server/);
   const win=createServerConfig({release:a,output:"dist/server",electronVersion:"40.10.6",icon:"icon.ico"});
   assert.equal(win.productName,"ArkV2 Server");
   assert.equal(win.appId,"com.arkv2.server");

@@ -212,6 +212,9 @@
         "zip"
       ],
       "category": "public.app-category.utilities",
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "ArkV2 connects to your personal game server on your local network."
+      },
       "icon": "branding/ark-icon.icns",
       "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
       "extraResources": [

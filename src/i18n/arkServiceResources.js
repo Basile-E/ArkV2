@@ -257,7 +257,7 @@ en.arkConnection = {
   test: "Test & connect", testing: "Testing…", httpHint: "An IP address alone uses port 8787. HTTP is accepted for private IPv4 addresses; accounts and transfers are unencrypted. Use only on a trusted network.",
   current: "Current", refresh: "Refresh", localAdmin: "Manage games in ArkV2 Server on the server PC.", openAdmin: "Open server administration",
   restart: "Server found. ArkV2 is restarting to connect to {{url}}.", success: "Connected to {{url}}.",
-  offlineHint: "If the server is offline, check the address and allow ArkV2 Server through the Windows firewall for private networks. Your local library still works.",
+  offlineHint: "If the server is offline, check the address and allow ArkV2 Server through the Windows firewall for private networks. On macOS, allow local network access in System Settings if prompted. Your local library still works.",
 };
 fr.arkConnection = {
   title: "Connexion au serveur", connected: "Connecté", offline: "Hors ligne", checking: "Vérification…", reconnecting: "Reconnexion…",
@@ -265,5 +265,5 @@ fr.arkConnection = {
   test: "Tester et connecter", testing: "Test en cours…", httpHint: "Une IP seule utilise le port 8787. HTTP est accepté pour les IPv4 privées : comptes et transferts ne sont pas chiffrés. Utilise uniquement un réseau de confiance.",
   current: "Adresse actuelle", refresh: "Actualiser", localAdmin: "Gère les jeux dans ArkV2 Server sur le PC serveur.", openAdmin: "Ouvrir l’administration du serveur",
   restart: "Serveur trouvé. ArkV2 redémarre pour se connecter à {{url}}.", success: "Connecté à {{url}}.",
-  offlineHint: "Si le serveur est hors ligne, vérifie son adresse et autorise ArkV2 Server dans le pare-feu Windows pour les réseaux privés. Ta bibliothèque locale reste accessible.",
+  offlineHint: "Si le serveur est hors ligne, vérifie son adresse et autorise ArkV2 Server dans le pare-feu Windows pour les réseaux privés. Sur macOS, autorise l’accès au réseau local dans Réglages Système si demandé. Ta bibliothèque locale reste accessible.",
 };
