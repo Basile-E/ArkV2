@@ -6,6 +6,7 @@
 const { BrowserWindow, screen, ipcMain, dialog, app } = require("electron");
 const path = require("path");
 const { isDev, devToolsAllowed } = require("../core/config");
+const { getAppIconPath } = require("../core/brand");
 const { initializeDiscordRPC } = require("./discord-rpc");
 const { getSettingsManager } = require("../core/settings");
 const {
@@ -135,10 +136,9 @@ function createWindow() {
   const windowWidth = isLaptop ? Math.min(1500, screenWidth * 0.9) : 1600;
   const windowHeight = isLaptop ? Math.min(700, screenHeight * 0.9) : 800;
 
-  const iconFile = process.platform !== "win32" ? "icon.png" : "icon.ico";
   const mainWindow = new BrowserWindow({
     title: "ArkV2",
-    icon: path.join(__dirname, "../..", iconFile),
+    icon: getAppIconPath(),
     width: windowWidth,
     height: windowHeight,
     frame: false,

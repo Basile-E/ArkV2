@@ -22,6 +22,7 @@ const {
   TIMESTAMP_FILE,
 } = require("../core/config");
 const { getSettingsManager } = require("../core/settings");
+const { getAppIconPath } = require("../core/brand");
 const {
   sanitizeText,
   sanitizeGameName,
@@ -383,11 +384,7 @@ function registerMiscHandlers() {
         width: 1280,
         height: 800,
         show: !autoDownload,
-        icon: path.join(
-          __dirname,
-          "../..",
-          process.platform === "linux" ? "icon.png" : "icon.ico"
-        ),
+        icon: getAppIconPath(),
         webPreferences: {
           contextIsolation: true,
           nodeIntegration: false,
@@ -2701,11 +2698,7 @@ function registerMiscHandlers() {
       width: 1280,
       height: 860,
       autoHideMenuBar: true,
-      icon: path.join(
-        __dirname,
-        "../..",
-        process.platform === "linux" ? "icon.png" : "icon.ico"
-      ),
+      icon: getAppIconPath(),
       webPreferences: {
         contextIsolation: true,
         nodeIntegration: false,

@@ -29,6 +29,66 @@ test("plain browser shows a clear desktop-only message rather than a permanent l
   }
 });
 
+test("the ArkV2 boot logo cannot be replaced by an old cached Ascendara logo", () => {
+  const dom = new JSDOM(read("src/index.html"), {
+    url: "http://127.0.0.1:5173",
+    runScripts: "dangerously",
+    beforeParse(window) {
+      window.localStorage.setItem("ascendara-logo", "https://example.invalid/old.png");
+      window.localStorage.setItem("ascendara-theme", "dark");
+    },
+  });
+  try {
+    const loader = dom.window.document.getElementById("initial-loader");
+    assert.equal(new URL(loader.querySelector("img").src).pathname, "/icon.png");
+    assert.equal(new URL(loader.querySelector("img").src).search, "?brand=ark-v1");
+    assert.equal(dom.window.localStorage.getItem("ascendara-logo"), null);
+    assert.equal(dom.window.localStorage.getItem("ascendara-theme"), "dark");
+    assert.equal(dom.window.document.documentElement.dataset.theme, "dark");
+    assert.equal(
+      new URL(dom.window.document.querySelector('link[rel="icon"]').href).pathname,
+      "/icon.png"
+    );
+    assert.doesNotMatch(read("src/hooks/useAppIcon.js"), /fetch\(/);
+  } finally {
+    dom.window.close();
+  }
+});
+
+test("desktop branding uses the same local resource for renderer, replay and native windows", () => {
+  const png = fs.readFileSync(path.join(__dirname, "../src/public/icon.png"));
+  const replay = fs.readFileSync(path.join(__dirname, "../electron/replay/logo.png"));
+  assert.deepEqual(png, replay);
+  assert.equal(png.readUInt32BE(16), 512);
+  assert.equal(png.readUInt32BE(20), 512);
+  const icns = fs.readFileSync(path.join(__dirname, "../branding/ark-icon.icns"));
+  assert.equal(icns.toString("ascii", 0, 4), "icns");
+  const config = createDesktopConfig(JSON.parse(read("package.json")).build);
+  assert.equal(config.mac.icon, "branding/ark-icon.icns");
+  assert.ok(
+    config.mac.extraResources.some(
+      resource => resource.from === "src/public/icon.png" && resource.to === "icon.png"
+    )
+  );
+  const { getAppIconPath } = require("../electron/modules/core/brand");
+  assert.equal(
+    getAppIconPath({ platform: "darwin", packaged: false }),
+    path.join(__dirname, "../src/public/icon.png")
+  );
+  assert.equal(
+    getAppIconPath({
+      platform: "darwin",
+      packaged: true,
+      resourcesPath: "/bundle/Resources",
+    }),
+    path.join("/bundle/Resources", "icon.png")
+  );
+  assert.equal(
+    getAppIconPath({ platform: "win32", packaged: false }),
+    path.join(__dirname, "../branding/ark-icon.ico")
+  );
+});
+
 test("startup reporter reveals a text-only error even after the initial splash was hidden", () => {
   const dom = bootDocument();
   try {

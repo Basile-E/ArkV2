@@ -327,7 +327,7 @@ function AscendLogo() {
   }
   return (
     <img
-      src="/icon.png"
+      src="/icon.png?brand=ark-v1"
       alt=""
       draggable={false}
       onError={() => setFailed(true)}

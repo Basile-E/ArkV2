@@ -166,13 +166,14 @@
       "artifactName": "Ascendara-Portable-${version}.${ext}"
     },
     "win": {
+      "icon": "branding/ark-icon.ico",
       "target": [
         "nsis",
         "portable"
       ],
       "extraResources": [
         {
-          "from": "readme/logo/ico/ascendara_64x.ico",
+          "from": "branding/ark-icon.ico",
           "to": "icon.ico"
         },
         {
@@ -207,11 +208,11 @@
         "zip"
       ],
       "category": "public.app-category.utilities",
-      "icon": "readme/logo/icns/icon.icns",
+      "icon": "branding/ark-icon.icns",
       "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
       "extraResources": [
         {
-          "from": "readme/logo/png/ascendara_512x.png",
+          "from": "src/public/icon.png",
           "to": "icon.png"
         },
         {
@@ -284,7 +285,7 @@
           ]
         }
       ],
-      "icon": "readme/logo/png/ascendara_512x.png",
+      "icon": "src/public/icon.png",
       "category": "Utility",
       "maintainer": "tagoWorks",
       "vendor": "tagoWorks",
@@ -292,7 +293,7 @@
       "description": "Ascendara is a desktop application that helps you skip extracting files, navigating setup processes, or any unnecessary hassles when installing software.",
       "extraResources": [
         {
-          "from": "readme/logo/png/ascendara_512x.png",
+          "from": "src/public/icon.png",
           "to": "icon.png"
         },
         {

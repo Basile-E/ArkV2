@@ -1,6 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const os = require("node:os");
+const path = require("node:path");
 const Module = require("node:module");
 const http = require("node:http");
 const {
@@ -155,6 +156,8 @@ test("no window trusts the port before the answer, and only a yes grants it", as
     return require(modulePath);
   };
   const realLog = console.log;
+  const realResourcesPath = process.resourcesPath;
+  process.resourcesPath = path.join(os.tmpdir(), "Resources");
   console.log = () => {};
   try {
     const refused = fresh();
@@ -251,6 +254,8 @@ test("no window trusts the port before the answer, and only a yes grants it", as
   } finally {
     console.log = realLog;
     Module._load = realLoad;
+    if (realResourcesPath === undefined) delete process.resourcesPath;
+    else process.resourcesPath = realResourcesPath;
     delete require.cache[modulePath];
   }
 });

@@ -308,12 +308,12 @@ def move_files():
         print("Copied assets directory to electron directory")
 
         # Copy icon.png for Linux window/tray icon
-        icon_src = os.path.join('readme', 'logo', 'png', 'ascendara_512x.png')
+        icon_src = os.path.join('src', 'public', 'icon.png')
         if os.path.exists(icon_src):
             shutil.copy(icon_src, os.path.join('electron', 'icon.png'))
             print("Copied icon.png to electron directory")
         else:
-            print("Warning: ascendara_512x.png not found, skipping icon copy")
+            print("Warning: ArkV2 icon.png not found, skipping icon copy")
 
         return True
     except Exception as e:

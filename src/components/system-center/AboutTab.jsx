@@ -188,7 +188,7 @@ const AboutTab = forwardRef(function AboutTab({ t, hideLogo, onOpenVersion }, lo
 
   const copyDetails = async () => {
     const lines = [
-      "Ascendara",
+      "ArkV2",
       ...buildRows.map(row => `${row.label}: ${row.value}`),
       ...(REVISION ? [`Commit: ${REVISION}`] : []),
       "",
@@ -215,8 +215,8 @@ const AboutTab = forwardRef(function AboutTab({ t, hideLogo, onOpenVersion }, lo
           <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-background/60 shadow-sm ring-1 ring-border/60">
             <img
               ref={logoRef}
-              src={iconData || "icon.png"}
-              alt="Ascendara"
+              src={iconData || "icon.png?brand=ark-v1"}
+              alt="ArkV2"
               className="h-14 w-14"
               style={{ opacity: hideLogo ? 0 : 1 }}
             />
@@ -224,7 +224,7 @@ const AboutTab = forwardRef(function AboutTab({ t, hideLogo, onOpenVersion }, lo
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="mb-0 text-2xl font-bold tracking-tight text-foreground">
-                Ascendara
+                ArkV2
               </h2>
               <Badge variant="secondary" className="font-mono">
                 v{version}

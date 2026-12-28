@@ -42,7 +42,6 @@ export const TRANSFER_CATEGORIES = [
       "ascendara-theme",
       "custom-theme-colors",
       "ascendara-boot-colors",
-      "ascendara-logo",
       "navSize",
     ],
   },

@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { FolderOpen, ArrowRight } from "lucide-react";
+import { useAppIcon } from "@/hooks/useAppIcon";
 import { useSettings } from "@/context/SettingsContext";
 
 // First run is intentionally local-only. A catalog, account or native helper
 // can be configured later. Existing settings and library paths are preserved.
 export default function ArkWelcome({ onComplete }) {
   const { settings, setSettingsLocal } = useSettings();
+  const icon = useAppIcon();
   const [directory, setDirectory] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -51,6 +53,7 @@ export default function ArkWelcome({ onComplete }) {
     >
       <section className="w-full max-w-lg space-y-6 rounded-2xl border border-border bg-card p-8 shadow-xl">
         <header className="space-y-2">
+          <img src={icon} alt="ArkV2" className="mb-3 h-16 w-16" data-arkv2-brand />
           <h1 className="text-3xl font-semibold tracking-tight">Welcome to ArkV2</h1>
           <p className="text-sm text-muted-foreground">
             Your local library works without an account or a server. Optional services and

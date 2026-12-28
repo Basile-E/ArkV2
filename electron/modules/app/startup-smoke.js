@@ -31,9 +31,20 @@ function registerStartupSmokeTest({
       // Give React one frame to finish its post-splash commit.
       await new Promise(resolve => setTimeout(resolve, 300));
       const ready = await event.sender.executeJavaScript(
-        `Boolean(document.documentElement.dataset.arkv2Ready === 'true' && document.querySelector('[data-arkv2-screen="welcome"]') && !document.querySelector('#initial-loader[data-failed="true"]'))`
+        `(() => {
+          const logo = document.querySelector('[data-arkv2-brand]');
+          return Boolean(document.documentElement.dataset.arkv2Ready === 'true' &&
+            document.querySelector('[data-arkv2-screen="welcome"]') &&
+            !document.querySelector('#initial-loader[data-failed="true"]') &&
+            logo?.complete && logo.naturalWidth === 512 &&
+            new URL(logo.currentSrc).pathname === '/icon.png' &&
+            new URL(logo.currentSrc).search === '?brand=ark-v1');
+        })()`
       );
-      finish(Boolean(ready && win?.isVisible()), "first-run UI and native window");
+      finish(
+        Boolean(ready && win?.isVisible()),
+        "first-run UI, bundled ArkV2 logo and native window"
+      );
     } catch (error) {
       finish(false, error.message);
     }

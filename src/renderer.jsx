@@ -1,6 +1,5 @@
 import { fixAnimationClock } from "@/lib/animationClock.js";
 import { initializeConsole } from "@/lib/consoleIntro.js";
-import { loadRemoteIcon } from "@/hooks/useAppIcon";
 import { loadPlugins } from "@/lib/plugins.js";
 import { afterBoot } from "@/lib/loadGate";
 
@@ -12,8 +11,6 @@ import "./i18n";
 export function startRenderer() {
   fixAnimationClock();
   initializeConsole();
-  // Start fetching early; the logo itself only changes once boot has finished.
-  loadRemoteIcon();
   ReactDOM.createRoot(document.getElementById("root"), {
     onUncaughtError: error => window.__ARKV2_BOOT__?.fail(error.message),
   }).render(<App />);

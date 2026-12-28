@@ -18,7 +18,7 @@ function createDesktopConfig(base, { output = "dist/desktop" } = {}) {
     notarize: false,
     target: ["dmg"],
     extraResources: [
-      { from: "readme/logo/png/ascendara_512x.png", to: "icon.png" },
+      { from: "src/public/icon.png", to: "icon.png" },
       { from: "THIRD_PARTY_NOTICES.md", to: "THIRD_PARTY_NOTICES.md" },
     ],
   };

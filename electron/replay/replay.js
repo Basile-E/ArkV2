@@ -1061,7 +1061,7 @@
     data = payload || {};
     T = data.text || {};
     document.documentElement.lang = data.locale || "en";
-    document.title = `Ascendara Replay ${data.year || ""}`;
+    document.title = `ArkV2 Replay ${data.year || ""}`;
     $("markText").textContent = `REPLAY ${data.year || ""}`;
     $("pausedTag").textContent = T.paused || "";
     data.gotyTheme = await themeFromCover(data.topGames?.[0]?.cover);

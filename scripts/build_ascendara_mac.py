@@ -187,7 +187,7 @@ def build_arch(arch, args, identity):
     config['appId'] = 'com.arkv2.desktop'
     config['dmg'].pop('background', None)
     config['mac']['extraResources'] = [
-        {'from': 'readme/logo/png/ascendara_512x.png', 'to': 'icon.png'},
+        {'from': 'src/public/icon.png', 'to': 'icon.png'},
         {'from': 'THIRD_PARTY_NOTICES.md', 'to': 'THIRD_PARTY_NOTICES.md'},
         *({'from': str(staging / name), 'to': name} for name in names),
         *({'from': str(highball / name), 'to': f'Highball/{name}'}

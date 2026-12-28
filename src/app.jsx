@@ -46,7 +46,7 @@ import { useGlobalSearch } from "@/hooks/useGlobalSearch";
 import { useGameIndexSearch } from "@/hooks/useGameIndexSearch";
 import { useSettingsSearch } from "@/hooks/useSettingsSearch";
 import { onDownloadStallChange } from "@/hooks/useDownloadStall";
-import { markBootComplete, useAppIcon } from "@/hooks/useAppIcon";
+import { useAppIcon } from "@/hooks/useAppIcon";
 import StartupSplash from "@/components/StartupSplash";
 import ArkWelcome from "@/pages/ArkWelcome";
 import { afterBoot, whenBootReady } from "@/lib/loadGate";
@@ -2233,7 +2233,6 @@ const AppRoutes = () => {
       exiting={!isLoading && !isUpdating && firstPageReady}
       onDone={() => {
         setSplashDone(true);
-        markBootComplete();
         window.__ARKV2_BOOT__?.complete();
         document.documentElement.dataset.arkv2Ready = "true";
         window.electron?.notifyStartupReady?.();

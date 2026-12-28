@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">ArkV2</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#172C42"/>
+      <stop offset="1" stop-color="#08111F"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="0" y1="0" x2="0.9" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#B1FFF1"/>
+      <stop offset="0.55" stop-color="#5EEAD4"/>
+      <stop offset="1" stop-color="#36B8D8"/>
+    </linearGradient>
+  </defs>
+  <rect x="76" y="76" width="872" height="872" rx="206" fill="url(#tile)" stroke="#344A5E" stroke-width="8"/>
+  <!-- The open arch is an A; the separate, swept beam suggests a vessel's hull. -->
+  <path fill="url(#mark)" d="M491 246h42l255 459H644L512 458 380 705H236z"/>
+  <path fill="#C5FFF5" d="M351 605h322l-64 111H415z"/>
+  <!-- A dark seam separates the bridge from the two legs and keeps the mark legible at 16 px. -->
+  <path fill="#102235" d="M355 605h314l-14 25H369z"/>
+</svg>

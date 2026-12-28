@@ -4,9 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ArkV2</title>
+    <link rel="icon" type="image/png" href="/icon.png?brand=ark-v1" />
     <script>
       // Runs before first paint so the boot screen starts out with the
-      // theme, colors and logo from the last launch instead of switching
+      // theme and colors from the last launch instead of switching
       // to them a moment later. Kept in sync by src/lib/bootAppearance.js.
       (function () {
         var root = document.documentElement;
@@ -21,11 +22,9 @@
             root.style.setProperty("--boot-accent", colors.accent);
             if (colors.scheme) root.style.colorScheme = colors.scheme;
           }
-          window.__ASCENDARA_BOOT_ICON__ =
-            localStorage.getItem("ascendara-logo") || "icon.png";
-        } catch (e) {
-          window.__ASCENDARA_BOOT_ICON__ = "icon.png";
-        }
+          // Discard the obsolete remote logo, without changing user preferences.
+          localStorage.removeItem("ascendara-logo");
+        } catch (e) {}
       })();
     </script>
     <style>
@@ -100,7 +99,7 @@
   <body>
     <div id="root"></div>
     <div class="initial-loader" id="initial-loader">
-      <img alt="Loading ArkV2" />
+      <img src="/icon.png?brand=ark-v1" alt="Loading ArkV2" />
       <section class="startup-error" hidden role="alert">
         <h1 id="startup-error-title">ArkV2 could not start</h1>
         <p id="startup-error-message"></p>
@@ -110,7 +109,6 @@
     <script>
       (function () {
         var loader = document.getElementById("initial-loader");
-        loader.querySelector("img").src = window.__ASCENDARA_BOOT_ICON__;
         var settled = false;
         var timeout = setTimeout(function () {
           report.fail(

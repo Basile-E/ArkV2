@@ -95,6 +95,7 @@ const {
 // Destructure commonly used values from config
 const { appVersion, isDev } = config;
 const { registerStartupSmokeTest } = require("./modules/app/startup-smoke");
+const { getAppIconPath } = require("./modules/core/brand");
 
 // Initialize logger
 logger.initializeLogger();
@@ -231,50 +232,11 @@ function launchCrashReporter(errorType, errorMessage) {
  * Create system tray
  */
 function createTray() {
-  // Use the correct icon path - try multiple locations
-  const isUnix = process.platform !== "win32";
   const isMac = process.platform === "darwin";
-  let iconPath;
-  if (isDev) {
-    iconPath = isMac
-      ? path.join(__dirname, "../readme/logo/icns/icon.icns")
-      : isUnix
-        ? path.join(__dirname, "../readme/logo/png/ascendara_64x.png")
-        : path.join(__dirname, "../readme/logo/ico/ascendara_64x.ico");
-  } else {
-    // In production, icon should be in resources
-    iconPath = path.join(
-      process.resourcesPath,
-      isMac ? "icon.icns" : isUnix ? "icon.png" : "icon.ico"
-    );
-    // Fallback to app directory if not in resources
-    if (!fs.existsSync(iconPath)) {
-      iconPath = path.join(
-        config.appDirectory,
-        isMac ? "icon.icns" : isUnix ? "icon.png" : "icon.ico"
-      );
-    }
-  }
-
-  // Verify icon exists
-  if (!fs.existsSync(iconPath)) {
-    console.error("Tray icon not found at:", iconPath);
-    iconPath = isMac
-      ? path.join(__dirname, "../readme/logo/icns/icon.icns")
-      : isUnix
-        ? path.join(__dirname, "../readme/logo/png/ascendara_64x.png")
-        : path.join(__dirname, "../readme/logo/ico/ascendara_64x.ico");
-  }
-
-  let icon = nativeImage.createFromPath(iconPath);
-  if (isMac && icon.isEmpty()) {
-    icon = nativeImage.createFromPath(
-      isDev
-        ? path.join(__dirname, "../readme/logo/png/ascendara_64x.png")
-        : path.join(process.resourcesPath, "icon.png")
-    );
-  }
-  tray = new Tray(isMac ? icon.resize({ width: 16, height: 16 }) : icon);
+  const iconPath = getAppIconPath();
+  const icon = nativeImage.createFromPath(iconPath);
+  if (icon.isEmpty()) throw new Error(`ArkV2 tray icon not found: ${iconPath}`);
+  tray = new Tray(isMac ? icon.resize({ width: 18, height: 18 }) : icon);
 
   const contextMenu = Menu.buildFromTemplate([
     {
@@ -497,7 +459,12 @@ async function initializeApp() {
   // App ready handler
   const ready = app.whenReady().then(async () => {
     console.log("[ArkV2] Electron ready");
-    if (process.platform === "darwin") app.setActivationPolicy("regular");
+    if (process.platform === "darwin") {
+      app.setActivationPolicy("regular");
+      // The packaged Dock icon comes from the ICNS in the app bundle.
+      // Development Electron would otherwise show its default icon.
+      if (isDev) app.dock?.setIcon?.(getAppIconPath());
+    }
     // Reset quitting flag on app start
     app.isQuitting = false;
 

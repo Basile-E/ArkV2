@@ -5075,7 +5075,7 @@ function ReplayCard({ t }) {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-[9px] font-bold uppercase tracking-[0.3em] text-white/60">
-            Ascendara
+            ArkV2
           </span>
           <span className="block text-base font-black leading-tight tracking-tight">
             {t("replay.page.replay")}{" "}

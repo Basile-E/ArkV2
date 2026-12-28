@@ -300,7 +300,7 @@ const MenuBar = () => {
             className={`flex items-center gap-2 ${mirrored ? "flex-row-reverse" : ""}`}
           >
             {iconData && (
-              // Opens My Ascendara in the System Center; the logo flies into it
+              // Opens My ArkV2 in the System Center; the logo flies into it
               <button
                 type="button"
                 onClick={event =>
@@ -316,7 +316,7 @@ const MenuBar = () => {
               >
                 <img
                   src={iconData}
-                  alt="Ascendara"
+                  alt="ArkV2"
                   data-app-logo
                   className="block h-6 w-6"
                   draggable={false}
