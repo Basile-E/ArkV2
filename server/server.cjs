@@ -274,6 +274,7 @@ function createServer({ dataDir, publicDir, allowRegistration = false,
       else res.destroy();
     }
   });
+  server.addGamesRoot = catalog.addRoot;
   server.on("close", () => { catalog.stop(); db.close(); });
   return server;
 }

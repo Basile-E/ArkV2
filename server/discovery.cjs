@@ -43,12 +43,14 @@ function walk(root, budget = { left: 50000 }) {
   return files;
 }
 function discover(roots, isPackage, primary, limit = 5000) {
-  const entries = [], budget = { left: 50000 };
+  const entries = [];
   for (const root of roots) {
+    const budget = {left:100000};
     let items;
     try { items = fs.readdirSync(root, { withFileTypes: true }); } catch { continue; }
     for (const item of items) {
-      if (entries.length >= limit || budget.left <= 0) return entries;
+      if (entries.length >= limit) return entries;
+      if (budget.left <= 0) break;
       if (item.isSymbolicLink() || item.name.startsWith(".")) continue;
       const full = path.join(root, item.name);
       const addArchive = relative => {
@@ -58,22 +60,65 @@ function discover(roots, isPackage, primary, limit = 5000) {
       };
       if (item.isFile()) { if (root !== primary) addArchive(item.name); continue; }
       if (!item.isDirectory() || ignored.test(item.name)) continue;
-      const files = walk(full, budget);
-      const candidates = files.filter(f => /\.exe$/i.test(f) && !helper.test(path.basename(f)));
-      const preferred = candidates.filter(f => comparable(path.basename(f, ".exe")) === comparable(item.name));
-      // A folder is one installation, not one title per helper executable.
-      const executable = preferred.length === 1 ? preferred[0] : candidates.length === 1 ? candidates[0] : null;
-      if (executable) {
-        const id = "folder-" + hash(root + "\0" + item.name).slice(0, 32);
-        const label = item.name.replace(/[\\/:*?"<>|\x00-\x1f]/g, "-").slice(0, 100).replace(/^\.+/, "") || "Game";
-        entries.push({ id, title: item.name, file: "Ark-" + label + "-" + id.slice(-8) + ".tar.gz", root, folder: item.name, source: null, steamAppId: null, description: "Detected installation: " + executable, platform: "Windows", discovered: true });
-      } else {
-        for (const relative of files) {
-          if (entries.length >= limit) break;
-          // Only archive packages, not unknown/ambiguous executables buried in directories.
-          if (!/\.(exe|msi)$/i.test(relative)) addArchive(path.join(item.name, relative));
+      function inspect(folder, depth) {
+        if (depth > 6 || entries.length >= limit || budget.left <= 0) return;
+        const dir=path.join(root,folder);
+        let children;
+        try { children=fs.readdirSync(dir,{withFileTypes:true}).filter(x=>!x.isSymbolicLink()&&!ignored.test(x.name)); }
+        catch { return; }
+        budget.left-=children.length;
+        const name=path.basename(folder);
+        const files=children.filter(x=>x.isFile()).map(x=>x.name);
+        const dirs=children.filter(x=>x.isDirectory()).map(x=>x.name);
+        const candidates=files.filter(f=>/\.exe$/i.test(f)&&!helper.test(f)&&
+          !/^(?:UnityCrashHandler|CrashReportClient|UEPrereq|vc_redist|unins|dxwebsetup|7z|dotnet|EpicWebHelper|GameOverlayUI)/i.test(f));
+        // Prefer a matching Unity data directory, the game title, or Unreal's shipping executable.
+        const titleKey=comparable(name.replace(/\s*\[.*?\]|\s+v?\d+\.\d+.*$/gi,""));
+        const ranked=candidates.map(file=>{
+          const stem=file.slice(0,-4);
+          const score=dirs.some(d=>d.toLowerCase()===stem.toLowerCase()+"_data")?5:
+            comparable(stem)===titleKey?4:/-Win(?:32|64)-Shipping$/i.test(stem)?3:
+            /(?:launcher|editor|config|benchmark|server|reporter|updater|uninstall)/i.test(stem)?0:1;
+          return {file,score};
+        }).filter(x=>x.score).sort((a,b)=>b.score-a.score);
+        const best=ranked[0];
+        let exe=best && best.score!==ranked[1]?.score ? best.file : null;
+        if (!exe) {
+          const nested=[];
+          for (const sub of dirs) {
+            const bin=/^(?:bin|bin64|binaries|win64|x64)$/i.test(sub)?sub:path.join(sub,"Binaries","Win64");
+            if (/^(?:engine|support)$/i.test(sub)) continue;
+            const target=path.join(dir,bin);
+            try {
+              if (fs.realpathSync(target)!==target) continue;
+              for (const f of walk(target,budget)) {
+                if (/\.exe$/i.test(f)&&!helper.test(path.basename(f))&&!/crashreport|redist/i.test(f))
+                  nested.push(path.join(bin,f));
+              }
+            } catch {}
+          }
+          const shipping=nested.filter(f=>/-Win64-Shipping\.exe$/i.test(f));
+          if (shipping.length===1) exe=shipping[0];
+          else if (nested.length===1) exe=nested[0];
         }
+        if (exe) {
+          let steamAppId=null;
+          const appIdFile=safeFile(root,path.join(folder,"steam_appid.txt"));
+          if (appIdFile && appIdFile.stat.size<=32) {
+            try {
+              const value=fs.readFileSync(appIdFile.file,"utf8").trim();
+              if (/^[1-9]\d{0,9}$/.test(value)) steamAppId=Number(value);
+            } catch {}
+          }
+          const id="folder-"+hash(root+"\0"+folder).slice(0,32);
+          const label=name.replace(/[\\/:*?"<>|\x00-\x1f]/g,"-").slice(0,100).replace(/^\.+/,"")||"Game";
+          entries.push({id,title:name,file:"Ark-"+label+"-"+id.slice(-8)+".tar.gz",root,folder,source:null,steamAppId,description:"Detected installation: "+exe,platform:"Windows",discovered:true});
+          return;
+        }
+        for (const f of files) if (!/\.(exe|msi)$/i.test(f) && entries.length<limit) addArchive(path.join(folder,f));
+        for (const d of dirs) if (!/^(engine|binaries|bin64?|win64|x64|.*_data)$/i.test(d)) inspect(path.join(folder,d),depth+1);
       }
+      inspect(item.name,0);
     }
   }
   return entries;
@@ -150,3 +195,43 @@ async function archiveFolder(root, info, target, signal, progress) {
   await pipeline(Readable.from(chunks()),createGzip({level:1}),fs.createWriteStream(target,{flags:"wx",mode:0o600}),{signal});
 }
 module.exports={discover,safeFile,within,cacheInfo,archiveFolder};
+
+// Keep directory traversal, hashing and compression off the HTTP/Electron thread.
+const { Worker, workerData, parentPort } = require("node:worker_threads");
+function background(data, signal, progress) {
+  return new Promise((resolve,reject) => {
+    signal?.throwIfAborted();
+    const worker = new Worker(__filename,{workerData:{arkTask:true,...data}});
+    const abort = () => worker.terminate();
+    signal?.addEventListener("abort",abort,{once:true});
+    worker.on("message", msg => {
+      if ("result" in msg) resolve(msg.result);
+      else if (!signal?.aborted) progress?.(msg);
+    });
+    worker.once("error",reject);
+    worker.once("exit", () => {
+      signal?.removeEventListener("abort",abort);
+      reject(Error("Background operation stopped"));
+    });
+  });
+}
+module.exports.background = background;
+if (workerData?.arkTask) {
+  (async () => {
+    const { roots, root, folder, cacheDir, temp } = workerData;
+    if (roots) return discover(roots, require("./catalog.cjs").isPackage, root);
+    const info = cacheInfo(root,folder,cacheDir);
+    if (workerData.lookup) return fs.existsSync(info.file) ? info.file : null;
+    if (!fs.existsSync(info.file)) {
+      let last = 0;
+      await archiveFolder(root,info,temp,new AbortController().signal,bytes => {
+        if (Date.now()-last >= 750) {
+          last=Date.now(); parentPort.postMessage({bytes,total:info.bytes});
+        }
+      });
+      if (cacheInfo(root,folder,cacheDir).file !== info.file) throw Error("Installation changed");
+      fs.linkSync(temp,info.file);
+    }
+    return info.file;
+  })().then(result=>parentPort.postMessage({result}));
+}

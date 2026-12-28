@@ -89,10 +89,12 @@ function registerIpc() {
     if ([config.gamesDir, ...config.additionalGamesDirs, path.join(root,"public"), path.join(root,"data")].some(other => within(other,directory) || within(directory,other)))
       throw Error("Choisis un dossier distinct, sans chevauchement avec les autres dossiers ou les données du serveur.");
     if (config.additionalGamesDirs.length >= 30) throw Error("Limite de 30 dossiers supplémentaires.");
-    const answer = await dialog.showMessageBox(win,{type:"warning",buttons:["Annuler","Ajouter et redémarrer"],defaultId:0,cancelId:0,title:"Ajouter un dossier",message:"Partager les jeux détectés dans ce dossier ?",detail:"Les clients du réseau autorisé pourront les télécharger sans compte. Les transferts actifs seront interrompus."});
+    const answer = await dialog.showMessageBox(win,{type:"warning",buttons:["Annuler","Ajouter"],defaultId:0,cancelId:0,title:"Ajouter un dossier",message:"Partager les jeux détectés dans ce dossier ?",detail:directory+" — Les clients du réseau autorisé pourront télécharger les jeux sans compte."});
     if (answer.response !== 1) return false;
     const next = {...config, additionalGamesDirs:[...config.additionalGamesDirs,directory]};
-    saveConfig(root,next); config=next; restart(); return true;
+    saveConfig(root,next); config=next;
+    const count = await server.addGamesRoot(directory);
+    return {directory,count};
   });
   guard("ark-server-desktop-remove-storage", async directory => {
     if (!config.additionalGamesDirs.includes(directory)) return false;

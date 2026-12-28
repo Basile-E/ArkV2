@@ -48,4 +48,30 @@ test("multi-root discovery and anonymous transfers are independent of account ac
   assert.ok(tar.includes(Buffer.from("Original Game/game-data.txt")));
   assert.ok(tar.includes(Buffer.from("original test data")));
   assert.equal((await call("/ark/v1/jobs",other)).result.jobs.length,0);
+
+  const live=path.join(root,"live");
+  const unity=path.join(live,"Collection","Alpha");
+  fs.mkdirSync(path.join(unity,"Player_Data"),{recursive:true});
+  for (const f of ["Player.exe","other.exe","UnityCrashHandler64.exe"]) fs.writeFileSync(path.join(unity,f),"fixture");
+  fs.writeFileSync(path.join(unity,"steam_appid.txt"),"12345");
+  const unreal=path.join(live,"Collection","Beta","Project","Binaries","Win64");
+  fs.mkdirSync(unreal,{recursive:true});
+  fs.writeFileSync(path.join(unreal,"Project-Win64-Shipping.exe"),"fixture");
+  assert.equal(await server.addGamesRoot(live),2);
+  const updated=(await call("/ark/v1/catalog")).result.games;
+  const alpha=updated.find(g=>g.title==="Alpha");
+  assert.equal(alpha.steamAppId,12345);
+  assert.ok(updated.some(g=>g.title==="Beta"));
+  const prep="/ark/v1/admin/prepare";
+  assert.equal((await call(prep,guest,"POST",{gameId:alpha.id})).status,401);
+  const response=await call(prep,adminToken,"POST",{gameId:alpha.id});
+  assert.equal(response.status,202);
+  for(let i=0;i<100;i++){
+    const games=(await call("/ark/v1/catalog")).result.games;
+    if(games.find(g=>g.id===alpha.id).state==="available")break;
+    await delay(50);
+  }
+  assert.equal((await call("/ark/v1/catalog")).result.games.find(g=>g.id===alpha.id).state,"available");
+  assert.equal((await call("/ark/v1/jobs",other)).result.jobs.length,0);
+  assert.equal((await call("/health")).status,200);
 });

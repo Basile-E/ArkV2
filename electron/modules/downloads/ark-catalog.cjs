@@ -91,7 +91,16 @@ function createTransferManager({ origin, request = api, transfer = downloadPacka
     if (!GAME_ID.test(gameId)) throw Error("Invalid game ID.");
     if ([...jobs.values()].filter(j => ["queued","preparing","downloading"].includes(j.state)).length >= 30)
       throw Error("Client transfer queue is full.");
-    const { job } = await request(origin, "/ark/v1/jobs", token, { method: "POST", data: { gameId } });
+    const started=Date.now();
+    let job;
+    try {
+      ({job}=await request(origin, "/ark/v1/jobs", token, { method: "POST", data: { gameId } }));
+    } catch (error) {
+      if (!/timeout|timed out|fetch failed/i.test(error.name+" "+error.message)) throw error;
+      const result = await request(origin, "/ark/v1/jobs", token);
+      job=result.jobs.find(j=>j.gameId===gameId && (["queued","preparing"].includes(j.state) || (j.state==="ready" && Date.parse(j.updated)>=started-5000)));
+      if (!job) throw error;
+    }
     if (!job || !ID.test(job.id)) throw Error("Invalid server response.");
     const existing = jobs.get(job.id);
     if (existing && ["queued","preparing","downloading"].includes(existing.state)) return snapshot(existing);
@@ -110,9 +119,16 @@ function createTransferManager({ origin, request = api, transfer = downloadPacka
         const { signal } = item.controller;
         try {
           item.state = "preparing";
-          let job;
+          let job, retries=0;
           for (;;) {
-            ({ job } = await request(origin, "/ark/v1/jobs/" + item.id, item.token, { signal }));
+            try {
+              ({ job } = await request(origin, "/ark/v1/jobs/" + item.id, item.token, { signal }));
+              retries=0;
+            } catch (error) {
+              if (signal.aborted || ++retries>3 || !/timeout|timed out|fetch failed/i.test(error.name+" "+error.message)) throw error;
+              await delay(1500*retries,undefined,{signal});
+              continue;
+            }
             if (job.state === "ready") break;
             if (!["queued","preparing"].includes(job.state)) throw Error(job.error || "Server preparation stopped.");
             item.preparationBytes = job.bytes;

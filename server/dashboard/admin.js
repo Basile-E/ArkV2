@@ -12,6 +12,7 @@ async function request(path, method = "GET", data) {
 function cell(row, value) { const td = row.insertCell(); if (value instanceof Node) td.append(value); else td.textContent = value; return td; }
 function badge(state) { const node = document.createElement("span"); node.className = "status " + state; node.textContent = labels[state] || state; return node; }
 function empty(body, count, value) { const row = body.insertRow(), td = cell(row, value); td.colSpan = count; }
+let pendingGames = new Set();
 function renderGames() {
   const body = $("games"); body.replaceChildren();
   const search = $("filter").value.trim().toLocaleLowerCase();
@@ -21,7 +22,18 @@ function renderGames() {
     small.textContent = game.fileName; first.append(small);
     cell(row, size(game.bytes)); cell(row, game.steamAppId || "—"); cell(row, badge(game.state));
     const action = cell(row, "");
-    if (game.discovered) { action.textContent = "Détecté automatiquement"; continue; }
+    if (game.state === "onDemand") {
+      const btn=document.createElement("button");
+      btn.type="button"; btn.disabled=pendingGames.has(game.id);
+      btn.textContent=btn.disabled?"En préparation…":"Préparer";
+      btn.onclick=async()=>{
+        btn.disabled=true;
+        try { await request("/ark/v1/admin/prepare","POST",{gameId:game.id}); await refresh(); }
+        catch(e){ $("settings-message").textContent=e.message; btn.disabled=false; }
+      };
+      action.append(btn);
+    }
+    if (game.discovered) { if (!action.children.length) action.textContent="Détecté automatiquement"; continue; }
     const edit = document.createElement("button"); edit.type = "button"; edit.className = "secondary action-button"; edit.textContent = "Modifier";
     edit.addEventListener("click", async () => {
       edit.disabled = true;
@@ -56,11 +68,12 @@ async function refresh() {
     const data = await request("/ark/v1/admin/catalog");
     if (token !== currentToken) return;
     catalog = data.games;
+    pendingGames=new Set(data.jobs.filter(j=>["queued","preparing"].includes(j.state)).map(j=>j.gameId));
     allowedOrigins = data.importOrigins || [];
     $("available").textContent = data.games.filter(g => g.state === "available").length;
     $("ondemand").textContent = data.games.filter(g => g.state === "onDemand").length;
     $("active").textContent = data.jobs.filter(j => ["queued","preparing"].includes(j.state) || j.transferState === "sending").length;
-    renderGames(); renderJobs(data.jobs); $("error").textContent = ""; $("connection").textContent = "Connecté";
+    renderGames(); renderJobs(data.jobs); $("error").textContent = ""; $("connection").textContent = data.scanning ? "Analyse en cours…" : "Connecté";
     $("login").hidden = true; $("dashboard").hidden = false; $("token").value = "";
   } catch (e) {
     if (token !== currentToken) return;
@@ -274,7 +287,19 @@ async function connectDesktop() {
   catch (error) { $("login-error").textContent = error.message; }
 }
 $("open-storage").addEventListener("click", async () => { try { await window.arkServerDesktop.openStorage(); } catch (error) { $("settings-message").textContent = error.message; } });
-$("add-storage").addEventListener("click", async () => { try { await window.arkServerDesktop.addStorage(); } catch(error) { $("settings-message").textContent=error.message; } });
+$("add-storage").addEventListener("click", async () => {
+  const status=$("folder-status");
+  $("add-storage").disabled=true;
+  status.textContent="Sélection et analyse du dossier…";
+  try {
+    const added=await window.arkServerDesktop.addStorage();
+    if (!added) { status.textContent="Ajout annulé."; return; }
+    desktop=await window.arkServerDesktop.session();
+    await loadSettings(); await refresh();
+    status.textContent=added.directory+" · "+added.count+" jeu(x) détecté(s)";
+  } catch(error) { status.textContent=error.message; }
+  finally { $("add-storage").disabled=false; }
+});
 $("pick-storage").addEventListener("click", async () => { try { await window.arkServerDesktop.pickStorage(); } catch (error) { $("settings-message").textContent = error.message; } });
 $("save-origins").addEventListener("click", async () => { try { await window.arkServerDesktop.saveOrigins($("import-origins").value.split(/\r?\n/).map(x => x.trim()).filter(Boolean)); } catch (error) { $("settings-message").textContent = error.message; } });
 $("copy-admin").addEventListener("click", async () => { try { await window.arkServerDesktop.copyAdmin(); $("settings-message").textContent = "Clé admin copiée."; } catch (error) { $("settings-message").textContent = error.message; } });

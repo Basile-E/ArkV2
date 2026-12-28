@@ -1,3 +1,4 @@
+import { getCatalogToken, arkRequest } from "@/services/app/arkAccountService";
 import React, { useState, useEffect, useRef, memo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -1220,6 +1221,28 @@ const Downloads = () => {
     downloadingGames.some(other => other.game !== game.game && isBusy(other));
 
   // When the last download is gone the panel animates out before the idle screen.
+  const [arkItems,setArkItems] = useState([]);
+  useEffect(() => {
+    const token = getCatalogToken();
+    let alive = true, timer, history = [], nextHistory = 0;
+    const poll = async () => {
+      try {
+        const local = await window.electron?.arkCatalog?.transfers(token) || [];
+        if (!alive) return;
+        const merge = () => setArkItems([...local, ...history.filter(job => !local.some(i=>i.id===job.id))]);
+        merge();
+        if (Date.now() >= nextHistory) {
+          nextHistory=Date.now()+10000;
+          arkRequest("/ark/v1/jobs",{token}).then(result=>{
+            if (alive) { history=result.jobs; }
+          }).catch(()=>{});
+        }
+      } catch (error) { console.warn("Ark transfers", error.message); }
+      if (alive) timer=setTimeout(poll,1000);
+    };
+    poll();
+    return ()=>{alive=false;clearTimeout(timer);};
+  },[]);
   const nothingLeft = downloadingGames.length === 0 && queuedDownloads.length === 0;
   const [view, setView] = useState(nothingLeft ? "idle" : "active");
   useEffect(() => {
@@ -1276,11 +1299,28 @@ const Downloads = () => {
           <div><h2 className="font-semibold">{t("arkCatalog.transfers")}</h2><p className="text-sm text-muted-foreground">{t("arkCatalog.subtitle")}</p></div>
           <span className="text-sm font-medium text-primary">{t("arkCatalog.open")}</span>
         </button>
+        {arkItems.length > 0 && <section className="mt-4 divide-y rounded-xl border bg-card px-4">
+          {arkItems.map(item=>{
+            const done=item.state==="preparing" ? item.preparationBytes ?? item.bytes : item.bytes;
+            const active=["queued","preparing","downloading"].includes(item.state);
+            const percent=item.total ? Math.min(100,Math.floor(100*(done||0)/item.total)) : null;
+            return <div key={item.id} className="py-3">
+              <div className="flex items-center justify-between gap-4">
+                <span className="truncate font-medium">{item.title}</span>
+                <span className="shrink-0 text-sm">{t("arkCatalog.state."+item.state)} {active && percent!==null && percent+"%"}</span>
+              </div>
+              {active && <progress className="mt-2 h-2 w-full accent-primary" max={100} value={percent ?? undefined}/>}
+              {item.error && <p className="text-sm text-red-500">{item.error}</p>}
+              {item.state==="complete" && <button className="text-sm text-primary" onClick={()=>window.electron.arkCatalog.reveal(item.id,getCatalogToken())}>{t("arkCatalog.reveal")}</button>}
+              {["ready","failed"].includes(item.state) && <button className="text-sm text-primary" onClick={()=>navigate("/server-catalog?game="+encodeURIComponent(item.gameId))}>{t("arkCatalog.download")}</button>}
+            </div>;
+          })}
+        </section>}
         {view === "idle" && nothingLeft && cloud.items.length > 0 ? (
           <div className="mt-6">
             <CloudTorrentList cloud={cloud} />
           </div>
-        ) : view === "idle" && nothingLeft ? (
+        ) : view === "idle" && nothingLeft && arkItems.length ? null : view === "idle" && nothingLeft ? (
           <div className="flex min-h-[85vh] flex-col items-center justify-center">
             <div className="space-y-4 text-center">
               <Coffee className="mx-auto h-12 w-12 text-primary" style={riseIn(0)} />
