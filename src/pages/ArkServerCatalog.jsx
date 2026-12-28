@@ -32,7 +32,7 @@ export default function ArkServerCatalog() {
     if (!token) return;
     setLoading(true); setError("");
     try {
-      return await Promise.all([arkRequest("/ark/v1/catalog"), arkRequest("/ark/v1/jobs", { token })]);
+      return await arkRequest("/ark/v1/catalog");
     } finally { setLoading(false); }
   }, [token]);
   useEffect(() => {
@@ -41,8 +41,8 @@ export default function ArkServerCatalog() {
     let active = true;
     const load = async () => {
       try {
-        const [catalog, requests] = await refresh();
-        if (active) { setGames(catalog.games); setJobs(requests.jobs); }
+        const catalog = await refresh();
+        if (active) { setGames(catalog.games); }
       } catch (e) { if (active) setError(e.message); }
     };
     load();
@@ -60,8 +60,22 @@ export default function ArkServerCatalog() {
     const timer = setInterval(poll, 800);
     return () => { active = false; clearInterval(timer); };
   }, [token]);
+  useEffect(() => {
+    let active = true;
+    const history = async () => {
+      try {
+        const result = await arkRequest("/ark/v1/jobs", { token });
+        if (active) setJobs(result.jobs);
+      } catch (error) {
+        console.warn("ArkV2 transfer history unavailable", error.message);
+      }
+    };
+    history();
+    const timer = setInterval(history, 12000);
+    return () => { active = false; clearInterval(timer); };
+  }, [token]);
   async function reload() {
-    try { const [catalog, requests] = await refresh(); setGames(catalog.games); setJobs(requests.jobs); }
+    try { const catalog = await refresh(); setGames(catalog.games); }
     catch (e) { setError(e.message); }
   }
   async function start(game) {

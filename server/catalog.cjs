@@ -448,6 +448,10 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], cacheDir, impor
       json(res, 200, { games: list() }); return true;
     }
     if (route === "/ark/v1/jobs") {
+      // Browsing without a device identity never exposes another device's history.
+      if (method === "GET" && !req.headers.authorization) {
+        json(res, 200, { jobs: [] }); return true;
+      }
       const user = requireCatalogUser(req, method === "POST");
       if (method === "GET") { json(res, 200, { jobs: db.prepare("SELECT * FROM catalog_jobs WHERE user_id=? ORDER BY created DESC LIMIT 200").all(user.id).map(jobView) }); return true; }
       if (method === "POST") { const { gameId } = await body(req, 4096); json(res, 201, { job: request(user, gameId) }); return true; }

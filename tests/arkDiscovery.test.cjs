@@ -39,6 +39,7 @@ test("multi-root discovery and anonymous transfers are independent of account ac
   const folder=catalog.result.games.find(g=>g.title==="Original Game");
   assert.equal(folder.state,"onDemand");
   let job=(await call("/ark/v1/jobs",guest,"POST",{gameId:folder.id})).result.job;
+  assert.deepEqual(await call("/ark/v1/jobs"), {status:200,result:{jobs:[]}});
   assert.equal((await call("/ark/v1/jobs/"+job.id,other)).status,404);
   for(let i=0;i<100 && ["queued","preparing"].includes(job.state);i++){await delay(50);job=(await call("/ark/v1/jobs/"+job.id,guest)).result.job;}
   assert.equal(job.state,"ready",JSON.stringify(job));
