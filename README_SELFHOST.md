@@ -31,7 +31,7 @@ TAG="$(node scripts/arkv2-version.cjs)"
 open "$(find "dist/desktop/$TAG" -type d -name "ArkV2-$TAG.app" -print -quit)"
 ```
 
-Pour produire aussi un installateur DMG : `yarn dist-mac-app --dmg`. Le paquet ad-hoc est destiné au développement local, sans notarisation Apple. Déplacer `ArkV2-v0.1.1-<commit>.app` dans Applications pour la lancer depuis Finder sans terminal, Vite ou serveur. La configuration du serveur distant reste facultative. Ce paquet **n'inclut pas les helpers natifs historiques** de téléchargement/installation, notifications avancées, traduction, rapports de crash, suivi des succès et Highball ; pour ces fonctions, compiler le paquet complet. Les versions de test peuvent aussi être téléchargées dans les artifacts du workflow "ArkV2 desktop client and Windows server" lorsque son smoke test est réussi.
+Pour produire aussi un installateur DMG : `yarn dist-mac-app --dmg`. Le paquet ad-hoc est destiné au développement local, sans notarisation Apple. Déplacer `ArkV2-v0.1.1-<commit>.app` dans Applications pour la lancer depuis Finder sans terminal, Vite ou serveur. La configuration du serveur distant reste facultative. Ce paquet **n'inclut pas les helpers natifs historiques** de téléchargement/installation, notifications avancées, traduction, rapports de crash, suivi des succès et Highball ; pour ces fonctions, compiler le paquet complet. Les versions distribuées sont disponibles dans [Releases ArkV2](https://github.com/Basile-E/ArkV2/releases), après réussite des builds et des tests macOS et Windows. Les artifacts du workflow restent disponibles pour le diagnostic ou un build individuel.
 
 ### Paquet complet
 
@@ -183,9 +183,20 @@ Tests : `yarn test:selfhost` (comptes, catalogue, autorisation, file, intégrit�
 
 Les distributions ArkV2 ont désormais un tag de version indépendant : `v0.1.1-<commit Git sur 8 caractères>`. Le numéro ArkV2 se trouve dans `server/version.json` ; le numéro hérité de l’application reste inchangé pour la compatibilité interne. Un build local non commité ajoute `-dirty`. Le bundle Finder et son ZIP portent ce tag, et le fichier exécutable serveur Windows également. Le nom interne de l’exécutable macOS et l’identifiant du bundle restent stables pour éviter de perturber le profil de bibliothèque. Les anciens scripts de compilation complète des helpers ne sont pas renommés par cette migration.
 
+### Publication automatique dans GitHub Releases
+
+Chaque push sur `arkv2/selfhost-migration` déclenche le workflow **ArkV2 desktop client and Windows server**. Lorsque les deux builds et leurs tests natifs ont réussi, le job **Publish ArkV2 GitHub Release** publie une release identifiée par le tag exact du commit testé, avec :
+
+- le ZIP macOS versionné, contenant l’application Finder ;
+- l’exécutable Windows x64 portable versionné ;
+- `SHA256SUMS.txt`, pour vérifier l’intégrité des deux téléchargements ;
+- un changelog automatique des commits depuis le précédent tag ArkV2 (ou les 20 commits récents maximum pour la première publication).
+
+Retrouve les téléchargements et l’historique dans [Releases ArkV2](https://github.com/Basile-E/ArkV2/releases). Les fichiers sont attachés directement à la release, sans l’enveloppe ZIP des artifacts GitHub. Les artifacts de build restent disponibles pendant 14 jours ; les releases ne sont pas supprimées automatiquement. Un build incomplet ne crée pas de release publique : le job de publication prépare d’abord un brouillon, vérifie la présence des trois fichiers et ne publie qu’après leur transfert. Un rerun peut reprendre un brouillon, mais ne modifie pas une release publiée. Le job seul dispose de l’autorisation GitHub `contents: write` ; il utilise le jeton éphémère Actions, sans clé externe.
+
 ### Serveur Windows portable (recommandé sur un PC Windows x64)
 
-Dans les artifacts du workflow **ArkV2 desktop client and Windows server**, télécharge `ArkV2-Server-Windows-<tag>`. Dézippe l’artifact GitHub et ouvre `ArkV2-Server-<tag>-Windows-x64.exe`. C’est une application portable indépendante qui embarque Electron, Node, SQLite et le serveur. Aucun Docker, Rust, Python ni Node à installer sur le PC serveur. Le build de développement n’est pas signé avec un certificat Windows : SmartScreen peut afficher un avertissement.
+Dans [Releases ArkV2](https://github.com/Basile-E/ArkV2/releases), télécharge directement `ArkV2-Server-<tag>-Windows-x64.exe` et ouvre-le. Un build individuel reste également disponible sous forme d’artifact `ArkV2-Server-Windows-<tag>` (à dézipper). C’est une application portable indépendante qui embarque Electron, Node, SQLite et le serveur. Aucun Docker, Rust, Python ni Node à installer sur le PC serveur. Le build de développement n’est pas signé avec un certificat Windows : SmartScreen peut afficher un avertissement.
 
 Au premier lancement :
 - Le serveur ouvre sa propre fenêtre d’administration et génère une clé d’administration privée. La connexion à cette fenêtre locale est automatique.

@@ -105,3 +105,38 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+
+  publish-release:
+    name: Publish ArkV2 GitHub Release
+    needs: [macos-desktop, windows-server]
+    if: github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/arkv2/selfhost-migration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Validate release publication logic
+        run: node --test tests/arkRelease.test.cjs
+      - name: Determine release tag
+        run: echo "ARKV2_RELEASE_TAG=$(node scripts/arkv2-version.cjs)" >> "$GITHUB_ENV"
+      - name: Download verified macOS package
+        uses: actions/download-artifact@v4
+        with:
+          name: ArkV2-macOS-${{ env.ARKV2_RELEASE_TAG }}
+          path: release-files/macos
+      - name: Download verified Windows server executable
+        uses: actions/download-artifact@v4
+        with:
+          name: ArkV2-Server-Windows-${{ env.ARKV2_RELEASE_TAG }}
+          path: release-files/windows
+      - name: Publish versioned release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/publish-arkv2-release.cjs release-files
