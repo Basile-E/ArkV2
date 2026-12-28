@@ -1,4 +1,4 @@
-name: ArkV2 macOS desktop preview
+name: ArkV2 desktop client and Windows server
 on:
   push:
     branches: [arkv2/selfhost-migration]
@@ -25,13 +25,17 @@ jobs:
       - run: npm install --global yarn@1.22.22
       - run: yarn install --frozen-lockfile
       - run: yarn test:startup
+      - run: yarn test:server-admin
+      - name: Determine release tag
+        shell: bash
+        run: echo "ARKV2_RELEASE_TAG=$(node scripts/arkv2-version.cjs)" >> "$GITHUB_ENV"
       - run: yarn dist-mac-app
       - name: Smoke test native app without a backend
         timeout-minutes: 4
         shell: bash
         run: |
           set -euo pipefail
-          APP="$(find dist/desktop -type d -name 'ArkV2.app' -print -quit)"
+          APP="$(find "dist/desktop/$ARKV2_RELEASE_TAG" -type d -name "ArkV2-$ARKV2_RELEASE_TAG.app" -print -quit)"
           test -n "$APP"
           codesign --verify --deep --strict "$APP"
           cmp src/public/icon.png "$APP/Contents/Resources/icon.png"
@@ -46,13 +50,58 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APP="$(find dist/desktop -type d -name 'ArkV2.app' -print -quit)"
+          APP="$(find "dist/desktop/$ARKV2_RELEASE_TAG" -type d -name "ArkV2-$ARKV2_RELEASE_TAG.app" -print -quit)"
           test -n "$APP"
-          ditto -c -k --sequesterRsrc --keepParent "$APP" "ArkV2-macOS-$(uname -m).zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "ArkV2-macOS-$ARKV2_RELEASE_TAG-$(uname -m).zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: ArkV2-macOS-desktop
+          name: ArkV2-macOS-${{ env.ARKV2_RELEASE_TAG }}
           path: ArkV2-macOS-*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  windows-server:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      HUSKY: '0'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --global yarn@1.22.22
+      - run: yarn install --frozen-lockfile
+      - name: Determine release tag
+        shell: pwsh
+        run: |
+          $tag = node scripts/arkv2-version.cjs
+          "ARKV2_RELEASE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Test server administration and packaging
+        run: node --test tests/arkAdmin.test.cjs tests/arkPackaging.test.cjs
+      - run: yarn dist-server-win
+      - name: Smoke test native server window, upload and edit
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $root = "dist/server-desktop/$env:ARKV2_RELEASE_TAG"
+          $exe = Get-ChildItem -Path $root -Recurse -Filter "ArkV2 Server.exe" | Where-Object { $_.DirectoryName -like '*win-unpacked*' } | Select-Object -First 1
+          if (-not $exe) { throw "Unpacked server executable missing" }
+          $env:ARKV2_SERVER_SMOKE_PROFILE = Join-Path $env:RUNNER_TEMP "arkv2-server-smoke"
+          New-Item -ItemType Directory -Force $env:ARKV2_SERVER_SMOKE_PROFILE | Out-Null
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList "--ark-server-smoke" -PassThru
+          if (-not $p.WaitForExit(150000)) { Stop-Process -Id $p.Id -Force; throw "Native server smoke timeout" }
+          $marker = Join-Path $env:ARKV2_SERVER_SMOKE_PROFILE "smoke-result.txt"
+          if (Test-Path $marker) { Get-Content $marker }
+          if ($p.ExitCode -ne 0 -or -not (Test-Path $marker) -or -not ((Get-Content $marker -Raw).StartsWith("PASS:"))) { throw "Native server smoke failed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ArkV2-Server-Windows-${{ env.ARKV2_RELEASE_TAG }}
+          path: dist/server-desktop/${{ env.ARKV2_RELEASE_TAG }}/ArkV2-Server-*.exe
           if-no-files-found: error
           compression-level: 0
           retention-days: 14

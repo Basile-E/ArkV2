@@ -1,0 +1,146 @@
+"use strict";
+const fs = require("node:fs");
+const path = require("node:path");
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Tray, Menu, nativeImage } = require("electron");
+const { createServer } = require("../server.cjs");
+const { loadConfig, saveConfig, normalizeOrigins } = require("./config.cjs");
+const version = require("../version.json");
+const smoke = process.argv.includes("--ark-server-smoke");
+const root = smoke && process.env.ARKV2_SERVER_SMOKE_PROFILE
+  ? path.resolve(process.env.ARKV2_SERVER_SMOKE_PROFILE)
+  : path.join(app.getPath("appData"), "ArkV2 Server");
+fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+app.setName("ArkV2 Server");
+app.setPath("userData", root);
+let server, win, tray, config, origin, quitting = false;
+if (!smoke && !app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", () => { if (win) { win.show(); win.focus(); } });
+  app.on("activate", () => { if (win) { win.show(); win.focus(); } });
+  app.whenReady().then(start).catch(error => {
+    if (smoke) finishSmoke(false, error.message);
+    else { dialog.showErrorBox("ArkV2 Server", error.message); app.quit(); }
+  });
+}
+function trusted(event) {
+  const frame = event.senderFrame;
+  if (!win || event.sender !== win.webContents || !frame || frame !== win.webContents.mainFrame || frame.url !== origin + "/admin")
+    throw Error("Untrusted server administration window.");
+}
+function registerIpc() {
+  const guard = (channel, handler) => ipcMain.handle(channel, (event, ...args) => { trusted(event); return handler(...args); });
+  guard("ark-server-desktop-session", () => ({ token: config.adminToken, gamesDir: config.gamesDir, importOrigins: config.importOrigins }));
+  guard("ark-server-desktop-open-storage", async () => {
+    const error = await shell.openPath(config.gamesDir);
+    if (error) throw Error(error);
+  });
+  guard("ark-server-desktop-copy-admin", () => clipboard.writeText(config.adminToken));
+  guard("ark-server-desktop-pick-storage", async () => {
+    const selected = await dialog.showOpenDialog(win, { title: "Dossier de stockage des jeux", defaultPath: config.gamesDir, properties: ["openDirectory","createDirectory"] });
+    if (selected.canceled || !selected.filePaths[0]) return false;
+    const directory = fs.realpathSync(selected.filePaths[0]);
+    if (directory === fs.realpathSync(config.gamesDir)) return false;
+    const publicRoot = fs.realpathSync(path.join(root, "public"));
+    const databaseRoot = fs.realpathSync(path.join(root, "data"));
+    const within = (value, base) => {
+      const relative = path.relative(base, value);
+      return relative === "" || (!relative.startsWith(".."+path.sep) && relative !== ".." && !path.isAbsolute(relative));
+    };
+    if (within(directory, publicRoot) || within(publicRoot, directory) || within(directory, databaseRoot) || within(databaseRoot, directory))
+      throw Error("Choisis un dossier de jeux séparé des données privées et publiques du serveur.");
+    const answer = await dialog.showMessageBox(win, { type:"warning", buttons:["Annuler","Changer et redémarrer"], defaultId:0, cancelId:0,
+      title:"Changer de dossier", message:"Redémarrer le serveur avec ce dossier ?", detail:"Les anciennes archives restent dans leur dossier actuel. Les transferts actifs seront interrompus." });
+    if (answer.response !== 1) return false;
+    const next = { ...config, gamesDir: directory }; saveConfig(root, next); config = next;
+    restart(); return true;
+  });
+  guard("ark-server-desktop-origins", async values => {
+    const origins = normalizeOrigins(values);
+    if (JSON.stringify(origins) === JSON.stringify(config.importOrigins)) return false;
+    const answer = await dialog.showMessageBox(win, { type:"warning", buttons:["Annuler","Enregistrer et redémarrer"], cancelId:0, defaultId:0,
+      title:"Origines de téléchargement", message:"Redémarrer le serveur ?", detail:"Les demandes en attente sont conservées ; les transferts actifs seront interrompus." });
+    if (answer.response !== 1) return false;
+    const next = { ...config, importOrigins: origins }; saveConfig(root, next); config = next; restart(); return true;
+  });
+}
+function restart() {
+  // A portable installer may extract Electron into a temporary directory.
+  const portable = process.env.PORTABLE_EXECUTABLE_FILE;
+  app.relaunch(portable && fs.existsSync(portable) ? { execPath: portable, args: [] } : { args: [] });
+  app.quit();
+}
+async function start() {
+  config = loadConfig(root);
+  server = createServer({
+    dataDir: path.join(root, "data"), publicDir: path.join(root, "public"), gamesDir: config.gamesDir,
+    adminToken: config.adminToken, allowRegistration: config.registrationEnabled, importOrigins: config.importOrigins,
+    releaseTag: version.tag || "v" + version.version,
+    updateRegistration: enabled => {
+      const next = { ...config, registrationEnabled: enabled };
+      saveConfig(root, next); config = next;
+    }
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(smoke ? 0 : 8787, "127.0.0.1", resolve);
+  });
+  origin = "http://127.0.0.1:" + server.address().port;
+  const icon = path.join(__dirname, "icon.ico");
+  win = new BrowserWindow({
+    title: "ArkV2 Server", width: 1240, height: 850, minWidth: 700, minHeight: 550,
+    backgroundColor: "#0b141b", show: !smoke, autoHideMenuBar: true,
+    icon: fs.existsSync(icon) ? icon : path.join(__dirname, "../dashboard/admin-icon.png"),
+    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-navigate", (event, url) => { if (url !== origin + "/admin") event.preventDefault(); });
+  win.webContents.on("will-redirect", event => event.preventDefault());
+  win.webContents.on("will-attach-webview", event => event.preventDefault());
+  win.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  registerIpc();
+  if (!smoke) {
+    try {
+      tray = new Tray(nativeImage.createFromPath(fs.existsSync(icon) ? icon : path.join(__dirname, "../dashboard/admin-icon.png")));
+      tray.setToolTip("ArkV2 Server — en cours");
+      tray.setContextMenu(Menu.buildFromTemplate([
+        { label: "Ouvrir ArkV2 Server", click: () => { win.show(); win.focus(); } },
+        { label: "Arrêter le serveur", click: () => app.quit() }
+      ]));
+      tray.on("double-click", () => { win.show(); win.focus(); });
+      win.on("close", event => { if (!quitting && tray) { event.preventDefault(); win.hide(); } });
+    } catch { tray = null; }
+  }
+  await win.loadURL(origin + "/admin");
+  if (smoke) await smokeTest();
+}
+async function smokeTest() {
+  const ok = await win.webContents.executeJavaScript(`(async () => {
+    const wait = async predicate => { for(let i=0;i<200;i++){if(predicate()) return true; await new Promise(r=>setTimeout(r,100))} return false; };
+    if (!(await wait(() => !document.getElementById('dashboard').hidden))) return false;
+    document.getElementById('add-game').click();
+    const file = new File(['ArkV2 synthetic smoke test data'], 'Smoke Test.zip', {type:'application/zip'});
+    const dt = new DataTransfer(); dt.items.add(file);
+    const input = document.getElementById('game-upload'); input.files = dt.files; input.dispatchEvent(new Event('change'));
+    document.getElementById('game-title').value = 'Native smoke fixture';
+    document.getElementById('game-form').requestSubmit();
+    if (!(await wait(() => !document.getElementById('game-editor').open && document.getElementById('games').textContent.includes('Native smoke fixture')))) return false;
+    document.querySelector('#games button').click();
+    if (!(await wait(() => document.getElementById('game-editor').open && document.getElementById('game-title').value === 'Native smoke fixture'))) return false;
+    document.getElementById('game-title').value = 'Edited smoke fixture';
+    document.getElementById('game-form').requestSubmit();
+    return wait(() => !document.getElementById('game-editor').open && document.getElementById('games').textContent.includes('Edited smoke fixture'));
+  })()`);
+  if (!ok) throw Error("Admin window, upload or edit failed.");
+  const manifest = JSON.parse(fs.readFileSync(path.join(config.gamesDir, "catalog.json"), "utf8"));
+  if (manifest.games[0]?.title !== "Edited smoke fixture") throw Error("Catalog changes were not persisted.");
+  finishSmoke(true, "native Windows server, automatic admin login, upload and edit");
+}
+function finishSmoke(ok, message) {
+  fs.mkdirSync(root, { recursive: true });
+  fs.writeFileSync(path.join(root, "smoke-result.txt"), (ok ? "PASS: " : "FAIL: ") + message + "\n");
+  console.log(message);
+  quitting = true; server?.closeAllConnections(); server?.close(); app.exit(ok ? 0 : 1);
+}
+app.on("before-quit", () => { quitting = true; server?.closeAllConnections(); server?.close(); });
+app.on("window-all-closed", () => { if (!tray) app.quit(); });

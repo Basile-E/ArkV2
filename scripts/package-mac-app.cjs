@@ -4,19 +4,21 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const ROOT = path.resolve(__dirname, "..");
+const { resolveVersion } = require("./arkv2-version.cjs");
 
-function createDesktopConfig(base, { output = "dist/desktop" } = {}) {
+function createDesktopConfig(base, { output = "dist/desktop", release = resolveVersion() } = {}) {
   const config = JSON.parse(JSON.stringify(base));
   config.appId = "com.arkv2.desktop";
   config.productName = "ArkV2";
   config.directories.output = output;
-  config.extraMetadata = { ...config.extraMetadata, arkv2NativeHelpers: false };
+  config.extraMetadata = { ...config.extraMetadata, arkv2NativeHelpers: false, arkv2ReleaseTag: release.tag };
   config.mac = {
     ...config.mac,
     identity: "-",
     hardenedRuntime: false,
     notarize: false,
     target: ["dmg"],
+    artifactName: "ArkV2-" + release.tag + "-macOS-${arch}.${ext}",
     extraResources: [
       { from: "src/public/icon.png", to: "icon.png" },
       { from: "THIRD_PARTY_NOTICES.md", to: "THIRD_PARTY_NOTICES.md" },
@@ -47,7 +49,9 @@ function main(argv = process.argv.slice(2)) {
   if (!["arm64", "x64"].includes(process.arch))
     throw new Error(`Unsupported architecture: ${process.arch}`);
   const pkg = require("../package.json");
-  const config = createDesktopConfig(pkg.build);
+  const release = resolveVersion();
+  const output = path.join("dist", "desktop", release.tag);
+  const config = createDesktopConfig(pkg.build, { output, release });
   const configFile = path.join(ROOT, ".cache", "arkv2-mac-builder.json");
   fs.mkdirSync(path.dirname(configFile), { recursive: true });
   fs.writeFileSync(configFile, JSON.stringify(config, null, 2));
@@ -62,9 +66,14 @@ function main(argv = process.argv.slice(2)) {
     "--publish",
     "never",
   ]);
-  console.log(
-    "ArkV2 desktop preview is in dist/desktop. Native helper-dependent features require the full dist-mac build."
-  );
+  const outputDir = path.join(ROOT, output);
+  const candidates = fs.readdirSync(outputDir, { withFileTypes: true })
+    .filter(item => item.isDirectory() && /^mac(?:-|$)/.test(item.name))
+    .map(item => path.join(outputDir, item.name, "ArkV2.app")).filter(file => fs.existsSync(file));
+  if (candidates.length !== 1) throw Error("Expected one packaged ArkV2.app bundle.");
+  const named = path.join(path.dirname(candidates[0]), "ArkV2-" + release.tag + ".app");
+  fs.renameSync(candidates[0], named);
+  console.log("ArkV2 desktop preview: " + named + ". Native helper-dependent features require the full dist-mac build.");
 }
 if (require.main === module) {
   try {

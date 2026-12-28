@@ -16,6 +16,8 @@ const digest = value => crypto.createHash("sha256").update(value).digest("hex");
 const now = () => new Date().toISOString();
 const MAX_GAMES = 5000;
 const MAX_PENDING = 30;
+const MAX_PACKAGE_BYTES = 1024 ** 4;
+const MAX_MANIFEST_BYTES = 1024 * 1024;
 
 function createCatalog({ db, gamesDir, importOrigins = [], adminToken = "", fetchImpl = globalThis.fetch }) {
   fs.mkdirSync(gamesDir, { recursive: true, mode: 0o750 });
@@ -40,6 +42,13 @@ function createCatalog({ db, gamesDir, importOrigins = [], adminToken = "", fetc
   db.exec("UPDATE catalog_jobs SET transfer_state='interrupted' WHERE transfer_state='sending'");
   const activeTransfers = new Set();
   let stopped = false, running = null, activeController = null, scheduled = false;
+  let uploading = false;
+  // Remove only our unpublished upload temporary files after an interrupted run.
+  for (const name of fs.readdirSync(root)) {
+    if (/^\.ark-upload-[a-f0-9-]{36}\.part$/.test(name)) {
+      try { fs.unlinkSync(path.join(root, name)); } catch {}
+    }
+  }
   function localFile(name) {
     if (!isPackage(name)) return null;
     try {
@@ -49,24 +58,28 @@ function createCatalog({ db, gamesDir, importOrigins = [], adminToken = "", fetc
       return { file, stat };
     } catch (e) { if (e.code === "ENOENT") return null; throw e; }
   }
-  function parseManifest() {
-    const manifestPath = path.join(root, "catalog.json");
+  const manifestPath = path.join(root, "catalog.json");
+  function readManifest() {
     let data;
     try {
       const st = fs.lstatSync(manifestPath);
-      if (!st.isFile() || st.isSymbolicLink() || st.size > 1024 * 1024) throw Error();
+      if (!st.isFile() || st.isSymbolicLink() || st.size > MAX_MANIFEST_BYTES) throw Error();
       data = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
     } catch (e) {
-      if (e.code === "ENOENT") return [];
+      if (e.code === "ENOENT") return { games: [] };
       throw fail(503, "Invalid catalog.json. Check the server catalog configuration.");
     }
     if (!data || !Array.isArray(data.games) || data.games.length > MAX_GAMES) throw fail(503, "Invalid catalog.json games list.");
+    return data;
+  }
+  function validateManifest(data, status = 503) {
+    if (!data || !Array.isArray(data.games) || data.games.length > MAX_GAMES) throw fail(status, "Invalid catalog.json games list.");
     const seenIds = new Set(), seenFiles = new Set();
     return data.games.map(row => {
       if (!row || typeof row.id !== "string" || !gameId.test(row.id) || !isPackage(row.file) ||
           typeof row.title !== "string" || !row.title.trim() || row.title.length > 200 ||
           seenIds.has(row.id) || seenFiles.has(row.file.toLowerCase()))
-        throw fail(503, "Invalid or duplicate catalog entry.");
+        throw fail(status, "Invalid or duplicate catalog entry.");
       seenIds.add(row.id); seenFiles.add(row.file.toLowerCase());
       let source = null;
       if (row.source) {
@@ -74,15 +87,26 @@ function createCatalog({ db, gamesDir, importOrigins = [], adminToken = "", fetc
           const url = new URL(row.source.url);
           if (!allowOrigins.has(url.origin) || url.username || url.password || url.hash ||
               !Number.isSafeInteger(row.source.bytes) || row.source.bytes <= 0 ||
-              row.source.bytes > 1024 ** 4 || !/^[a-f0-9]{64}$/i.test(row.source.sha256)) throw Error();
+              row.source.bytes > MAX_PACKAGE_BYTES || !/^[a-f0-9]{64}$/i.test(row.source.sha256)) throw Error();
           source = { url: url.href, bytes: row.source.bytes, sha256: row.source.sha256.toLowerCase() };
-        } catch { throw fail(503, "Invalid or non-allowlisted import source in catalog.json."); }
+        } catch { throw fail(status, "Invalid or non-allowlisted import source. Configure an HTTPS origin first."); }
       }
       return { id: row.id, title: row.title.trim(), file: row.file, source,
         steamAppId: validAppId(row.steamAppId) ? Number(row.steamAppId) : null,
         description: typeof row.description === "string" ? row.description.slice(0, 2000) : "",
         platform: typeof row.platform === "string" ? row.platform.slice(0, 50) : null };
     });
+  }
+  function parseManifest() { return validateManifest(readManifest()); }
+  function writeManifest(data) {
+    validateManifest(data, 400);
+    const contents = JSON.stringify(data, null, 2) + "\n";
+    if (Buffer.byteLength(contents) > MAX_MANIFEST_BYTES) throw fail(413, "Catalog metadata limit reached.");
+    const temp = path.join(root, ".ark-catalog-" + crypto.randomUUID() + ".tmp");
+    try {
+      fs.writeFileSync(temp, contents, { flag: "wx", mode: 0o640 });
+      fs.renameSync(temp, manifestPath);
+    } finally { try { fs.unlinkSync(temp); } catch {} }
   }
   function entries() {
     const configured = parseManifest();
@@ -91,9 +115,10 @@ function createCatalog({ db, gamesDir, importOrigins = [], adminToken = "", fetc
     const directory = fs.opendirSync(root);
     try {
       for (let item; configured.length < MAX_GAMES && (item = directory.readSync()); ) {
-        if (!item.isFile() || !isPackage(item.name) || seen.has(item.name.toLowerCase())) continue;
+        if (!item.isFile() || !isPackage(item.name) || seen.has(item.name.toLowerCase()) || !localFile(item.name)) continue;
         const id = "local-" + digest(item.name).slice(0, 32);
         if (ids.has(id)) continue;
+        seen.add(item.name.toLowerCase());
         configured.push({ id, title: item.name.replace(/\.(tar\.gz|[^.]+)$/i, ""), file: item.name,
           source: null, steamAppId: null, description: "", platform: null });
       }
@@ -112,6 +137,112 @@ function createCatalog({ db, gamesDir, importOrigins = [], adminToken = "", fetc
     const item = entries().find(entry => entry.id === id);
     if (!item) throw fail(404, "Game not found in the server catalog.");
     return item;
+  }
+  function revision(entry) { return digest(JSON.stringify(entry)); }
+  function adminView(entry) {
+    return { ...present(entry), source: entry.source, revision: revision(entry) };
+  }
+  function metadata(data, id) {
+    if (typeof data.title !== "string" || !data.title.trim() || data.title.length > 200 ||
+        !isPackage(data.fileName) || (data.description != null && (typeof data.description !== "string" || data.description.length > 2000)) ||
+        (data.platform != null && (typeof data.platform !== "string" || data.platform.length > 50)) ||
+        (data.steamAppId != null && data.steamAppId !== "" && !validAppId(data.steamAppId))) {
+      throw fail(400, "Invalid game metadata or package filename.");
+    }
+    const row = { id, title: data.title.trim(), file: data.fileName,
+      description: data.description || "", platform: data.platform || null,
+      steamAppId: data.steamAppId ? Number(data.steamAppId) : null,
+      source: data.source || null };
+    // Same validation applies to operator-supplied manifest and dashboard.
+    return validateManifest({ games: [row] }, 400)[0];
+  }
+  function saveGame(data, id) {
+    // All reads and the exclusive metadata write occur synchronously.
+    const document = readManifest();
+    const configured = validateManifest(document);
+    const currentEntries = entries();
+    const current = id ? currentEntries.find(entry => entry.id === id) : null;
+    if (id && !current) throw fail(404, "Game not found.");
+    if (current && data.revision !== revision(current)) throw fail(409, "Game changed. Reopen the editor before saving.");
+    const owned = configured.find(entry => entry.file.toLowerCase() === String(data.fileName).toLowerCase() && entry.id !== id);
+    if (owned) throw fail(409, "This package is already associated with another configured game.");
+    // Adopt an automatically discovered package rather than duplicating it or
+    // changing the ID of requests made before it had metadata.
+    const auto = !id && currentEntries.find(entry => entry.file === data.fileName && !configured.some(row => row.id === entry.id));
+    const game = metadata(data, id || auto?.id || "game-" + crypto.randomUUID());
+    const presentFile = localFile(game.file);
+    if (!presentFile && !game.source && (!current || game.file !== current.file))
+      throw fail(400, "Upload or choose an existing package, or configure an authorized source.");
+    if (presentFile && game.source && presentFile.stat.size !== game.source.bytes)
+      throw fail(409, "Existing package size does not match the source.");
+    if (current && (game.file !== current.file || JSON.stringify(game.source) !== JSON.stringify(current.source))) {
+      const active = db.prepare("SELECT id,state,transfer_state FROM catalog_jobs WHERE game_id=?").all(current.id);
+      if (running?.game_id === current.id || active.some(row => ["queued","preparing"].includes(row.state) || row.transfer_state === "sending" || activeTransfers.has(row.id)))
+        throw fail(409, "A preparation or transfer is active. Wait for it to finish before changing the package or source.");
+    }
+    if (!current && !auto && currentEntries.length >= MAX_GAMES) throw fail(413, "Catalog is full.");
+    const index = document.games.findIndex(row => row.id === game.id);
+    // Keep unknown operator metadata intact when editing an existing record.
+    if (index >= 0) document.games[index] = { ...document.games[index], ...game };
+    else document.games.push(game);
+    writeManifest(document);
+    return adminView(game);
+  }
+  async function uploadPackage(req, name) {
+    if (!isPackage(name)) throw fail(400, "Invalid package filename.");
+    if (!/^application\/octet-stream(?:;|$)/i.test(req.headers["content-type"] || "")) throw fail(415, "Expected a binary package upload.");
+    const raw = req.headers["content-length"];
+    const expected = typeof raw === "string" && /^\d+$/.test(raw) ? Number(raw) : NaN;
+    if (!Number.isSafeInteger(expected) || expected <= 0 || expected > MAX_PACKAGE_BYTES)
+      throw fail(413, "A nonempty package smaller than 1 TiB with a known length is required.");
+    if (uploading) throw fail(429, "Another package is being uploaded. Try again when it finishes.");
+    if (fs.readdirSync(root).some(file => file.toLowerCase() === name.toLowerCase()))
+      throw fail(409, "A file with this name already exists. Choose a new filename; existing packages are never overwritten.");
+    const reserved = parseManifest().find(entry => entry.file.toLowerCase() === name.toLowerCase());
+    if (reserved && reserved.file !== name) throw fail(409, "A catalog entry is reserved for a different filename.");
+    if (reserved?.source && reserved.source.bytes !== expected) throw fail(409, "Package length does not match the configured source.");
+    try {
+      const disk = fs.statfsSync(root, { bigint: true });
+      if (disk.bavail * disk.bsize < BigInt(expected)) throw fail(507, "Insufficient free space on the server.");
+    } catch (error) {
+      // Some removable or network filesystems cannot report free space.
+      if (!["ENOSYS","ENOTSUP","EINVAL"].includes(error.code)) throw error;
+    }
+    uploading = true;
+    const temp = path.join(root, ".ark-upload-" + crypto.randomUUID() + ".part");
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), 24 * 60 * 60 * 1000);
+    req.setTimeout(60_000, () => controller.abort());
+    let bytes = 0;
+    const hash = crypto.createHash("sha256");
+    try {
+      const counter = new Transform({ transform(chunk, _, cb) {
+        bytes += chunk.length;
+        if (bytes > expected) return cb(Error("Upload exceeded declared length."));
+        hash.update(chunk); cb(null, chunk);
+      } });
+      await pipeline(req, counter, fs.createWriteStream(temp, { flags: "wx", mode: 0o640 }), { signal: controller.signal });
+      const sha256 = hash.digest("hex");
+      if (bytes !== expected || !req.complete || controller.signal.aborted) throw fail(400, "Upload incomplete.");
+      if (reserved?.source && reserved.source.sha256 !== sha256) throw fail(409, "Package checksum does not match the configured source.");
+      // Re-read the manifest, since metadata can change while a large upload streams.
+      const latest = parseManifest().find(entry => entry.file.toLowerCase() === name.toLowerCase());
+      if (latest && (latest.file !== name || (latest.source && (latest.source.bytes !== bytes || latest.source.sha256 !== sha256))))
+        throw fail(409, "The catalog entry changed during upload.");
+      // Synchronous exclusive publish closes the race with a metadata edit.
+      try { fs.linkSync(temp, path.join(root, name)); }
+      catch (error) { if (error.code === "EEXIST") throw fail(409, "A package with this filename appeared during upload."); throw error; }
+      return { fileName: name, bytes, sha256 };
+    } catch (error) {
+      if (error.status) throw error;
+      if (error.code === "ENOSPC") throw fail(507, "Insufficient free space on the server.");
+      throw fail(400, "Upload interrupted or could not be saved.");
+    } finally {
+      clearTimeout(deadline);
+      req.setTimeout(15_000);
+      await fsp.unlink(temp).catch(() => {});
+      uploading = false;
+    }
   }
   function jobView(row) {
     return { id: row.id, gameId: row.game_id, title: row.title, state: row.state, bytes: row.bytes,
@@ -292,8 +423,26 @@ function createCatalog({ db, gamesDir, importOrigins = [], adminToken = "", fetc
     }
     if (route === "/ark/v1/admin/catalog" && method === "GET") {
       requireAdmin(req);
-      json(res, 200, { games: list(), jobs: db.prepare("SELECT catalog_jobs.*,users.username FROM catalog_jobs JOIN users ON user_id=users.id ORDER BY created DESC LIMIT 200").all().map(row => ({ ...jobView(row), username: row.username })) });
+      json(res, 200, { games: list(), importOrigins: [...allowOrigins], jobs: db.prepare("SELECT catalog_jobs.*,users.username FROM catalog_jobs JOIN users ON user_id=users.id ORDER BY created DESC LIMIT 200").all().map(row => ({ ...jobView(row), username: row.username })) });
       return true;
+    }
+    if (route === "/ark/v1/admin/games" && method === "POST") {
+      requireAdmin(req);
+      json(res, 201, { game: saveGame(await body(req, 16384)) }); return true;
+    }
+    const gameMatch = /^\/ark\/v1\/admin\/games\/([a-z0-9][a-z0-9_-]{0,95})$/.exec(route);
+    if (gameMatch && ["GET","PUT"].includes(method)) {
+      requireAdmin(req);
+      const id = gameMatch[1];
+      json(res, 200, { game: method === "GET" ? adminView(find(id)) : saveGame(await body(req, 16384), id) });
+      return true;
+    }
+    const uploadMatch = /^\/ark\/v1\/admin\/files\/([^/]+)$/.exec(route);
+    if (uploadMatch && method === "PUT") {
+      requireAdmin(req);
+      let name;
+      try { name = decodeURIComponent(uploadMatch[1]); } catch { throw fail(400, "Invalid package filename."); }
+      json(res, 201, await uploadPackage(req, name)); return true;
     }
     const adminMatch = /^\/ark\/v1\/admin\/jobs\/([a-f0-9-]{36})$/.exec(route);
     if (adminMatch && method === "DELETE") {
@@ -305,6 +454,6 @@ function createCatalog({ db, gamesDir, importOrigins = [], adminToken = "", fetc
     return false;
   }
   schedule();
-  return { handle, stop() { stopped = true; activeController?.abort(); } };
+  return { handle, requireAdmin, stop() { stopped = true; activeController?.abort(); } };
 }
 module.exports = { createCatalog, isPackage };

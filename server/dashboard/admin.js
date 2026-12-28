@@ -1,10 +1,10 @@
 "use strict";
 const $ = id => document.getElementById(id);
-let token = "", catalog = [], timer, busy = false;
+let token = "", catalog = [], allowedOrigins = [], timer, busy = false, editor = null, saving = false, uploadRequest = null, desktop = null;
 const labels = { available: "Disponible", onDemand: "À préparer", missing: "Absent", queued: "En attente", preparing: "Préparation", ready: "Prêt", failed: "Échec", cancelled: "Annulé", sending: "Envoi au client", sent: "Envoyé", interrupted: "Envoi interrompu" };
 function size(bytes) { if (bytes == null) return "—"; if (bytes < 1024) return bytes + " o"; const i = Math.min(4, Math.floor(Math.log(bytes) / Math.log(1024))); return (bytes / 1024 ** i).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " " + ["o","Kio","Mio","Gio","Tio"][i]; }
-async function request(path, method = "GET") {
-  const response = await fetch(path, { method, headers: { Authorization: "Bearer " + token }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000) });
+async function request(path, method = "GET", data) {
+  const response = await fetch(path, { method, headers: { Authorization: "Bearer " + token, ...(data === undefined ? {} : { "Content-Type": "application/json" }) }, body: data === undefined ? undefined : JSON.stringify(data), cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000) });
   const result = await response.json();
   if (!response.ok) throw Error(result.error || "Erreur serveur");
   return result;
@@ -20,8 +20,17 @@ function renderGames() {
     const row = body.insertRow(), first = cell(row, game.title), small = document.createElement("small");
     small.textContent = game.fileName; first.append(small);
     cell(row, size(game.bytes)); cell(row, game.steamAppId || "—"); cell(row, badge(game.state));
+    const action = cell(row, "");
+    const edit = document.createElement("button"); edit.type = "button"; edit.className = "secondary action-button"; edit.textContent = "Modifier";
+    edit.addEventListener("click", async () => {
+      edit.disabled = true;
+      try { const result = await request("/ark/v1/admin/games/" + encodeURIComponent(game.id)); if (token) openEditor(result.game); }
+      catch (error) { $("error").textContent = error.message; }
+      finally { edit.disabled = false; }
+    });
+    action.append(edit);
   }
-  if (!visible.length) empty(body, 4, "Aucun jeu dans le catalogue.");
+  if (!visible.length) empty(body, 5, "Aucun jeu dans le catalogue. Utilise « Ajouter un jeu ».");
 }
 function renderJobs(jobs) {
   const body = $("jobs"); body.replaceChildren();
@@ -46,6 +55,7 @@ async function refresh() {
     const data = await request("/ark/v1/admin/catalog");
     if (token !== currentToken) return;
     catalog = data.games;
+    allowedOrigins = data.importOrigins || [];
     $("available").textContent = data.games.filter(g => g.state === "available").length;
     $("ondemand").textContent = data.games.filter(g => g.state === "onDemand").length;
     $("active").textContent = data.jobs.filter(j => ["queued","preparing"].includes(j.state) || j.transferState === "sending").length;
@@ -57,7 +67,163 @@ async function refresh() {
     else { $("error").textContent = e.message; $("connection").textContent = "Connexion interrompue"; }
   } finally { busy = false; }
 }
-$("login-form").addEventListener("submit", async e => { e.preventDefault(); token = $("token").value; $("login-error").textContent = ""; await refresh(); if (token) { clearInterval(timer); timer = setInterval(refresh, 3000); } });
-$("logout").addEventListener("click", () => { clearInterval(timer); token = ""; catalog = []; $("games").replaceChildren(); $("jobs").replaceChildren(); $("dashboard").hidden = true; $("login").hidden = false; $("connection").textContent = "Non connecté"; });
+async function signIn(value) {
+  token = value; $("login-error").textContent = "";
+  await refresh();
+  if (token) {
+    clearInterval(timer); timer = setInterval(refresh, 3000);
+    await loadSettings();
+  }
+}
+$("login-form").addEventListener("submit", e => { e.preventDefault(); signIn($("token").value); });
+$("logout").addEventListener("click", () => { clearInterval(timer); token = ""; if (uploadRequest) uploadRequest.abort(); closeEditor(true); catalog = []; $("games").replaceChildren(); $("jobs").replaceChildren(); $("dashboard").hidden = true; $("login").hidden = false; $("connection").textContent = "Non connecté"; });
 $("refresh").addEventListener("click", refresh);
 $("filter").addEventListener("input", renderGames);
+
+function toggleSource() {
+  const enabled = $("game-remote").checked;
+  $("source-fields").hidden = !enabled;
+  for (const id of ["source-url","source-size","source-hash"]) $(id).required = enabled;
+}
+function openEditor(game = null) {
+  if (saving || !token) return;
+  editor = game;
+  $("game-form").reset();
+  $("editor-title").textContent = game ? "Modifier le jeu" : "Ajouter un jeu";
+  $("editor-subtitle").textContent = game ? "Les modifications sont enregistrées sur le serveur." : "Choisis une archive ou un fichier déjà disponible.";
+  $("game-title").value = game?.title || "";
+  $("game-platform").value = game?.platform || "";
+  $("game-steam").value = game?.steamAppId || "";
+  $("game-description").value = game?.description || "";
+  $("game-file").value = game?.fileName || "";
+  $("game-remote").checked = Boolean(game?.source);
+  $("source-url").value = game?.source?.url || "";
+  $("source-size").value = game?.source?.bytes || "";
+  $("source-hash").value = game?.source?.sha256 || "";
+  $("source-origins").textContent = allowedOrigins.length ? "Origines autorisées : " + allowedOrigins.join(", ") : "Aucune origine HTTPS configurée. Configure-les d’abord dans le serveur.";
+  const list = $("package-files"); list.replaceChildren();
+  for (const item of catalog) {
+    if (item.state !== "available" && item.id !== game?.id) continue;
+    const option = document.createElement("option"); option.value = item.fileName; list.append(option);
+  }
+  $("editor-error").textContent = ""; $("upload-progress").hidden = true; $("upload-bar").value = 0;
+  toggleSource();
+  if (!$("game-editor").open) $("game-editor").showModal();
+  $("game-title").focus();
+}
+function closeEditor(force = false) {
+  if (saving && !force) {
+    if (uploadRequest) uploadRequest.abort();
+    return;
+  }
+  if ($("game-editor").open) $("game-editor").close();
+  $("game-form").reset(); editor = null;
+}
+function upload(file, name) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    uploadRequest = xhr;
+    xhr.open("PUT", "/ark/v1/admin/files/" + encodeURIComponent(name));
+    xhr.setRequestHeader("Authorization", "Bearer " + token);
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.upload.onprogress = event => {
+      const percent = event.lengthComputable ? Math.min(100, Math.round(event.loaded * 100 / event.total)) : 0;
+      $("upload-bar").value = percent; $("upload-percent").textContent = percent + " %";
+      $("upload-status").textContent = size(event.loaded) + " / " + size(file.size);
+    };
+    xhr.onload = () => {
+      uploadRequest = null;
+      let result;
+      try { result = JSON.parse(xhr.responseText); } catch { reject(Error("Le serveur n’a pas confirmé le transfert.")); return; }
+      if (xhr.status === 201) resolve(result);
+      else reject(Error(result.error || "Échec de l’envoi."));
+    };
+    xhr.onerror = () => { uploadRequest = null; reject(Error("Connexion interrompue pendant l’envoi.")); };
+    xhr.onabort = () => { uploadRequest = null; reject(Error("Envoi annulé.")); };
+    xhr.send(file);
+  });
+}
+function setSaving(value) {
+  saving = value;
+  for (const node of $("game-form").querySelectorAll("input,textarea,button")) {
+    if (node.id !== "cancel-editor" && node.id !== "close-editor") node.disabled = value;
+  }
+  $("cancel-editor").textContent = value ? "Annuler l’envoi" : "Annuler";
+}
+$("add-game").addEventListener("click", () => openEditor());
+$("game-remote").addEventListener("change", toggleSource);
+$("game-upload").addEventListener("change", () => {
+  const file = $("game-upload").files[0];
+  if (!file) return;
+  $("game-file").value = file.name;
+  if (!$("game-title").value.trim()) $("game-title").value = file.name.replace(/\.(tar\.gz|[^.]+)$/i, "");
+});
+$("cancel-editor").addEventListener("click", () => closeEditor());
+$("close-editor").addEventListener("click", () => closeEditor());
+$("game-editor").addEventListener("cancel", event => { event.preventDefault(); closeEditor(); });
+$("game-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (saving || !token || !$("game-form").reportValidity()) return;
+  const sessionToken = token;
+  const file = $("game-upload").files[0];
+  const game = { title: $("game-title").value.trim(), fileName: $("game-file").value.trim(),
+    platform: $("game-platform").value.trim(), description: $("game-description").value,
+    steamAppId: $("game-steam").value ? Number($("game-steam").value) : null,
+    source: $("game-remote").checked ? { url: $("source-url").value.trim(), bytes: Number($("source-size").value), sha256: $("source-hash").value.trim() } : null,
+    ...(editor ? { revision: editor.revision } : {}) };
+  const id = editor?.id;
+  $("editor-error").textContent = "";
+  setSaving(true);
+  let uploaded = false;
+  try {
+    if (file) {
+      $("upload-progress").hidden = false; $("upload-bar").value = 0; $("upload-percent").textContent = "0 %";
+      $("upload-status").textContent = "Envoi de " + file.name + "…";
+      await upload(file, game.fileName);
+      uploaded = true; $("game-upload").value = ""; $("upload-bar").value = 100;
+      $("upload-status").textContent = "Archive reçue. Enregistrement du jeu…";
+    }
+    if (token !== sessionToken) throw Error("Session fermée.");
+    await request(id ? "/ark/v1/admin/games/" + encodeURIComponent(id) : "/ark/v1/admin/games", id ? "PUT" : "POST", game);
+    if (token === sessionToken) { setSaving(false); closeEditor(); await refresh(); $("settings-message").textContent = "Jeu enregistré."; }
+  } catch (error) {
+    if (token === sessionToken) {
+      $("editor-error").textContent = error.message + (uploaded ? " L’archive est déjà sur le serveur ; elle ne sera pas renvoyée si tu réessaies." : "");
+      if (uploaded) $("upload-status").textContent = "Archive reçue.";
+      await refresh();
+    }
+  } finally { setSaving(false); }
+});
+async function loadSettings() {
+  try {
+    const settings = await request("/ark/v1/admin/settings");
+    $("release-tag").textContent = settings.releaseTag === "dev" ? "" : settings.releaseTag;
+    $("server-settings").hidden = !desktop && !settings.canChangeRegistration;
+    $("registration-settings").hidden = !settings.canChangeRegistration;
+    $("allow-registration").checked = settings.registrationEnabled;
+    if (desktop) {
+      $("storage-settings").hidden = false;
+      $("desktop-network").hidden = false;
+      $("desktop-info").textContent = "Serveur local : " + location.origin + ". L’application reste active tant que le serveur tourne.";
+      $("storage-path").textContent = desktop.gamesDir;
+      $("import-origins").value = desktop.importOrigins.join("\n");
+    }
+  } catch (error) { $("settings-message").textContent = error.message; }
+}
+$("allow-registration").addEventListener("change", async () => {
+  const checked = $("allow-registration").checked;
+  $("allow-registration").disabled = true;
+  try { await request("/ark/v1/admin/settings", "PUT", { registrationEnabled: checked }); $("settings-message").textContent = "Préférence enregistrée."; }
+  catch (error) { $("allow-registration").checked = !checked; $("settings-message").textContent = error.message; }
+  finally { $("allow-registration").disabled = false; }
+});
+async function connectDesktop() {
+  try { desktop = await window.arkServerDesktop.session(); if (desktop) await signIn(desktop.token); }
+  catch (error) { $("login-error").textContent = error.message; }
+}
+$("open-storage").addEventListener("click", async () => { try { await window.arkServerDesktop.openStorage(); } catch (error) { $("settings-message").textContent = error.message; } });
+$("pick-storage").addEventListener("click", async () => { try { await window.arkServerDesktop.pickStorage(); } catch (error) { $("settings-message").textContent = error.message; } });
+$("save-origins").addEventListener("click", async () => { try { await window.arkServerDesktop.saveOrigins($("import-origins").value.split(/\r?\n/).map(x => x.trim()).filter(Boolean)); } catch (error) { $("settings-message").textContent = error.message; } });
+$("copy-admin").addEventListener("click", async () => { try { await window.arkServerDesktop.copyAdmin(); $("settings-message").textContent = "Clé admin copiée."; } catch (error) { $("settings-message").textContent = error.message; } });
+$("local-signin").addEventListener("click", connectDesktop);
+if (window.arkServerDesktop) { $("local-signin").hidden = false; connectDesktop(); }

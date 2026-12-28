@@ -9,18 +9,19 @@
 </head>
 <body>
   <header class="top">
-    <div class="brand"><img class="mark" src="/admin-icon.png" alt=""><div><strong>ARK</strong><small>Serveur</small></div></div>
+    <div class="brand"><img class="mark" src="/admin-icon.png" alt=""><div><strong>ARK</strong><small>Serveur <span id="release-tag"></span></small></div></div>
     <div id="connection" role="status">Non connecté</div>
   </header>
   <main>
     <section id="login" class="login panel">
       <h1>Administration du serveur</h1>
-      <p>Consulte le catalogue local et les demandes de téléchargement des clients.</p>
+      <p>Gère les jeux et les téléchargements de ton catalogue privé.</p>
       <form id="login-form">
         <label for="token">Clé d'administration</label>
         <input id="token" type="password" required autocomplete="off" placeholder="ARKV2_ADMIN_TOKEN">
         <button>Se connecter</button>
       </form>
+      <button id="local-signin" type="button" class="secondary" hidden>Connexion locale ArkV2 Server</button>
       <p id="login-error" role="alert"></p>
     </section>
     <section id="dashboard" hidden>
@@ -32,9 +33,30 @@
       </div>
       <p id="error" role="alert"></p>
       <section class="panel">
-        <div class="section-title"><h2>Catalogue</h2><input id="filter" type="search" placeholder="Rechercher un jeu…" aria-label="Rechercher un jeu"></div>
-        <p>Ajoute des archives au dossier de jeux du serveur. Le catalogue se met à jour automatiquement.</p>
-        <div class="table-wrap"><table><thead><tr><th>Jeu / fichier</th><th>Taille</th><th>Steam ID</th><th>État</th></tr></thead><tbody id="games"></tbody></table></div>
+        <div class="section-title"><h2>Catalogue</h2><div class="actions"><input id="filter" type="search" placeholder="Rechercher un jeu…" aria-label="Rechercher un jeu"><button id="add-game">Ajouter un jeu</button></div></div>
+        <p>Importe une archive depuis ton ordinateur ou modifie les informations d’un jeu existant.</p>
+        <div class="table-wrap"><table><thead><tr><th>Jeu / fichier</th><th>Taille</th><th>Steam ID</th><th>État</th><th>Action</th></tr></thead><tbody id="games"></tbody></table></div>
+      </section>
+      <section class="panel" id="server-settings" hidden>
+        <h2>Configuration du serveur</h2>
+        <p id="desktop-info"></p>
+        <div class="settings-grid">
+          <div id="storage-settings" hidden>
+            <label>Dossier des jeux</label><p class="path" id="storage-path"></p>
+            <div class="actions left"><button type="button" class="secondary" id="open-storage">Ouvrir le dossier</button><button type="button" class="secondary" id="pick-storage">Changer de dossier…</button></div>
+          </div>
+          <div id="registration-settings" hidden>
+            <label class="check"><input type="checkbox" id="allow-registration"> Autoriser la création de comptes clients</label>
+            <p class="fine">Désactive les inscriptions après avoir créé ton compte.</p>
+          </div>
+          <div id="desktop-network" hidden>
+            <label for="import-origins">Origines HTTPS autorisées pour les imports à la demande</label>
+            <textarea id="import-origins" rows="2" placeholder="https://packages.example.net"></textarea>
+            <p class="fine">Une origine par ligne. Le serveur redémarrera après enregistrement.</p>
+            <div class="actions left"><button class="secondary" type="button" id="save-origins">Enregistrer les origines</button><button class="secondary" type="button" id="copy-admin">Copier la clé admin</button></div>
+          </div>
+        </div>
+        <p id="settings-message" role="status"></p>
       </section>
       <section class="panel">
         <h2>Demandes des clients</h2>
@@ -43,5 +65,39 @@
       </section>
     </section>
   </main>
+  <dialog id="game-editor">
+    <form id="game-form" class="editor-form">
+      <header class="editor-heading"><div><h2 id="editor-title">Ajouter un jeu</h2><p id="editor-subtitle">Importe ton archive et renseigne les informations du jeu.</p></div><button id="close-editor" type="button" class="secondary close-button" aria-label="Fermer">×</button></header>
+      <div class="editor-content">
+        <label for="game-title">Titre du jeu</label>
+        <input id="game-title" required maxlength="200" placeholder="Nom du jeu">
+        <div class="form-grid">
+          <div><label for="game-platform">Plateforme</label><input id="game-platform" maxlength="50" placeholder="Windows, Linux, macOS…"></div>
+          <div><label for="game-steam">Steam App ID</label><input id="game-steam" inputmode="numeric" pattern="[0-9]*" placeholder="Ex. 12345"></div>
+        </div>
+        <label for="game-description">Description</label>
+        <textarea id="game-description" rows="3" maxlength="2000" placeholder="Informations sur le jeu…"></textarea>
+        <div class="file-panel">
+          <div class="section-title"><h3>Fichier du jeu</h3></div>
+          <label for="game-upload" class="upload-label">Importer une nouvelle archive</label>
+          <input id="game-upload" type="file" accept=".zip,.7z,.rar,.tar.gz,.tgz,.iso,.dmg,.exe,.msi,.pkg,.appimage">
+          <p class="fine">Ou indique le nom exact d’un fichier existant. Les archives existantes ne sont jamais écrasées.</p>
+          <label for="game-file">Nom du fichier sur le serveur</label>
+          <input id="game-file" required list="package-files" maxlength="190" placeholder="Mon jeu.zip">
+          <datalist id="package-files"></datalist>
+          <label class="check"><input id="game-remote" type="checkbox"> Préparation à la demande depuis une source autorisée</label>
+          <div id="source-fields" hidden>
+            <label for="source-url">URL directe HTTPS</label><input id="source-url" type="url" placeholder="https://packages.example.net/mon-jeu.zip">
+            <label for="source-size">Taille (octets)</label><input id="source-size" inputmode="numeric" type="number" min="1" max="1099511627776" step="1">
+            <label for="source-hash">SHA-256 (64 caractères)</label><input id="source-hash" pattern="[a-fA-F0-9]{64}" maxlength="64">
+            <p class="fine" id="source-origins"></p>
+          </div>
+        </div>
+        <div id="upload-progress" hidden><div class="progress-label"><span id="upload-status">Envoi en cours…</span><strong id="upload-percent">0 %</strong></div><progress id="upload-bar" max="100" value="0"></progress></div>
+        <p id="editor-error" role="alert"></p>
+      </div>
+      <footer class="editor-footer"><button id="cancel-editor" type="button" class="secondary">Annuler</button><button id="save-game" type="submit">Enregistrer le jeu</button></footer>
+    </form>
+  </dialog>
 </body>
 </html>

@@ -27,10 +27,11 @@ cat "$HOME/Library/Application Support/ArkV2/startup.log"
 
 ```bash
 yarn dist-mac-app
-open "$(find dist/desktop -type d -name 'ArkV2.app' -print -quit)"
+TAG="$(node scripts/arkv2-version.cjs)"
+open "$(find "dist/desktop/$TAG" -type d -name "ArkV2-$TAG.app" -print -quit)"
 ```
 
-Pour produire aussi un installateur DMG : `yarn dist-mac-app --dmg`. Le paquet ad-hoc est destiné au développement local, sans notarisation Apple. Déplacer `ArkV2.app` dans Applications pour la lancer depuis Finder sans terminal, Vite ou serveur. La configuration du serveur distant reste facultative. Ce paquet **n'inclut pas les helpers natifs historiques** de téléchargement/installation, notifications avancées, traduction, rapports de crash, suivi des succès et Highball ; pour ces fonctions, compiler le paquet complet. Les versions de test peuvent aussi être téléchargées dans les artifacts du workflow "ArkV2 macOS desktop preview" lorsque son smoke test est réussi.
+Pour produire aussi un installateur DMG : `yarn dist-mac-app --dmg`. Le paquet ad-hoc est destiné au développement local, sans notarisation Apple. Déplacer `ArkV2-v0.1.0-<commit>.app` dans Applications pour la lancer depuis Finder sans terminal, Vite ou serveur. La configuration du serveur distant reste facultative. Ce paquet **n'inclut pas les helpers natifs historiques** de téléchargement/installation, notifications avancées, traduction, rapports de crash, suivi des succès et Highball ; pour ces fonctions, compiler le paquet complet. Les versions de test peuvent aussi être téléchargées dans les artifacts du workflow "ArkV2 desktop client and Windows server" lorsque son smoke test est réussi.
 
 ### Paquet complet
 
@@ -177,3 +178,42 @@ Le serveur conserve les demandes et les archives préparées ; le client maintie
 L’encart **Linux et Steam Deck** est affiché sur les fiches de téléchargement, de bibliothèque et du catalogue serveur, sur tous les OS. Il récupère le niveau ProtonDB, la certification Steam Deck et le support manette directement auprès de ProtonDB et Steam, sans l’API Ascendara. Sans App ID connu, il tente une correspondance exacte du titre via Steam ; en cas d’ambiguïté ou de données indisponibles, renseigne manuellement l’App ID. Cela nécessite Internet ; les résultats concernent la version Steam et ne garantissent pas le fonctionnement du fichier hébergé.
 
 Tests : `yarn test:selfhost` (comptes, catalogue, autorisation, file, intégrité, transfert natif) et `yarn test:startup` (inclut les tests ProtonDB et le moteur serveur).
+
+## Versions ArkV2 et application serveur Windows
+
+Les distributions ArkV2 ont désormais un tag de version indépendant : `v0.1.0-<commit Git sur 8 caractères>`. Le numéro ArkV2 se trouve dans `server/version.json` ; le numéro hérité de l’application reste inchangé pour la compatibilité interne. Un build local non commité ajoute `-dirty`. Le bundle Finder et son ZIP portent ce tag, et le fichier exécutable serveur Windows également. Le nom interne de l’exécutable macOS et l’identifiant du bundle restent stables pour éviter de perturber le profil de bibliothèque. Les anciens scripts de compilation complète des helpers ne sont pas renommés par cette migration.
+
+### Serveur Windows portable (recommandé sur un PC Windows x64)
+
+Dans les artifacts du workflow **ArkV2 desktop client and Windows server**, télécharge `ArkV2-Server-Windows-<tag>`. Dézippe l’artifact GitHub et ouvre `ArkV2-Server-<tag>-Windows-x64.exe`. C’est une application portable indépendante qui embarque Electron, Node, SQLite et le serveur. Aucun Docker, Rust, Python ni Node à installer sur le PC serveur. Le build de développement n’est pas signé avec un certificat Windows : SmartScreen peut afficher un avertissement.
+
+Au premier lancement :
+- Le serveur ouvre sa propre fenêtre d’administration et génère une clé d’administration privée. La connexion à cette fenêtre locale est automatique.
+- Utilise **Ajouter un jeu** pour choisir un fichier ZIP/7z/etc. sur le PC, saisir le titre, la plateforme, la description et le Steam App ID. Le fichier est envoyé progressivement au dossier des jeux et enregistré dans le catalogue. Le bouton **Modifier** permet de modifier les métadonnées et d'associer un autre fichier sans toucher à un JSON à la main.
+- Dans **Configuration du serveur**, change le dossier de stockage au besoin (un disque NTFS est recommandé), autorise temporairement la création de comptes, configure éventuellement les origines HTTPS d’import. Un changement de dossier ou d’origines redémarre le processus et n’efface pas les anciens fichiers.
+- Les données sont conservées dans `%APPDATA%\ArkV2 Server`, indépendamment du nom ou de la version de l'EXE. Le dossier par défaut des jeux est `%APPDATA%\ArkV2 Server\games`. Sauvegarde ce dossier de profil et tes archives. Pour mettre à jour, arrête l’ancienne version puis lance le nouvel EXE ; n’exécute pas deux serveurs sur le même port.
+- Fermer la fenêtre masque le serveur dans la zone de notification ; utilise **Arrêter le serveur** dans le menu de l’icône pour quitter réellement. Si la zone de notification n’est pas disponible, la fermeture quitte l’application.
+
+La version portable écoute sur `127.0.0.1:8787`. Depuis le même PC, tu peux aussi ouvrir `http://127.0.0.1:8787/admin` dans un navigateur et te connecter avec la clé accessible via **Copier la clé admin**. Pour relier le Mac au PC Windows, utilise un reverse proxy HTTPS sur Windows, ou le serveur OpenSSH Windows configuré pour ton réseau de confiance et depuis le Mac :
+
+```bash
+ssh -L 8787:127.0.0.1:8787 utilisateur@adresse-du-pc-windows
+```
+
+Garde le tunnel ouvert puis configure `http://127.0.0.1:8787` dans **Services** sur le Mac. La communication authentifiée reste chiffrée hors loopback ; ne publie pas directement le port HTTP sur Internet.
+
+Compilation sur Windows (pour le développement, pas nécessaire pour installer l’EXE) :
+
+```powershell
+yarn install --frozen-lockfile
+yarn test:server-admin
+yarn dist-server-win
+```
+
+Résultat : `dist/server-desktop/<tag>/ArkV2-Server-<tag>-Windows-x64.exe`.
+
+### Éditeur de catalogue depuis l’interface web (Windows ou Docker/Node)
+
+L’interface `/admin` permet aussi d’ajouter ou de modifier tous les jeux existants. Un upload binaire nécessite un fichier non vide et un nom unique ; l’archive est écrite en streaming dans un fichier temporaire, puis publiée sans écraser un fichier existant. Si tu veux remplacer le package d’un jeu, envoie une archive portant un nouveau nom et associe-la au jeu : l’ancienne archive reste sur le disque. Les modifications de titre, description, plateforme, App ID et source sont atomiques. Pour modifier un jeu préparé à la demande, l’origine doit avoir été autorisée auparavant ; les URL sources ne sont jamais renvoyées dans le catalogue client. Les modifications concurrentes ou les changements de package pendant une préparation ou un transfert actif sont refusés.
+
+Pour un reverse proxy HTTPS, adapte sa limite de taille et ses délais d’upload aux archives volumineuses. Le serveur gère un upload à la fois, jusqu’à 1 Tio avec espace disque disponible. Les envois interrompus repartent du début ; les fichiers partiels sont nettoyés. L’application n’exécute aucun fichier téléchargé automatiquement.

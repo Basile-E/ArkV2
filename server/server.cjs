@@ -41,11 +41,14 @@ async function body(req, limit = MAX_BODY) {
   if (Number(req.headers["content-length"]) > limit) throw fail(413, "Request too large.");
   const parts = [];
   let size = 0;
-  for await (const chunk of req) {
-    size += chunk.length;
-    if (size > limit) throw fail(413, "Request too large.");
-    parts.push(chunk);
-  }
+  const timer = setTimeout(() => req.destroy(), 15000);
+  try {
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > limit) throw fail(413, "Request too large.");
+      parts.push(chunk);
+    }
+  } finally { clearTimeout(timer); }
   try {
     const data = JSON.parse(Buffer.concat(parts).toString("utf8"));
     if (!data || typeof data !== "object" || Array.isArray(data)) throw Error();
@@ -55,7 +58,7 @@ async function body(req, limit = MAX_BODY) {
 
 function createServer({ dataDir, publicDir, allowRegistration = false,
   version = "12.4.2", gamesDir = path.join(dataDir, "games"),
-  adminToken = "", importOrigins = [], fetchImpl }) {
+  adminToken = "", importOrigins = [], fetchImpl, updateRegistration, releaseTag = "dev" }) {
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   fs.mkdirSync(publicDir, { recursive: true });
   fs.mkdirSync(gamesDir, { recursive: true, mode: 0o750 });
@@ -131,7 +134,8 @@ function createServer({ dataDir, publicDir, allowRegistration = false,
     }
     return true;
   }
-  const server = http.createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {
+  const server = http.createServer({ requestTimeout: 24 * 60 * 60 * 1000, headersTimeout: 10000 }, async (req, res) => {
+    req.setTimeout(15000, () => req.destroy());
     try {
       const origin = req.headers.origin;
       const ownOrigin = origin && (origin === "http://" + req.headers.host || origin === "https://" + req.headers.host);
@@ -148,7 +152,7 @@ function createServer({ dataDir, publicDir, allowRegistration = false,
       const read = req.method === "GET" || req.method === "HEAD";
       if (read && (route === "/" || route === "/health")) {
         return json(res, 200, { service: "ArkV2", appVer: version,
-          registrationEnabled: allowRegistration, catalog: true }, req.method === "HEAD");
+          registrationEnabled: allowRegistration, catalog: true, releaseTag }, req.method === "HEAD");
       }
       if (req.method === "POST" && ["/ark/v1/register", "/ark/v1/login"].includes(route)) {
         throttle(req);
@@ -203,6 +207,18 @@ function createServer({ dataDir, publicDir, allowRegistration = false,
           return json(res, 200, { success: true });
         }
       }
+      if (route === "/ark/v1/admin/settings" && ["GET","PUT"].includes(req.method)) {
+        catalog.requireAdmin(req);
+        if (req.method === "PUT") {
+          if (typeof updateRegistration !== "function") throw fail(403, "Registration is managed by the server configuration.");
+          const values = await body(req, 4096);
+          if (typeof values.registrationEnabled !== "boolean") throw fail(400, "Expected a boolean registration setting.");
+          updateRegistration(values.registrationEnabled);
+          allowRegistration = values.registrationEnabled;
+        }
+        return json(res, 200, { registrationEnabled: allowRegistration,
+          canChangeRegistration: typeof updateRegistration === "function", releaseTag });
+      }
       if (await catalog.handle({ req, res, route, requireUser, body, json })) return;
       if (read && ["/admin", "/admin.js", "/admin.css", "/admin-icon.png"].includes(route)) {
         const file = route === "/admin" ? "admin.html" : route.slice(1);
@@ -232,6 +248,7 @@ if (require.main === module) {
     publicDir: process.env.ARKV2_PUBLIC_DIR || path.join(__dirname, "public"),
     allowRegistration: process.env.ARKV2_ALLOW_REGISTRATION === "1",
     version: process.env.ARKV2_APP_VERSION || "12.4.2",
+    releaseTag: process.env.ARKV2_RELEASE_TAG || require("./version.json").version,
     gamesDir: process.env.ARKV2_GAMES_DIR || path.join(__dirname, "games"),
     adminToken: process.env.ARKV2_ADMIN_TOKEN || "",
     importOrigins: (process.env.ARKV2_IMPORT_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean)
