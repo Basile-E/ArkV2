@@ -9,6 +9,34 @@ concurrency:
   group: arkv2-desktop-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[release-only]') }}
 jobs:
+  prepare-release:
+    name: Prepare version tag
+    if: github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/main' && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[release-only]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Create exact tag for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$(node scripts/arkv2-version.cjs)"
+          endpoint="repos/$GITHUB_REPOSITORY/git/ref/tags/$tag"
+          if ! gh api "$endpoint" >/dev/null 2>"$RUNNER_TEMP/arkv2-tag-error"; then
+            grep -q 'HTTP 404' "$RUNNER_TEMP/arkv2-tag-error" || { cat "$RUNNER_TEMP/arkv2-tag-error"; exit 1; }
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$GITHUB_SHA" --silent
+          fi
+          test "$(gh api "$endpoint" --jq .object.sha)" = "$GITHUB_SHA"
+          echo "Version tag $tag is ready."
   macos-desktop:
     if: github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/main' && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[release-only]'))
     runs-on: macos-15
@@ -95,8 +123,8 @@ jobs:
 
   publish-windows:
     name: Publish Windows executable
-    needs: windows-server
-    if: needs.windows-server.result == 'success' && github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/main'
+    needs: [windows-server, prepare-release]
+    if: needs.windows-server.result == 'success' && needs.prepare-release.result == 'success' && github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/main'
     permissions:
       contents: write
       actions: read
@@ -108,8 +136,8 @@ jobs:
 
   publish-macos:
     name: Publish macOS client
-    needs: macos-desktop
-    if: needs.macos-desktop.result == 'success' && github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/main'
+    needs: [macos-desktop, prepare-release]
+    if: needs.macos-desktop.result == 'success' && needs.prepare-release.result == 'success' && github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/main'
     permissions:
       contents: write
       actions: read
