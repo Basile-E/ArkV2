@@ -111,7 +111,7 @@ Le serveur possède désormais une interface d’administration web à `/admin`,
 
 ### Installation sur ton serveur (Docker recommandé)
 
-Sur la machine qui héberge tes fichiers, clone ce dépôt et sélectionne la branche `arkv2/selfhost-migration`. Depuis le dossier du dépôt :
+Sur la machine qui héberge tes fichiers, clone ce dépôt et sélectionne la branche `main`. Depuis le dossier du dépôt :
 
 ```bash
 mkdir -p server/games
@@ -185,13 +185,13 @@ Les distributions ArkV2 ont désormais un tag de version indépendant : `v0.1.1-
 
 ### Publication automatique dans GitHub Releases
 
-Chaque push applicatif sur `arkv2/selfhost-migration` déclenche le workflow **ArkV2 desktop client and Windows server**. Les deux compilations sont indépendantes : dès qu’une plateforme réussit, son fichier est publié directement dans [Releases ArkV2](https://github.com/Basile-E/ArkV2/releases), sans attendre l’autre. Une version avec une seule plateforme est affichée comme préversion ; elle devient une release complète lorsque la seconde plateforme du même commit réussit. Les noms incluent le tag du commit, les sommes SHA-256 sont individuelles et le changelog est automatique. Les fichiers restent aussi disponibles dans Actions pendant 14 jours.
+Chaque push applicatif sur `main` déclenche le workflow **ArkV2 desktop client and Windows server**. Les deux compilations sont indépendantes : dès qu’une plateforme réussit, son fichier est publié directement dans [Releases ArkV2](https://github.com/Basile-E/ArkV2/releases), sans attendre l’autre. Une version avec une seule plateforme est affichée comme préversion ; elle devient une release complète lorsque la seconde plateforme du même commit réussit. Les noms incluent le tag du commit, les sommes SHA-256 sont individuelles et le changelog est automatique. Les fichiers restent aussi disponibles dans Actions pendant 14 jours.
 
 Pour réduire la durée des builds, les tests de démarrage et les suites de tests ne bloquent plus la distribution. Les tests restent disponibles manuellement. Le serveur Windows installe uniquement Electron et electron-builder (et leurs dépendances verrouillées), sans installer React/Vite ni télécharger le binaire Electron une deuxième fois au moment de l’installation Yarn. Les dépendances Yarn sont mises en cache. Les builds rapides ne sont pas validés au lancement.
 
-**Autorisation de publication :** GitHub refuse de créer certains tags depuis une branche non principale si elle modifie les workflows et que le seul jeton est `GITHUB_TOKEN`. Pour permettre la publication automatique sur cette branche, crée un [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new), limité au dépôt **ArkV2**, avec une expiration et les permissions de dépôt **Contents: Read and write** et **Workflows: Read and write**. Enregistre-le uniquement comme [secret Actions du dépôt](https://github.com/Basile-E/ArkV2/settings/secrets/actions) nommé `ARKV2_RELEASE_TOKEN`. Ne communique ni ne commit le jeton. Il est utilisé exclusivement à l’étape de publication, jamais pour exécuter le build. En son absence, le workflow utilise le jeton Actions standard, qui peut être refusé par GitHub.
+**Autorisation de publication :** `main` est la branche principale d’ArkV2. La publication utilise exclusivement le jeton automatique `GITHUB_TOKEN` de GitHub Actions, avec `contents: write` limité aux jobs de publication. Aucun token personnel ni secret Actions supplémentaire n’est requis. La branche `arkv2/selfhost-migration` est conservée comme archive ; les nouvelles distributions sont générées depuis `main`. Les anciens fichiers restent accessibles dans leurs runs Actions tant que les artifacts n’ont pas expiré.
 
-Le workflow **Import compiled ArkV2 executables** récupère les deux fichiers déjà produits pour `v0.1.1-f62df685` et le Windows plus récent `v0.1.1-c340b637`. Il ne lance aucune compilation. Après ajout du secret, relancer les jobs échoués de ce workflow dans Actions. Le marqueur de commit `[release-only]` saute les deux compilations lorsqu’on modifie uniquement le système de publication. Les téléchargements sont vérifiés rapidement quant à leur identité et intégrité ; aucune analyse de lancement n’est imposée. L’éventuel traitement de sécurité réalisé par GitHub lui-même n’est pas désactivé.
+Le marqueur de commit `[release-only]` saute les deux compilations lorsqu’on modifie uniquement le système de publication. Les téléchargements sont vérifiés rapidement quant à leur identité et intégrité ; aucune analyse de lancement n’est imposée. L’éventuel traitement de sécurité réalisé par GitHub lui-même n’est pas désactivé. Les contrôles de source restent accessibles sur demande ou sur les pull requests, et ne bloquent pas les distributions directes de `main`.
 
 ### Serveur Windows portable (recommandé sur un PC Windows x64)
 

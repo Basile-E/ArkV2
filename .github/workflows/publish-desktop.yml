@@ -14,16 +14,13 @@ on:
       tested:
         type: boolean
         default: false
-    secrets:
-      release_token:
-        required: false
 permissions:
   contents: read
 jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    if: github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/arkv2/selfhost-migration'
+    if: github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/main'
     concurrency:
       group: arkv2-publish-${{ inputs.source_sha }}
       cancel-in-progress: false
@@ -52,7 +49,7 @@ jobs:
           [[ "$SOURCE_RUN" =~ ^[0-9]+$ && "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$PLATFORMS" == windows || "$PLATFORMS" == macos || "$PLATFORMS" == macos,windows ]]
           actual="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" --jq '[.head_sha,.head_branch] | @tsv')"
-          expected="$(printf '%s\tarkv2/selfhost-migration' "$SOURCE_SHA")"
+          expected="$(printf '%s\tmain' "$SOURCE_SHA")"
           test "$actual" = "$expected"
           git worktree add --detach "$RUNNER_TEMP/arkv2-release-source" "$SOURCE_SHA"
           tag="$(cd "$RUNNER_TEMP/arkv2-release-source" && GITHUB_SHA="$SOURCE_SHA" node scripts/arkv2-version.cjs)"
@@ -67,7 +64,7 @@ jobs:
           fi
       - name: Publish compiled files without rebuilding
         env:
-          GH_TOKEN: ${{ secrets.release_token || github.token }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail

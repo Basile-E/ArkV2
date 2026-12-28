@@ -1,7 +1,7 @@
 name: ArkV2 desktop client and Windows server
 on:
   push:
-    branches: [arkv2/selfhost-migration]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   macos-desktop:
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[release-only]')
+    if: github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/main' && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[release-only]'))
     runs-on: macos-15
     timeout-minutes: 25
     env:
@@ -50,7 +50,7 @@ jobs:
           retention-days: 14
 
   windows-server:
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[release-only]')
+    if: github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/main' && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[release-only]'))
     runs-on: windows-latest
     timeout-minutes: 25
     env:
@@ -96,7 +96,7 @@ jobs:
   publish-windows:
     name: Publish Windows executable
     needs: windows-server
-    if: needs.windows-server.result == 'success' && github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/arkv2/selfhost-migration'
+    if: needs.windows-server.result == 'success' && github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/main'
     permissions:
       contents: write
       actions: read
@@ -105,13 +105,11 @@ jobs:
       source_run: ${{ github.run_id }}
       source_sha: ${{ github.sha }}
       platforms: windows
-    secrets:
-      release_token: ${{ secrets.ARKV2_RELEASE_TOKEN }}
 
   publish-macos:
     name: Publish macOS client
     needs: macos-desktop
-    if: needs.macos-desktop.result == 'success' && github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/arkv2/selfhost-migration'
+    if: needs.macos-desktop.result == 'success' && github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/main'
     permissions:
       contents: write
       actions: read
@@ -120,5 +118,3 @@ jobs:
       source_run: ${{ github.run_id }}
       source_sha: ${{ github.sha }}
       platforms: macos
-    secrets:
-      release_token: ${{ secrets.ARKV2_RELEASE_TOKEN }}

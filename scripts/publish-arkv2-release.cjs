@@ -186,15 +186,15 @@ if (require.main === module) {
   const runUrl = sourceRun ? "https://github.com/" + repo + "/actions/runs/" + sourceRun : undefined;
   const tested = process.env.ARKV2_RELEASE_TESTED === "1";
   const platforms = process.env.ARKV2_RELEASE_PLATFORMS ? process.env.ARKV2_RELEASE_PLATFORMS.split(",") : PLATFORMS;
-  if (!process.argv[2] || process.env.GITHUB_REF !== "refs/heads/arkv2/selfhost-migration") {
-    console.error("ArkV2 releases are published only by the self-host migration branch workflow.");
+  if (!process.argv[2] || process.env.GITHUB_REF !== "refs/heads/main") {
+    console.error("ArkV2 releases are published only by the main branch workflow.");
     process.exitCode = 1;
   } else publishRelease({ root, sha, repo, runUrl, tested, platforms }).then(result => {
     console.log("Published " + (result.complete ? "complete release: " : "platform prerelease: ") + "https://github.com/" + repo + "/releases/tag/" + result.tag);
   }).catch(error => {
     console.error(error.message);
     if (/403|404|Resource not accessible by integration/.test(error.message))
-      console.error("GitHub may require an ArkV2-only Actions secret ARKV2_RELEASE_TOKEN with Contents and Workflows write permission for non-default-branch tags.");
+      console.error("Verify that main is the repository default branch and the publishing job has contents: write. The publisher uses only the native GitHub Actions token.");
     process.exitCode = 1;
   });
 }

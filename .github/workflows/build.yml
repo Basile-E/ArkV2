@@ -1,7 +1,9 @@
 name: Source checks
 on:
+  # Optional developer checks; never occupy runners on main release pushes.
+  workflow_dispatch:
   push:
-    branches: [main, development]
+    branches: [development]
   pull_request:
     branches: [main, development]
 permissions:
