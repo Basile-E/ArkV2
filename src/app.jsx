@@ -199,6 +199,7 @@ const pageLoaders = {
   gameScreen: () => import("./pages/GameScreen"),
   profile: () => import("./pages/Profile"),
   services: () => import("./pages/ArkServices"),
+  serverCatalog: () => import("./pages/ArkServerCatalog"),
   library: () => import("./pages/Library"),
   folderView: () => import("./pages/FolderView"),
   externalSources: () => import("./pages/ExternalSources"),
@@ -217,6 +218,7 @@ const DebridDownloads = lazyPage(pageLoaders.debridDownloads);
 const GameScreen = lazyPage(pageLoaders.gameScreen);
 const Profile = lazyPage(pageLoaders.profile);
 const ArkServices = lazyPage(pageLoaders.services);
+const ArkServerCatalog = lazyPage(pageLoaders.serverCatalog);
 const Library = lazyPage(pageLoaders.library);
 const FolderView = lazyPage(pageLoaders.folderView);
 const ExternalSources = lazyPage(pageLoaders.externalSources);
@@ -2185,6 +2187,7 @@ const AppRoutes = () => {
             />
             <Route path="profile" element={<Profile />} />
             <Route path="services" element={<ArkServices />} />
+            <Route path="server-catalog" element={<ArkServerCatalog />} />
             <Route path="ascend" element={<Navigate to="/services" replace />} />
             <Route path="workshopdownloader" element={<WorkshopDownloader />} />
             <Route

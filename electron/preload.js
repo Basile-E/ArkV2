@@ -22,6 +22,13 @@ const preloadIpc = createPreloadIpcTransport(ipcRenderer);
 //=============================================================================
 contextBridge.exposeInMainWorld("electron", {
   getArkServerUrl: () => ipcRenderer.sendSync("arkv2-server-origin"),
+  setArkServerUrl: value => ipcRenderer.invoke("arkv2-server-save", value),
+  arkCatalog: {
+    start: (id, token) => ipcRenderer.invoke("ark-catalog-start", id, token),
+    transfers: token => ipcRenderer.invoke("ark-catalog-transfers", token),
+    cancel: (id, token) => ipcRenderer.invoke("ark-catalog-cancel", id, token),
+    reveal: (id, token) => ipcRenderer.invoke("ark-catalog-reveal", id, token),
+  },
   notifyStartupReady: () => ipcRenderer.send("arkv2-startup-ready"),
   plugins: {
     list: () => ipcRenderer.invoke("plugins-list"),
@@ -882,6 +889,7 @@ contextBridge.exposeInMainWorld("electron", {
     ipcRenderer.invoke("steamgrid-get-game-artwork", gameId),
   getHltbGameTimes: gameName => ipcRenderer.invoke("hltb-get-game-times", gameName),
   getProtonDbRating: appId => ipcRenderer.invoke("protondb-get-rating", appId),
+  findProtonDbSteamApp: title => ipcRenderer.invoke("protondb-find-steam-app", title),
 
   // Service status checks use the restricted request handler.
   requestAscendaraService: (url, options) =>

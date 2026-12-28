@@ -9,7 +9,7 @@ const en = {
       "Library, local save backups, download queue and Retro are available without signing in. Features still depend on the appropriate local tools and your own configured sources.",
     server: "Your server",
     serverDescription:
-      "Connect to your own ArkV2 instance to back up library organization. No external account is needed.",
+      "Connect to your own ArkV2 instance to browse the server catalog, request downloads and back up library organization. No external account is needed.",
     available: "Available · self-hosted",
     planned: "Not connected yet",
     plannedHint:
@@ -66,7 +66,7 @@ const fr = {
       "Bibliothèque, sauvegardes locales, file de téléchargement et rétro sont accessibles sans connexion. Ces fonctions dépendent des outils locaux nécessaires et des sources que tu configures.",
     server: "Ton serveur",
     serverDescription:
-      "Connecte-toi à ta propre instance ArkV2 pour sauvegarder l’organisation de ta bibliothèque. Aucun compte externe requis.",
+      "Connecte-toi à ton instance ArkV2 pour parcourir le catalogue, demander des téléchargements et sauvegarder l’organisation de ta bibliothèque. Aucun compte externe requis.",
     available: "Disponible · auto-hébergé",
     planned: "Pas encore connecté",
     plannedHint:
@@ -218,3 +218,34 @@ Object.assign(fr, {
     },
   },
 });
+
+Object.assign(en.arkServices, {
+  serverCatalog: { title: "Server catalog & downloads", description: "Browse games on your server and request preparation and transfer without the legacy downloader." },
+});
+Object.assign(fr.arkServices, {
+  serverCatalog: { title: "Catalogue et téléchargements serveur", description: "Parcours les jeux de ton serveur, demande leur préparation puis télécharge-les sans l’ancien downloader." },
+});
+en.download = { protondb: { noAppId: "No exact Steam match found. Enter the Steam App ID to look up this game.", loading: "Loading community and Steam Deck ratings…", unavailable: "Compatibility data unavailable. Open ProtonDB to check directly.", lookup: "Look up" } };
+fr.download = { protondb: { deck: "Deck", noAppId: "Aucune correspondance Steam exacte. Renseigne le Steam App ID pour consulter les notes.", loading: "Chargement des notes de la communauté et du Steam Deck…", unavailable: "Données de compatibilité indisponibles. Consulte ProtonDB directement.", lookup: "Rechercher" } };
+en.arkCatalog = {
+  title: "Server catalog", subtitle: "Games stored or prepared on your personal ArkV2 server.", open: "Open server catalog",
+  admin: "Server administration", refresh: "Refresh", connectTitle: "Connect to your ArkV2 server",
+  connectDescription: "Sign in with your ArkV2 account in Services to browse this private catalog.",
+  connect: "Configure server", count: "{{count}} games", readyCount: "available", search: "Search server games…",
+  loading: "Loading catalog…", empty: "No matching games. Add packages to your server's game directory.",
+  fileSize: "Size", status: "Status", download: "Download from server", downloadHint: "Choose a destination. ArkV2 prepares and transfers the package; it does not run installers automatically.",
+  transfers: "Server transfers", transferHint: "Transfers continue while you browse ArkV2. Server requests persist if you close the app.",
+  noTransfers: "No download requests yet.", cancel: "Cancel", reveal: "Show in folder", serverRequest: "Server request",
+  state: { available: "Available", onDemand: "On demand", missing: "Missing", queued: "Queued", preparing: "Preparing on server", ready: "Ready on server", downloading: "Downloading", complete: "Complete", failed: "Failed", cancelled: "Cancelled" }
+};
+fr.arkCatalog = {
+  title: "Catalogue serveur", subtitle: "Jeux stockés ou préparés sur ton serveur ArkV2 personnel.", open: "Ouvrir le catalogue serveur",
+  admin: "Administration serveur", refresh: "Actualiser", connectTitle: "Connecte-toi à ton serveur ArkV2",
+  connectDescription: "Connecte ton compte ArkV2 dans Services pour accéder à ce catalogue privé.",
+  connect: "Configurer le serveur", count: "{{count}} jeux", readyCount: "disponibles", search: "Rechercher un jeu serveur…",
+  loading: "Chargement du catalogue…", empty: "Aucun jeu correspondant. Ajoute des archives dans le dossier de jeux du serveur.",
+  fileSize: "Taille", status: "État", download: "Télécharger depuis le serveur", downloadHint: "Choisis une destination. ArkV2 prépare et transfère le fichier ; aucun installateur n’est exécuté automatiquement.",
+  transfers: "Transferts serveur", transferHint: "Les transferts continuent pendant la navigation. Les demandes serveur sont conservées si tu fermes l’app.",
+  noTransfers: "Aucune demande de téléchargement.", cancel: "Annuler", reveal: "Afficher dans le dossier", serverRequest: "Demande serveur",
+  state: { available: "Disponible", onDemand: "Sur demande", missing: "Absent", queued: "En attente", preparing: "Préparation serveur", ready: "Prêt sur le serveur", downloading: "Téléchargement", complete: "Terminé", failed: "Échec", cancelled: "Annulé" }
+};

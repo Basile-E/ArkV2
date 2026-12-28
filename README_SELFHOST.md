@@ -30,7 +30,7 @@ yarn dist-mac-app
 open "$(find dist/desktop -type d -name 'ArkV2.app' -print -quit)"
 ```
 
-Pour produire aussi un installateur DMG : `yarn dist-mac-app --dmg`. Le paquet ad-hoc est destiné au développement local, sans notarisation Apple. Déplacer `ArkV2.app` dans Applications pour la lancer depuis Finder sans terminal, Vite ou serveur. La configuration du serveur distant reste facultative. Ce paquet **n'inclut pas les helpers natifs** de téléchargement/installation, notifications avancées, traduction, rapports de crash, suivi des succès et Highball ; pour ces fonctions, compiler le paquet complet. Les versions de test peuvent aussi être téléchargées dans les artifacts du workflow "ArkV2 macOS desktop preview" lorsque son smoke test est réussi.
+Pour produire aussi un installateur DMG : `yarn dist-mac-app --dmg`. Le paquet ad-hoc est destiné au développement local, sans notarisation Apple. Déplacer `ArkV2.app` dans Applications pour la lancer depuis Finder sans terminal, Vite ou serveur. La configuration du serveur distant reste facultative. Ce paquet **n'inclut pas les helpers natifs historiques** de téléchargement/installation, notifications avancées, traduction, rapports de crash, suivi des succès et Highball ; pour ces fonctions, compiler le paquet complet. Les versions de test peuvent aussi être téléchargées dans les artifacts du workflow "ArkV2 macOS desktop preview" lorsque son smoke test est réussi.
 
 ### Paquet complet
 
@@ -55,7 +55,7 @@ ARKV2_ALLOW_REGISTRATION=1 docker compose up -d --build
 curl http://127.0.0.1:8787/health
 ```
 
-Ou sans Docker : `ARKV2_ALLOW_REGISTRATION=1 yarn server`. Le serveur utilise Node 22.13+ avec SQLite intégré (Node 24 recommandé). Dans l'application, ouvre l'onglet ArkV2 et crée un compte. Désactive ensuite les inscriptions : `ARKV2_ALLOW_REGISTRATION=0 docker compose up -d`. Les données sont persistées dans le volume `arkv2-data` (sans Docker : `server/data`). Sauvegarder la base via un arrêt propre du service ou un backup SQLite. Les sessions expirent après 24 h. Les mots de passe sont hachés avec scrypt et des sels uniques.
+Ou sans Docker : `ARKV2_ALLOW_REGISTRATION=1 yarn server`. Le serveur utilise Node 22.13+ avec SQLite intégré (Node 24 recommandé). Dans l'application, ouvre l'onglet Services et crée un compte. Désactive ensuite les inscriptions : `ARKV2_ALLOW_REGISTRATION=0 docker compose up -d`. Les données sont persistées dans le volume `arkv2-data` (sans Docker : `server/data`). Sauvegarder la base via un arrêt propre du service ou un backup SQLite. Les sessions expirent après 24 h. Les mots de passe sont hachés avec scrypt et des sels uniques.
 
 Le serveur écoute uniquement sur loopback par défaut. Pour un serveur distant, utilise un reverse proxy HTTPS, conserve le port interne privé, limite les accès (VPN ou pare-feu) et sauvegarde les volumes. Cette implémentation est destinée à un usage personnel ou un petit réseau de confiance ; pas de récupération de mot de passe, 2FA, ni de durcissement complet pour un service public multi-utilisateur.
 
@@ -83,7 +83,7 @@ Redémarrer l'application. L'origine est partagée avec Electron, le renderer et
 | Social, messages, abonnements, sauvegarde automatique de jeux, compagnon web | Interfaces héritées désactivées ou fonctionnalités non migrées |
 | Intégrations tierces indépendantes | Les services que tu configures (Steam, etc.) peuvent encore nécessiter Internet et leurs propres identifiants |
 
-Le serveur ne fournit pas de catalogue de jeux ni de fichiers d'installation. Il ne fait aucun proxy automatique vers Ascendara. Les fichiers publics que tu possèdes ou as le droit de distribuer se placent dans `server/public` (ou volume Docker `arkv2-public`). Par exemple `json/v2/games.json` est servi sur `/json/v2/games` ; utilise le schéma attendu par le client (tableau games, metadata.lastUpdated). Les routes publiques autorisées incluent `json`, `app/json`, `app/launch`, `api/proxy`, `api/metadata`, `retro/metadata`, `language`, `v3/verifiedgames`, `v2/image`, `covers`, `files`, `plugins`. Pour les requêtes à paramètres, le nom de fichier est le SHA-256 de JSON.stringify des paires triées par clé, sous le chemin de la route. Les endpoints absents répondent 404. Pour une intégration complète, implémenter les fournisseurs adaptés à tes propres données. N'héberge pas de secrets dans le volume public.
+Le serveur fournit désormais un catalogue privé de tes propres fichiers (voir ci-dessous). Il ne fait aucun proxy automatique vers Ascendara. Les fichiers publics que tu possèdes ou as le droit de distribuer se placent dans `server/public` (ou volume Docker `arkv2-public`). Par exemple `json/v2/games.json` est servi sur `/json/v2/games` ; utilise le schéma attendu par le client (tableau games, metadata.lastUpdated). Les routes publiques autorisées incluent `json`, `app/json`, `app/launch`, `api/proxy`, `api/metadata`, `retro/metadata`, `language`, `v3/verifiedgames`, `v2/image`, `covers`, `files`, `plugins`. Pour les requêtes à paramètres, le nom de fichier est le SHA-256 de JSON.stringify des paires triées par clé, sous le chemin de la route. Les endpoints absents répondent 404. Pour une intégration complète, implémenter les fournisseurs adaptés à tes propres données. N'héberge pas de secrets dans le volume public.
 
 Le snapshot de compte n'est pas une sauvegarde de fichiers de jeu. Pour migrer la bibliothèque complète, utiliser les fonctions d'export/import local déjà présentes.
 
@@ -100,6 +100,80 @@ Tester ensuite le vrai paquet sur chaque OS, les imports locaux, le lancement, l
 
 ## Services ArkV2
 
-La page **Services** (`#/services`) remplace l'ancien espace compte. Les anciennes URLs et l'ordre de navigation sont migrés. Les services non implémentés sont explicitement indiqués comme tels, sans paiement ni faux statut d'abonné : sauvegardes cloud PC/rétro, succès, synchronisation de la bibliothèque, compagnon/téléchargements à distance, social, avis, mods et trainers. Le compte ArkV2 et le snapshot d'organisation existants restent facultatifs, connectés uniquement au serveur configuré.
+La page **Services** (`#/services`) remplace l'ancien espace compte. Les anciennes URLs et l'ordre de navigation sont migrés. Le catalogue serveur et le transfert ArkV2 sont disponibles sans helper natif. Les services non implémentés sont explicitement indiqués comme tels, sans paiement ni faux statut d'abonné : sauvegardes cloud PC/rétro, succès, synchronisation de la bibliothèque, compagnon/téléchargements à distance, social, avis, mods et trainers. Le compte ArkV2 et le snapshot d'organisation existants restent facultatifs, connectés uniquement au serveur configuré.
 
 Les fonctions locales (file de téléchargement et reprise, liste Steam, mises à jour du catalogue configuré, sauvegardes Ludusavi, avatar local et préréglages rétro) n'ont pas besoin de compte ArkV2. La liste Steam nécessite toujours une connexion Steam et les fournisseurs tiers conservent leurs propres conditions et identifiants. Les fonctions qui dépendent d'outils natifs ne sont pas toutes disponibles dans le paquet macOS léger. Les alertes de liste Steam restent facultatives, activables dans les réglages de la liste.
+
+## ArkV2 Server : catalogue privé et gestion des téléchargements
+
+Le serveur possède désormais une interface d’administration web à `/admin`, un catalogue privé et une file de préparation persistante. Le **client ArkV2** peut parcourir ce catalogue, demander la préparation d’un jeu et recevoir le fichier dans un dossier choisi. Le nouveau moteur utilise les flux Node/Electron, pas AscendaraDownloader ; il fonctionne également dans le paquet macOS léger. Les autres anciens fournisseurs restent séparés pendant la migration.
+
+### Installation sur ton serveur (Docker recommandé)
+
+Sur la machine qui héberge tes fichiers, clone ce dépôt et sélectionne la branche `arkv2/selfhost-migration`. Depuis le dossier du dépôt :
+
+```bash
+mkdir -p server/games
+export ARKV2_ADMIN_TOKEN="$(openssl rand -hex 32)"
+printf 'Clé administration (à conserver en privé) : %s\n' "$ARKV2_ADMIN_TOKEN"
+ARKV2_ALLOW_REGISTRATION=1 docker compose up -d --build
+```
+
+- Interface d’administration : `http://127.0.0.1:8787/admin` sur le serveur, avec la clé ci-dessus (distincte du compte client).
+- Catalogue : dépose les archives de jeux que tu es autorisé à distribuer dans `server/games`. Tu peux définir `ARKV2_GAMES_DIR=/chemin/vers/tes/jeux` avant `docker compose up` pour monter un autre dossier. Le processus Docker (utilisateur Node, UID 1000 sur Linux) doit pouvoir lire les archives et écrire dans le dossier si tu actives les imports. N’ajoute pas ce dossier à une route publique ou à Git.
+- Conserve la clé admin dans un fichier `.env` local protégé ou un gestionnaire de secrets pour les prochains redémarrages. Sans clé, l’API d’administration reste désactivée.
+- Pour une installation sans Docker, utilise Node 24 et `ARKV2_ALLOW_REGISTRATION=1 ARKV2_ADMIN_TOKEN="$ARKV2_ADMIN_TOKEN" node server/server.cjs`. Défaut : `server/games`, données SQLite dans `server/data`. `ARKV2_DATA_DIR`, `ARKV2_PUBLIC_DIR` et `ARKV2_GAMES_DIR` sont configurables.
+
+Monte l’interface et l’API derrière ton reverse proxy HTTPS sur le réseau de confiance ; le port Compose n’est volontairement publié que sur loopback. Une alternative privée pour le tester depuis le Mac est un tunnel SSH : `ssh -L 8787:127.0.0.1:8787 utilisateur@ton-serveur` (garde la session ouverte), puis le client peut utiliser `http://127.0.0.1:8787`. N’expose pas le trafic authentifié en HTTP sur le LAN ou Internet.
+
+### Catalogue
+
+Par défaut, chaque fichier non vide (ZIP, 7z, RAR, tar.gz, TGZ, ISO, DMG, EXE, MSI, PKG, AppImage) situé directement dans le dossier devient une entrée. Les sous-dossiers, liens symboliques, fichiers partiels et types non pris en charge sont ignorés. Pour les jeux à plusieurs fichiers, prépare une archive unique. Aucun code ni installateur ne s’exécute automatiquement.
+
+Pour renseigner le titre, la plateforme, la description et le Steam App ID (ProtonDB), place un `catalog.json` dans le même dossier que les archives. Tu peux reprendre `server/catalog.example.json` et l’adapter :
+
+```json
+{
+  "games": [
+    {
+      "id": "mon-jeu",
+      "title": "Mon jeu",
+      "file": "Mon jeu.zip",
+      "platform": "Windows",
+      "description": "Archive personnelle",
+      "steamAppId": null
+    }
+  ]
+}
+```
+
+Renseigne l’App ID Steam réel si tu le connais. Le fichier doit être directement dans le dossier de jeux ; les noms et identifiants doivent être uniques. Les archives sans entrée de manifeste apparaissent aussi. Le tableau d’administration s’actualise toutes les trois secondes.
+
+### Préparation à la demande (facultative)
+
+Un jeu du manifeste peut avoir un champ `source` pour un fichier autorisé que tu contrôles, non encore présent sur le serveur. Fournis une URL HTTPS directe, sa taille exacte en octets et son SHA-256 attendu. Exemple de structure (les valeurs sont à remplacer par celles de ton propre fichier) :
+
+```json
+"source": {
+  "url": "https://packages.example.net/mon-jeu.zip",
+  "bytes": 123456,
+  "sha256": "<SHA-256 hexadécimal réel, 64 caractères>"
+}
+```
+
+Configure `ARKV2_IMPORT_ORIGINS=https://packages.example.net` (plusieurs origines séparées par une virgule) et redémarre le serveur. Ce mode est désactivé si aucune origine n’est autorisée. Les clients demandent uniquement un identifiant présent au catalogue ; ils ne peuvent pas choisir une URL de téléchargement. Les redirections sont refusées. Le serveur prépare une archive à la fois, vérifie taille et SHA-256, publie le fichier seulement s’il est valide et reprend les demandes interrompues à son redémarrage. Le dashboard indique aussi l’envoi au client. Les fichiers sources sont uniquement ceux pour lesquels tu disposes des droits nécessaires.
+
+### Côté client
+
+1. Dans **Services**, saisis l’origine HTTPS de ton serveur (ou loopback si tunnel), enregistre et relance ArkV2.
+2. Connecte ton compte ArkV2 ou crée-le tant que les inscriptions sont autorisées. Ensuite désactive `ARKV2_ALLOW_REGISTRATION` et redémarre le serveur.
+3. Ouvre **Catalogue serveur** depuis la navigation ou Services. Sélectionne un jeu et clique **Télécharger depuis le serveur** ; choisis le dossier de destination.
+4. Suis la préparation puis le transfert dans **Transferts serveur**. Le téléchargement continue pendant la navigation. Une fois terminé, ouvre son dossier et installe ou importe manuellement le jeu dans la bibliothèque.
+
+Le serveur conserve les demandes et les archives préparées ; le client maintient une file locale d’un transfert à la fois pendant qu’il est ouvert. L’historique des demandes serveur permet de relancer après fermeture du client. Ce premier moteur ne reprend pas encore un transfert partiel octet par octet ; les fichiers incomplets sont supprimés en cas d’échec normal ou d’annulation. Le transfert refuse d’écraser un fichier existant et vérifie la longueur (ainsi que le SHA-256 si fourni par le manifeste). Le stockage doit prendre en charge les liens physiques pour la publication atomique sans écrasement (APFS, ext4, NTFS). L’installation, l’extraction automatique et le suivi de plusieurs appareils ne sont pas encore migrés.
+
+### ProtonDB
+
+L’encart **Linux et Steam Deck** est affiché sur les fiches de téléchargement, de bibliothèque et du catalogue serveur, sur tous les OS. Il récupère le niveau ProtonDB, la certification Steam Deck et le support manette directement auprès de ProtonDB et Steam, sans l’API Ascendara. Sans App ID connu, il tente une correspondance exacte du titre via Steam ; en cas d’ambiguïté ou de données indisponibles, renseigne manuellement l’App ID. Cela nécessite Internet ; les résultats concernent la version Steam et ne garantissent pas le fonctionnement du fichier hébergé.
+
+Tests : `yarn test:selfhost` (comptes, catalogue, autorisation, file, intégrité, transfert natif) et `yarn test:startup` (inclut les tests ProtonDB et le moteur serveur).

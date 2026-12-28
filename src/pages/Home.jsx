@@ -1388,6 +1388,10 @@ const Home = memo(() => {
       />
 
       <div className="px-6 py-6">
+        <button onClick={() => navigate("/server-catalog")} className="mb-5 flex w-full flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 p-4 text-left hover:bg-primary/10">
+          <div className="flex items-center gap-3"><Download className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">{t("arkCatalog.title")}</h2><p className="text-sm text-muted-foreground">{t("arkCatalog.subtitle")}</p></div></div>
+          <span className="text-sm font-medium text-primary">{t("arkCatalog.open")}</span>
+        </button>
         {/* Hero Section - Split Layout */}
         {hasCarousel && (
           <section className="mb-10">

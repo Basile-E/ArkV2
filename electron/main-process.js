@@ -408,6 +408,7 @@ function registerCriticalHandlers() {
     );
   }
   ipcHandlers.registerMiscHandlers();
+  require("./modules/downloads/ark-catalog.cjs").registerArkCatalogHandlers();
   translations.registerTranslationHandlers();
   localRefresh.registerLocalRefreshHandlers();
 }

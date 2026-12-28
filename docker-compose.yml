@@ -5,10 +5,13 @@ services:
       - "127.0.0.1:8787:8787"
     environment:
       ARKV2_ALLOW_REGISTRATION: "${ARKV2_ALLOW_REGISTRATION:-0}"
+      ARKV2_ADMIN_TOKEN: "${ARKV2_ADMIN_TOKEN:-}"
+      ARKV2_IMPORT_ORIGINS: "${ARKV2_IMPORT_ORIGINS:-}"
       ARKV2_APP_VERSION: "${ARKV2_APP_VERSION:-12.4.2}"
     volumes:
       - arkv2-data:/data
       - arkv2-public:/public
+      - ${ARKV2_GAMES_DIR:-./server/games}:/games
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true

@@ -1,37 +1,22 @@
 import React, { useEffect, useState } from "react";
 import { API_URL } from "@/config/api";
+import { arkRequest as request, useArkSession, setArkSession } from "@/services/app/arkAccountService";
 import { applyStorage, collectStorage } from "@/services/library/libraryTransferService";
 
 // Server snapshots include organization data only, never trainer executable paths.
 function safeOrganization(snapshot) {
   return { organization: Object.fromEntries(Object.entries(snapshot?.organization || {}).filter(([key, value]) => !key.startsWith("launch-with-trainer-") && typeof value === "string")) };
 }
-// Keep the optional server session in memory only, even when changing routes.
-let currentSession = null;
-async function request(path, { method = "GET", data, token } = {}) {
-  const response = await fetch(API_URL + path, {
-    method,
-    headers: {
-      ...(data === undefined ? {} : { "Content-Type": "application/json" }),
-      ...(token ? { Authorization: "Bearer " + token } : {})
-    },
-    body: data === undefined ? undefined : JSON.stringify(data),
-    redirect: "error",
-    signal: AbortSignal.timeout(15000)
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "Server request failed.");
-  return result;
-}
 export default function ArkAccount() {
-  const [session, setSession] = useState(currentSession);
+  const session = useArkSession();
+  const [serverUrl, setServerUrl] = useState(API_URL);
   const [status, setStatus] = useState(null);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [snapshot, setSnapshot] = useState(null);
-  const updateSession = value => { currentSession = value; setSession(value); };
+  const updateSession = setArkSession;
   const refresh = async () => {
     try { const info = await request("/health"); setStatus(info.service === "ArkV2" ? info : false); }
     catch { setStatus(false); }
@@ -57,6 +42,18 @@ export default function ArkAccount() {
       <section className="space-y-3 rounded-xl border bg-card p-5">
         <h2 className="text-lg font-semibold">Server</h2>
         <p className="break-all font-mono text-sm">{API_URL}</p>
+        <form className="flex flex-wrap gap-2" onSubmit={event => {
+          event.preventDefault();
+          run(async () => {
+            const result = await window.electron.setArkServerUrl(serverUrl);
+            setMessage("Server saved: " + result + ". Quit and relaunch ArkV2 to connect.");
+          });
+        }}>
+          <input aria-label="ArkV2 server URL" className="min-w-0 flex-1 rounded-md border bg-background p-2 text-sm" required type="url" value={serverUrl} onChange={event => setServerUrl(event.target.value)} />
+          <button type="submit" className="rounded-md border px-3 py-2 text-sm" disabled={busy || serverUrl === API_URL}>Save server URL</button>
+        </form>
+        <p className="text-xs text-muted-foreground">Use HTTPS for a remote server or HTTP on localhost. Changes apply when you restart the app.</p>
+        <button type="button" className="rounded-md border px-3 py-2 text-sm" onClick={() => window.electron.openURL(API_URL + "/admin")}>Open server administration</button>
         <p role="status">{status === null ? "Checking…" : status ? "Online" : "Offline — local mode available"}</p>
         <button className="rounded-md border px-3 py-2" onClick={refresh}>Refresh</button>
       </section>

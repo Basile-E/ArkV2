@@ -221,7 +221,8 @@ test("service catalogue declares unimplemented services explicitly, not fake mem
     assert.equal(states[id], "planned");
     assert.equal(servicePath(id), "/services?service=" + id);
   }
-  assert.equal(Object.values(states).filter(state => state === "available").length, 1);
+  assert.equal(states.serverCatalog, "available");
+  assert.equal(Object.values(states).filter(state => state === "available").length, 2);
 });
 
 test("local queues and Retro do not depend on upstream subscriptions; cloud stays disconnected", () => {

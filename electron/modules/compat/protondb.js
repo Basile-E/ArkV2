@@ -14,7 +14,7 @@ const DECK_CATEGORIES = { 1: "unsupported", 2: "playable", 3: "verified" };
 
 const http = axios.create({
   timeout: REQUEST_TIMEOUT_MS,
-  headers: { "User-Agent": "Ascendara" },
+  headers: { "User-Agent": "ArkV2" },
 });
 
 // Per-session results, including misses, keyed by app ID
@@ -50,20 +50,63 @@ async function fetchDeckStatus(appId) {
   }
 }
 
+async function fetchControllerSupport(appId) {
+  try {
+    const { data } = await http.get("https://store.steampowered.com/api/appdetails", {
+      params: { appids: appId, filters: "categories" }
+    });
+    const categories = data?.[appId]?.data?.categories;
+    if (!Array.isArray(categories)) return null;
+    if (categories.some(category => category.id === 28)) return "full";
+    if (categories.some(category => category.id === 18)) return "partial";
+  } catch {}
+  return null;
+}
+
 async function getRating(appId) {
   const cached = cache.get(appId);
   if (cached && cached.expires > Date.now()) return cached.value;
 
-  const [protondb, deck] = await Promise.all([
+  const [protondb, deck, controllerSupport] = await Promise.all([
     fetchProtonDb(appId),
     fetchDeckStatus(appId),
+    fetchControllerSupport(appId),
   ]);
-  const value = protondb || deck ? { appId, protondb, deck } : null;
-  cache.set(appId, { value, expires: Date.now() + CACHE_TTL_MS });
+  const value = protondb || deck || controllerSupport ? { appId, protondb, deck, controllerSupport } : null;
+  if (cache.size >= 1000) cache.delete(cache.keys().next().value);
+  cache.set(appId, { value, expires: Date.now() + (value ? CACHE_TTL_MS : 60 * 1000) });
   return value;
 }
 
+// A name lookup does not use the former Ascendara Steam proxy. Only an
+// unambiguous exact normalized title can be matched automatically.
+const normalizeTitle = title => title.replace(/[™®©]/g, "").normalize("NFKC").toLowerCase()
+  .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const nameCache = new Map();
+async function findSteamAppId(title) {
+  if (typeof title !== "string" || !title.trim() || title.length > 200) return null;
+  const normalized = normalizeTitle(title);
+  if (!normalized) return null;
+  const cached = nameCache.get(normalized);
+  if (cached?.expires > Date.now()) return cached.id;
+  let id = null;
+  try {
+    const { data } = await http.get("https://store.steampowered.com/api/storesearch/", {
+      params: { term: title, l: "english", cc: "US" }
+    });
+    const exact = new Set((Array.isArray(data?.items) ? data.items : [])
+      .filter(item => typeof item.name === "string" && normalizeTitle(item.name) === normalized &&
+        (!item.type || item.type === "app") && Number.isSafeInteger(Number(item.id)) && Number(item.id) > 0)
+      .map(item => Number(item.id)));
+    if (exact.size === 1) id = [...exact][0];
+  } catch {}
+  if (nameCache.size >= 1000) nameCache.delete(nameCache.keys().next().value);
+  nameCache.set(normalized, { id, expires: Date.now() + (id ? CACHE_TTL_MS : 60 * 1000) });
+  return id;
+}
+
 function registerProtonDbHandlers() {
+  ipcMain.handle("protondb-find-steam-app", (_, title) => findSteamAppId(title));
   ipcMain.handle("protondb-get-rating", async (_, appId) => {
     const id = Number(appId);
     if (!Number.isInteger(id) || id <= 0) return null;
@@ -78,5 +121,6 @@ function registerProtonDbHandlers() {
 
 module.exports = {
   getRating,
+  findSteamAppId,
   registerProtonDbHandlers,
 };

@@ -1,3 +1,4 @@
+import ProtonDbCard from "@/components/download/ProtonDbCard";
 import ArkServicePlaceholder from "@/components/ArkServicePlaceholder";
 import { useState } from "react";
 import SafeHtml from "@/components/SafeHtml";
@@ -199,6 +200,7 @@ export default function GameOverviewTab({
           )}
         </section>
 
+        <ProtonDbCard gameName={game?.game || game?.name} steamAppId={steamAppId} controllerSupport={steamData?.controller_support} />
         <CompareVersionsPanel game={game} />
 
         {isVodkaGame(game) && <VodkaPanel installed />}

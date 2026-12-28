@@ -2,6 +2,7 @@
 // it stays unavailable until a real self-hosted implementation is connected.
 export const ARK_SERVICES = Object.freeze([
   { id: "organization", state: "available", icon: "library" },
+  { id: "serverCatalog", state: "available", icon: "server" },
   { id: "cloudSaves", state: "planned", icon: "cloud" },
   { id: "achievements", state: "planned", icon: "trophy" },
   { id: "librarySync", state: "planned", icon: "refresh" },

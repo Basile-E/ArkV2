@@ -1272,6 +1272,10 @@ const Downloads = () => {
   return (
     <TooltipProvider delayDuration={200}>
       <div className="container mx-auto max-w-5xl px-4 pb-8">
+        <button onClick={() => navigate("/server-catalog?tab=transfers")} className="mt-4 flex w-full flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 p-4 text-left hover:bg-primary/10">
+          <div><h2 className="font-semibold">{t("arkCatalog.transfers")}</h2><p className="text-sm text-muted-foreground">{t("arkCatalog.subtitle")}</p></div>
+          <span className="text-sm font-medium text-primary">{t("arkCatalog.open")}</span>
+        </button>
         {view === "idle" && nothingLeft && cloud.items.length > 0 ? (
           <div className="mt-6">
             <CloudTorrentList cloud={cloud} />

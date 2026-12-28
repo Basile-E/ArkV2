@@ -5,6 +5,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { promisify } = require("node:util");
 const { DatabaseSync } = require("node:sqlite");
+const { createCatalog } = require("./catalog.cjs");
 const scrypt = promisify(crypto.scrypt);
 
 const APP_ORIGINS = new Set([
@@ -53,14 +54,20 @@ async function body(req, limit = MAX_BODY) {
 }
 
 function createServer({ dataDir, publicDir, allowRegistration = false,
-  version = "12.4.2" }) {
+  version = "12.4.2", gamesDir = path.join(dataDir, "games"),
+  adminToken = "", importOrigins = [], fetchImpl }) {
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   fs.mkdirSync(publicDir, { recursive: true });
+  fs.mkdirSync(gamesDir, { recursive: true, mode: 0o750 });
+  const publicRoot = fs.realpathSync(publicDir), gamesRoot = fs.realpathSync(gamesDir);
+  if (gamesRoot === publicRoot || gamesRoot.startsWith(publicRoot + path.sep))
+    throw Error("ARKV2_GAMES_DIR must be separate from public files.");
   const db = new DatabaseSync(path.join(dataDir, "arkv2.sqlite"));
   db.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
   db.exec("CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL);"
     + "CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL);"
     + "CREATE TABLE IF NOT EXISTS snapshots (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, document TEXT NOT NULL, updated TEXT NOT NULL);");
+  const catalog = createCatalog({ db, gamesDir, adminToken, importOrigins, fetchImpl });
   const dummySalt = crypto.randomBytes(16).toString("hex");
   let activeAuthentication = 0;
   const attempts = new Map();
@@ -127,7 +134,8 @@ function createServer({ dataDir, publicDir, allowRegistration = false,
   const server = http.createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {
     try {
       const origin = req.headers.origin;
-      if (origin && !APP_ORIGINS.has(origin)) throw fail(403, "Origin not allowed.");
+      const ownOrigin = origin && (origin === "http://" + req.headers.host || origin === "https://" + req.headers.host);
+      if (origin && !APP_ORIGINS.has(origin) && !ownOrigin) throw fail(403, "Origin not allowed.");
       if (origin) {
         res.setHeader("Access-Control-Allow-Origin", origin);
         res.setHeader("Vary", "Origin");
@@ -140,7 +148,7 @@ function createServer({ dataDir, publicDir, allowRegistration = false,
       const read = req.method === "GET" || req.method === "HEAD";
       if (read && (route === "/" || route === "/health")) {
         return json(res, 200, { service: "ArkV2", appVer: version,
-          registrationEnabled: allowRegistration }, req.method === "HEAD");
+          registrationEnabled: allowRegistration, catalog: true }, req.method === "HEAD");
       }
       if (req.method === "POST" && ["/ark/v1/register", "/ark/v1/login"].includes(route)) {
         throttle(req);
@@ -195,6 +203,19 @@ function createServer({ dataDir, publicDir, allowRegistration = false,
           return json(res, 200, { success: true });
         }
       }
+      if (await catalog.handle({ req, res, route, requireUser, body, json })) return;
+      if (read && ["/admin", "/admin.js", "/admin.css", "/admin-icon.png"].includes(route)) {
+        const file = route === "/admin" ? "admin.html" : route.slice(1);
+        const content = fs.readFileSync(path.join(__dirname, "dashboard", file));
+        res.writeHead(200, {
+          "Content-Type": file.endsWith(".html") ? "text/html; charset=utf-8" : file.endsWith(".js") ? "application/javascript; charset=utf-8" : file.endsWith(".png") ? "image/png" : "text/css; charset=utf-8",
+          "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+          "Referrer-Policy": "no-referrer"
+        });
+        res.end(req.method === "HEAD" ? undefined : content);
+        return;
+      }
       if (read && servePublic(req, res, url)) return;
       return json(res, 404, { error: "Endpoint or operator-provided dataset unavailable." }, req.method === "HEAD");
     } catch (error) {
@@ -202,7 +223,7 @@ function createServer({ dataDir, publicDir, allowRegistration = false,
       else res.destroy();
     }
   });
-  server.on("close", () => db.close());
+  server.on("close", () => { catalog.stop(); db.close(); });
   return server;
 }
 if (require.main === module) {
@@ -210,7 +231,10 @@ if (require.main === module) {
     dataDir: process.env.ARKV2_DATA_DIR || path.join(__dirname, "data"),
     publicDir: process.env.ARKV2_PUBLIC_DIR || path.join(__dirname, "public"),
     allowRegistration: process.env.ARKV2_ALLOW_REGISTRATION === "1",
-    version: process.env.ARKV2_APP_VERSION || "12.4.2"
+    version: process.env.ARKV2_APP_VERSION || "12.4.2",
+    gamesDir: process.env.ARKV2_GAMES_DIR || path.join(__dirname, "games"),
+    adminToken: process.env.ARKV2_ADMIN_TOKEN || "",
+    importOrigins: (process.env.ARKV2_IMPORT_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean)
   });
   server.listen(Number(process.env.PORT || 8787), process.env.HOST || "127.0.0.1", () => console.log("ArkV2 server ready."));
 }

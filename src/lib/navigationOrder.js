@@ -2,6 +2,7 @@ export const DEFAULT_NAVIGATION_ORDER = [
   "/",
   "/search",
   "/library",
+  "/server-catalog",
   "/downloads",
   "/debriddownloads",
   "/profile",

@@ -57,14 +57,19 @@ function registerStartupSmokeTest({
         document.querySelector('[data-arkv2-welcome-complete]')?.click();
         if (!(await waitFor(() => document.querySelector('a[href="#/services"], a[href="/services"]')))) return false;
         location.hash = '#/services';
-        return waitFor(() => document.querySelector('[data-arkv2-screen="services"]') &&
+        if (!(await waitFor(() => document.querySelector('[data-arkv2-screen="services"]') &&
           document.querySelector('[data-arkv2-service="cloudSaves"][data-service-state="planned"]') &&
           document.querySelector('[data-arkv2-service="achievements"][data-service-state="planned"]') &&
-          document.querySelector('[data-arkv2-service="organization"][data-service-state="available"]'));
+          document.querySelector('[data-arkv2-service="organization"][data-service-state="available"]') &&
+          document.querySelector('[data-arkv2-service="serverCatalog"][data-service-state="available"]')))) return false;
+        location.hash = '#/server-catalog';
+        return waitFor(() => document.querySelector('[data-arkv2-screen="server-catalog"]') &&
+          document.querySelector('[data-arkv2-catalog-signin]') &&
+          typeof window.electron?.arkCatalog?.start === 'function');
       })()`);
       finish(
         Boolean(servicesReady),
-        "first-run UI, bundled ArkV2 logo and Services page without a server"
+        "first-run UI, bundled ArkV2 logo and Services and server catalog pages without a server"
       );
     } catch (error) {
       finish(false, error.message);

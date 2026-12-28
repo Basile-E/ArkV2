@@ -22,6 +22,7 @@ const items = [
   { path: "/", labelKey: "common.home", icon: Home },
   { path: "/search", labelKey: "common.search", icon: Search },
   { path: "/library", labelKey: "common.library", icon: Library },
+  { path: "/server-catalog", labelKey: "arkCatalog.title", icon: Package },
   { path: "/downloads", labelKey: "common.downloads", icon: CircleArrowDown },
   {
     path: "/debriddownloads",

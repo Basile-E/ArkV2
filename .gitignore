@@ -44,7 +44,7 @@ build/icon.ico
 .million
 /src/translations/json
 exports.txt
-/server
+/server/games/
 
 # Debian-specific files
 /binaries/*/src/debian
@@ -77,3 +77,5 @@ __pycache__/
 # Self-hosted data and operator-provided assets
 /server/data/
 /server/public/
+/server/.env*
+/server/catalog.local.json

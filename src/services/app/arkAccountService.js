@@ -1,0 +1,24 @@
+import { useSyncExternalStore } from "react";
+import { API_URL } from "@/config/api";
+
+// A session belongs only to the configured ArkV2 origin and remains in memory.
+let currentSession = null;
+const listeners = new Set();
+const subscribe = callback => { listeners.add(callback); return () => listeners.delete(callback); };
+const getSession = () => currentSession;
+export function setArkSession(value) { currentSession = value; for (const listener of listeners) listener(); }
+export function useArkSession() { return useSyncExternalStore(subscribe, getSession); }
+export async function arkRequest(path, { method = "GET", data, token } = {}) {
+  const response = await fetch(API_URL + path, {
+    method,
+    headers: {
+      ...(data === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(token ? { Authorization: "Bearer " + token } : {})
+    },
+    body: data === undefined ? undefined : JSON.stringify(data),
+    redirect: "error", signal: AbortSignal.timeout(15000)
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "Server request failed.");
+  return result;
+}

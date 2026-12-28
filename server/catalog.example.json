@@ -1,0 +1,12 @@
+{
+  "games": [
+    {
+      "id": "my-game",
+      "title": "Mon jeu",
+      "file": "Mon jeu.zip",
+      "description": "Archive personnelle autorisée.",
+      "platform": "Windows",
+      "steamAppId": null
+    }
+  ]
+}

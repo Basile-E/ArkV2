@@ -1,4 +1,4 @@
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Cloud,
   Trophy,
@@ -19,6 +19,7 @@ import { useAppIcon } from "@/hooks/useAppIcon";
 
 const icons = {
   library: Library,
+  server: Server,
   cloud: Cloud,
   trophy: Trophy,
   refresh: RefreshCw,
@@ -87,6 +88,8 @@ export default function ArkServices() {
                 <p className="mt-3 text-xs text-muted-foreground">
                   {t("arkServices.plannedHint")}
                 </p>
+              ) : service.id === "serverCatalog" ? (
+                <Link to="/server-catalog" className="mt-3 inline-block text-sm font-medium text-primary hover:underline">{t("arkCatalog.open")}</Link>
               ) : (
                 <button
                   className="mt-3 text-sm font-medium text-primary hover:underline"

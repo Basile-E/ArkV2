@@ -189,6 +189,12 @@ const Navigation = memo(({ items }) => {
         color: "from-emerald-400 to-emerald-600",
       },
       {
+        path: "/server-catalog",
+        label: t("arkCatalog.title"),
+        icon: Package,
+        color: "from-cyan-400 to-cyan-600",
+      },
+      {
         path: "/downloads",
         label: t("common.downloads"),
         icon: CircleArrowDown,

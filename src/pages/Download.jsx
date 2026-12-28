@@ -58,7 +58,7 @@ import {
   notifyDownloadStart,
 } from "@/services/ascend/downloadSyncService";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Loader, Wine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -2219,10 +2219,15 @@ function PublicDownloadPage() {
               />
             )}
             <ProtonDbCard
-              steamAppId={steamData?.appid}
+              gameName={gameData.game}
+              steamAppId={steamData?.appid || gameData.steamAppId || gameData.steam_appid || gameData.appid}
               controllerSupport={steamData?.controller_support}
             />
-            <ArkServicePlaceholder service="remoteDownloads" />
+            <section className="space-y-2 rounded-xl bg-card p-5 shadow">
+              <h2 className="font-semibold">{t("arkCatalog.title")}</h2>
+              <p className="text-xs text-muted-foreground">{t("arkCatalog.subtitle")}</p>
+              <Link to={`/server-catalog?q=${encodeURIComponent(gameData.game || "")}`} className="inline-block text-sm font-medium text-primary hover:underline">{t("arkCatalog.open")}</Link>
+            </section>
             <ArkServicePlaceholder service="cloudSaves" />
           </aside>
 
