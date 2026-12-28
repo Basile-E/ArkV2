@@ -185,19 +185,18 @@ Les distributions ArkV2 ont désormais un tag de version indépendant : `v0.1.2-
 
 ### Publication locale dans GitHub Releases
 
-GitHub ne compile plus les releases. Sur chaque machine native, installe Node 24, Yarn Classic et GitHub CLI, puis depuis le même commit propre et déjà poussé sur GitHub :
+GitHub ne compile plus les releases. Le packager léger réutilise Electron officiel précompilé (version verrouillée dans yarn.lock, ZIP vérifié par SHA-256). Il compile seulement l'interface et assemble les ressources dans des ZIP. Python 3, Node 24, Yarn Classic et GitHub CLI authentifié sont nécessaires sur la machine de publication.
 
 ```bash
-gh auth login
 yarn install --frozen-lockfile
 yarn release:local
 ```
 
-macOS : compilation du client léger et archive ZIP Finder. Windows x64 : compilation du serveur portable EXE. Les deux machines publient sous le même tag commit/version avec SHA-256, en préversion de test. Il n'y a pas de test automatique ni d'écrasement d'un fichier existant. `yarn release:local --build-only` crée les fichiers sans les publier. Les tests restent disponibles manuellement. Aucun runner GitHub n'est utilisé pour construire ces paquets.
+Sur Linux, les deux cibles Windows x64 (serveur) et macOS ARM64 (client) peuvent être assemblées sans Electron Builder ni Wine. Pour macOS, il faut un outil de signature ad-hoc : codesign sur Mac ou rcodesign sur Linux, fourni via ARKV2_MAC_SIGNER. Le paquet n'est pas notarisé. Sur chaque plateforme native, la cible correspondante est utilisée par défaut. `--target=win32-x64`, `--target=darwin-arm64` ou `--target=darwin-x64` permet de choisir une cible. `--build-only` assemble sans publier ; `--upload-only` vérifie puis publie les archives existantes. Les archives sont sous dist/portable/<tag>/ avec leurs empreintes SHA-256. Aucun test ni build GitHub n'est déclenché. Les fonctions qui nécessitent les anciens helpers natifs demeurent indisponibles dans le client léger. Une vérification de démarrage sur chaque plateforme est nécessaire.
 
 ### Serveur Windows portable (recommandé sur un PC Windows x64)
 
-Dans [Releases ArkV2](https://github.com/Basile-E/ArkV2/releases), télécharge directement `ArkV2-Server-<tag>-Windows-x64.exe` et ouvre-le. C’est une application portable indépendante qui embarque Electron, Node, SQLite et le serveur. Aucun Docker, Rust, Python ni Node à installer sur le PC serveur. Le build de développement n’est pas signé avec un certificat Windows : SmartScreen peut afficher un avertissement.
+Dans [Releases ArkV2](https://github.com/Basile-E/ArkV2/releases), télécharge `ArkV2-Server-<tag>-Windows-x64.zip`, extrais tout le dossier et ouvre `ArkV2 Server.exe`. C’est une application portable indépendante qui embarque Electron, Node, SQLite et le serveur. Aucun Docker, Rust, Python ni Node à installer sur le PC serveur. Le build de développement n’est pas signé avec un certificat Windows : SmartScreen peut afficher un avertissement.
 
 Au premier lancement :
 - Le serveur ouvre sa propre fenêtre d’administration et génère une clé d’administration privée. La connexion à cette fenêtre locale est automatique.
