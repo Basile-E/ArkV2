@@ -44,7 +44,7 @@
       </div>
       <p id="error" role="alert"></p>
       <section class="panel">
-        <div class="section-title"><h2>Catalogue</h2><div class="actions"><input id="filter" type="search" placeholder="Rechercher un jeu…" aria-label="Rechercher un jeu"><button id="add-game">Ajouter un jeu</button></div></div>
+        <div class="section-title"><h2>Catalogue</h2><div class="actions"><input id="filter" type="search" placeholder="Rechercher un jeu…" aria-label="Rechercher un jeu"><button id="browse-sources" class="secondary">Sources</button><button id="add-game">Ajouter un jeu</button></div></div>
         <p>Les jeux sont détectés automatiquement dans les dossiers configurés. Tu peux aussi importer une archive.</p>
         <div class="table-wrap"><table><thead><tr><th>Jeu / fichier</th><th>Taille</th><th>Steam ID</th><th>État</th><th>Action</th></tr></thead><tbody id="games"></tbody></table></div>
       </section>
@@ -78,6 +78,17 @@
       </section>
     </section>
   </main>
+  <dialog id="sources-dialog" aria-labelledby="sources-title">
+    <div class="section-title"><h2 id="sources-title">Sources de jeux</h2><button class="secondary" id="sources-close">Fermer</button></div>
+    <p>Colle l’URL HTTPS d’un répertoire de sources ou d’un index Hydra, Ascendara ou ArkV2.</p>
+    <div class="actions"><input id="directory-url" type="url" aria-label="URL du répertoire ou de l’index" placeholder="https://…/sources.json">
+    <button id="sources-browse">Parcourir</button><button class="secondary" id="sources-add">Ajouter cet index</button></div>
+    <p id="directory-origins"></p>
+    <input id="sources-filter" type="search" aria-label="Filtrer les sources" placeholder="Nom, catégorie, plateforme ou hébergeur…">
+    <p role="status" id="sources-message"></p>
+    <div id="sources-grid"></div>
+    <p>Les avis proviennent du répertoire ou de la source. Ils ne garantissent pas la sécurité des fichiers. Les imports exigent un lien HTTPS autorisé, la taille exacte et un SHA-256.</p>
+  </dialog>
   <dialog id="game-editor">
     <form id="game-form" class="editor-form">
       <header class="editor-heading"><div><h2 id="editor-title">Ajouter un jeu</h2><p id="editor-subtitle">Importe ton archive et renseigne les informations du jeu.</p></div><button id="close-editor" type="button" class="secondary close-button" aria-label="Fermer">×</button></header>
