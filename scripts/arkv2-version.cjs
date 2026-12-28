@@ -2,8 +2,8 @@
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const ROOT = path.resolve(__dirname, "..");
-const { version } = require("../server/version.json");
-function resolveVersion({ env = process.env, root = ROOT } = {}) {
+const { version: projectVersion } = require("../server/version.json");
+function resolveVersion({ env = process.env, root = ROOT, version = projectVersion } = {}) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error("Invalid ArkV2 release version.");
   let revision = typeof env.GITHUB_SHA === "string" && /^[a-f0-9]{7,40}$/i.test(env.GITHUB_SHA) ? env.GITHUB_SHA.toLowerCase() : "";
   let dirty = false;

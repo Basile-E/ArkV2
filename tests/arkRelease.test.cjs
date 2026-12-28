@@ -27,6 +27,7 @@ function fakeGit({ tagSha = null, hasPrevious = true } = {}) {
     calls.push(args);
     if (args[0] === "rev-parse" && args[1] === "HEAD") return sha;
     if (args[0] === "rev-parse") { if (!tagSha) throw Error("unknown tag"); return tagSha; }
+    if (args[0] === "show") { assert.equal(args[1],sha+":server/version.json"); return JSON.stringify(require("../server/version.json")); }
     if (args[0] === "describe") { if (!hasPrevious) throw Error("no previous release"); return previous; }
     if (args[0] === "log") return "- Add LAN connection (01234567)\n- Release workflow (abcdef01)";
     throw Error("Unexpected git call: " + args.join(" "));
@@ -90,6 +91,8 @@ test("changelog starts at previous ArkV2 tag, first publication is bounded", t =
   let notes = releaseNotes({ tag, sha, assets, git: g.git, runUrl: "https://github.com/" + repo + "/actions/runs/123" });
   assert.match(notes, /Modifications depuis v0.1.0-abcdef01/);
   assert.match(notes, /Add LAN connection/);
+  assert.match(notes, /ne teste pas le démarrage/);
+  assert.match(releaseNotes({tag,sha,assets,git:g.git,tested:true}),/réussi les tests/);
   assert.match(notes, /actions\/runs\/123/);
   assert.ok(g.calls.find(call => call[0] === "log").includes(previous + ".." + sha));
   const first = fakeGit({hasPrevious:false});

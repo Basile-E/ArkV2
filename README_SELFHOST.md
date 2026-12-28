@@ -31,7 +31,7 @@ TAG="$(node scripts/arkv2-version.cjs)"
 open "$(find "dist/desktop/$TAG" -type d -name "ArkV2-$TAG.app" -print -quit)"
 ```
 
-Pour produire aussi un installateur DMG : `yarn dist-mac-app --dmg`. Le paquet ad-hoc est destiné au développement local, sans notarisation Apple. Déplacer `ArkV2-v0.1.1-<commit>.app` dans Applications pour la lancer depuis Finder sans terminal, Vite ou serveur. La configuration du serveur distant reste facultative. Ce paquet **n'inclut pas les helpers natifs historiques** de téléchargement/installation, notifications avancées, traduction, rapports de crash, suivi des succès et Highball ; pour ces fonctions, compiler le paquet complet. Les versions distribuées sont disponibles dans [Releases ArkV2](https://github.com/Basile-E/ArkV2/releases), après réussite des builds et des tests macOS et Windows. Les artifacts du workflow restent disponibles pour le diagnostic ou un build individuel.
+Pour produire aussi un installateur DMG : `yarn dist-mac-app --dmg`. Le paquet ad-hoc est destiné au développement local, sans notarisation Apple. Déplacer `ArkV2-v0.1.1-<commit>.app` dans Applications pour la lancer depuis Finder sans terminal, Vite ou serveur. La configuration du serveur distant reste facultative. Ce paquet **n'inclut pas les helpers natifs historiques** de téléchargement/installation, notifications avancées, traduction, rapports de crash, suivi des succès et Highball ; pour ces fonctions, compiler le paquet complet. Les versions distribuées sont disponibles dans [Releases ArkV2](https://github.com/Basile-E/ArkV2/releases), après réussite des compilations macOS et Windows. Les artifacts du workflow restent disponibles pour le diagnostic ou un build individuel.
 
 ### Paquet complet
 
@@ -185,14 +185,14 @@ Les distributions ArkV2 ont désormais un tag de version indépendant : `v0.1.1-
 
 ### Publication automatique dans GitHub Releases
 
-Chaque push sur `arkv2/selfhost-migration` déclenche le workflow **ArkV2 desktop client and Windows server**. Lorsque les deux builds et leurs tests natifs ont réussi, le job **Publish ArkV2 GitHub Release** publie une release identifiée par le tag exact du commit testé, avec :
+Chaque push sur `arkv2/selfhost-migration` déclenche le workflow **ArkV2 desktop client and Windows server**. Lorsque les deux compilations ont réussi, le job **Publish ArkV2 GitHub Release** publie une release identifiée par le tag exact du commit compilé, avec :
 
 - le ZIP macOS versionné, contenant l’application Finder ;
 - l’exécutable Windows x64 portable versionné ;
 - `SHA256SUMS.txt`, pour vérifier l’intégrité des deux téléchargements ;
 - un changelog automatique des commits depuis le précédent tag ArkV2 (ou les 20 commits récents maximum pour la première publication).
 
-Retrouve les téléchargements et l’historique dans [Releases ArkV2](https://github.com/Basile-E/ArkV2/releases). Les fichiers sont attachés directement à la release, sans l’enveloppe ZIP des artifacts GitHub. Les artifacts de build restent disponibles pendant 14 jours ; les releases ne sont pas supprimées automatiquement. Un build incomplet ne crée pas de release publique : le job de publication prépare d’abord un brouillon, vérifie la présence des trois fichiers et ne publie qu’après leur transfert. Un rerun peut reprendre un brouillon, mais ne modifie pas une release publiée. Le job seul dispose de l’autorisation GitHub `contents: write` ; il utilise le jeton éphémère Actions, sans clé externe.
+Retrouve les téléchargements et l’historique dans [Releases ArkV2](https://github.com/Basile-E/ArkV2/releases). Les fichiers sont attachés directement à la release, sans l’enveloppe ZIP des artifacts GitHub. Les artifacts de build restent disponibles pendant 14 jours ; les releases ne sont pas supprimées automatiquement. Pour accélérer les distributions, les suites de tests et les tests de démarrage natifs ne bloquent plus les builds. Les tests restent disponibles manuellement (`yarn test:startup`, `yarn test:server-admin`, `node --test tests/arkRelease.test.cjs`). La publication exige uniquement les deux compilations réussies et l’intégrité des fichiers : un build incomplet ne crée pas de release publique, le job prépare d’abord un brouillon et le publie après transfert des trois fichiers. Les dépendances Yarn sont mises en cache pour les builds suivants. Un rerun peut reprendre un brouillon, mais ne modifie pas une release publiée. Les jobs de publication seuls disposent de l’autorisation GitHub `contents: write` ; ils utilisent le jeton éphémère Actions, sans clé externe. Les versions rapides ne garantissent pas que le lancement a été testé : teste l’application après téléchargement.
 
 ### Serveur Windows portable (recommandé sur un PC Windows x64)
 

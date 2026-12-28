@@ -1,5 +1,5 @@
 "use strict";
-// Publish the two tested desktop artifacts as one GitHub Release.
+// Publish the two compiled desktop artifacts as one GitHub Release.
 // This script uses the runner's short-lived GITHUB_TOKEN via gh. It never writes
 // to the repository working tree or changes an already published release.
 const fs = require("node:fs");
@@ -57,7 +57,7 @@ function safeGitTag(git, tag) {
   try { return git(["rev-parse", "--verify", "refs/tags/" + tag + "^{commit}"]); }
   catch { return null; }
 }
-function releaseNotes({ tag, sha, assets, git = gitCommand, runUrl }) {
+function releaseNotes({ tag, sha, assets, git = gitCommand, runUrl, tested = false }) {
   let previous = "";
   try {
     const candidate = git(["describe", "--tags", "--first-parent", "--abbrev=0", "--match", TAG_GLOB, sha + "^"]);
@@ -67,7 +67,9 @@ function releaseNotes({ tag, sha, assets, git = gitCommand, runUrl }) {
   return [
     "# ArkV2 " + tag,
     "",
-    "Les deux applications ont passé les tests et les vérifications de démarrage natif dans GitHub Actions.",
+    tested
+      ? "Ces deux applications proviennent d’un build antérieur ayant réussi les tests et les vérifications de démarrage natif dans GitHub Actions."
+      : "Les deux applications ont été compilées dans GitHub Actions. Cette distribution rapide ne teste pas le démarrage des exécutables avant publication.",
     "",
     "## Télécharger",
     "- **macOS** : " + assets[0].name + " — décompresse le ZIP et ouvre l’application .app.",
@@ -80,7 +82,7 @@ function releaseNotes({ tag, sha, assets, git = gitCommand, runUrl }) {
     changes || "- Aucun nouveau commit.",
     "",
     "Commit : " + sha,
-    ...(runUrl ? ["Build et tests : " + runUrl] : []),
+    ...(runUrl ? ["Build source : " + runUrl] : []),
     ""
   ].join("\n");
 }
@@ -100,10 +102,13 @@ function checkState(release, tag, sha, assets, { complete = false, compareSize =
   }
   if (complete && seen.size !== expected.size) throw Error("Release is missing one or more files.");
 }
-async function publishRelease({ root, sha, repo, gh = defaultGh, git = gitCommand, runUrl }) {
+async function publishRelease({ root, sha, repo, gh = defaultGh, git = gitCommand, runUrl, tested = false }) {
   if (repo !== TARGET_REPO || !COMMIT_PATTERN.test(sha) || git(["rev-parse", "HEAD"]) !== sha)
     throw Error("Release must target the exact checked-out ArkV2 commit.");
-  const { tag } = resolveVersion({ env: { GITHUB_SHA: sha } });
+  // The source may be an older checked-out version when importing an existing build.
+  const version = JSON.parse(git(["show", sha + ":server/version.json"])).version;
+  if (typeof version !== "string" || !/^\d+\.\d+\.\d+$/.test(version)) throw Error("Source commit has no valid ArkV2 version.");
+  const { tag } = resolveVersion({ env: { GITHUB_SHA: sha }, version });
   const assets = collectAssets(root, tag);
   assets.push(await writeChecksums(root, assets));
   const tagSha = safeGitTag(git, tag);
@@ -126,7 +131,7 @@ async function publishRelease({ root, sha, repo, gh = defaultGh, git = gitComman
   }
 
   const notesFile = path.join(root, "release-notes.md");
-  fs.writeFileSync(notesFile, releaseNotes({ tag, sha, assets, git, runUrl }));
+  fs.writeFileSync(notesFile, releaseNotes({ tag, sha, assets, git, runUrl, tested }));
   if (!release) {
     runGh(["release", "create", tag, "--draft", "--target", sha, "--title", "ArkV2 " + tag, "--notes-file", notesFile]);
     release = view();
@@ -142,12 +147,14 @@ async function publishRelease({ root, sha, repo, gh = defaultGh, git = gitComman
 }
 if (require.main === module) {
   const root = path.resolve(process.argv[2] || "");
-  const repo = process.env.GITHUB_REPOSITORY, sha = process.env.GITHUB_SHA;
-  const runUrl = process.env.GITHUB_RUN_ID ? "https://github.com/" + repo + "/actions/runs/" + process.env.GITHUB_RUN_ID : undefined;
+  const repo = process.env.GITHUB_REPOSITORY, sha = process.env.ARKV2_RELEASE_SOURCE_SHA || process.env.GITHUB_SHA;
+  const sourceRun = process.env.ARKV2_RELEASE_SOURCE_RUN_ID || process.env.GITHUB_RUN_ID;
+  const runUrl = sourceRun ? "https://github.com/" + repo + "/actions/runs/" + sourceRun : undefined;
+  const tested = process.env.ARKV2_RELEASE_TESTED === "1";
   if (!process.argv[2] || process.env.GITHUB_REF !== "refs/heads/arkv2/selfhost-migration") {
     console.error("ArkV2 releases are published only by the self-host migration branch workflow.");
     process.exitCode = 1;
-  } else publishRelease({ root, sha, repo, runUrl }).then(result => {
+  } else publishRelease({ root, sha, repo, runUrl, tested }).then(result => {
     console.log((result.alreadyPublished ? "Release already published: " : "Published release: ") + "https://github.com/" + repo + "/releases/tag/" + result.tag);
   }).catch(error => { console.error(error.message); process.exitCode = 1; });
 }

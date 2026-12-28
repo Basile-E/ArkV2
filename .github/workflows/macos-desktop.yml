@@ -23,29 +23,16 @@ jobs:
         with:
           node-version: '24'
       - run: npm install --global yarn@1.22.22
-      - run: yarn install --frozen-lockfile
-      - run: yarn test:startup
-      - run: yarn test:server-admin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: yarn
+          cache-dependency-path: yarn.lock
+      - run: yarn install --frozen-lockfile --prefer-offline
       - name: Determine release tag
         shell: bash
         run: echo "ARKV2_RELEASE_TAG=$(node scripts/arkv2-version.cjs)" >> "$GITHUB_ENV"
       - run: yarn dist-mac-app
-      - name: Smoke test native app without a backend
-        timeout-minutes: 4
-        shell: bash
-        run: |
-          set -euo pipefail
-          APP="$(find "dist/desktop/$ARKV2_RELEASE_TAG" -type d -name "ArkV2-$ARKV2_RELEASE_TAG.app" -print -quit)"
-          test -n "$APP"
-          codesign --verify --deep --strict "$APP"
-          cmp src/public/icon.png "$APP/Contents/Resources/icon.png"
-          ICON="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$APP/Contents/Info.plist")"
-          test -s "$APP/Contents/Resources/$ICON"
-          mkdir -p "$RUNNER_TEMP/arkv2-smoke-home"
-          export ARKV2_SMOKE_PROFILE="$RUNNER_TEMP/arkv2-smoke-home"
-          export HOME="$ARKV2_SMOKE_PROFILE"
-          export ARKV2_SERVER_URL=http://127.0.0.1:8787
-          "$APP/Contents/MacOS/ArkV2" --arkv2-smoke-test --safe-mode
       - name: Archive Finder application
         shell: bash
         run: |
@@ -75,29 +62,18 @@ jobs:
         with:
           node-version: '24'
       - run: npm install --global yarn@1.22.22
-      - run: yarn install --frozen-lockfile
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: yarn
+          cache-dependency-path: yarn.lock
+      - run: yarn install --frozen-lockfile --prefer-offline
       - name: Determine release tag
         shell: pwsh
         run: |
           $tag = node scripts/arkv2-version.cjs
           "ARKV2_RELEASE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-      - name: Test server administration and packaging
-        run: node --test tests/arkAdmin.test.cjs tests/arkPackaging.test.cjs tests/arkLan.test.cjs
       - run: yarn dist-server-win
-      - name: Smoke test native server window, upload and edit
-        shell: pwsh
-        timeout-minutes: 4
-        run: |
-          $root = "dist/server-desktop/$env:ARKV2_RELEASE_TAG"
-          $exe = Get-ChildItem -Path $root -Recurse -Filter "ArkV2 Server.exe" | Where-Object { $_.DirectoryName -like '*win-unpacked*' } | Select-Object -First 1
-          if (-not $exe) { throw "Unpacked server executable missing" }
-          $env:ARKV2_SERVER_SMOKE_PROFILE = Join-Path $env:RUNNER_TEMP "arkv2-server-smoke"
-          New-Item -ItemType Directory -Force $env:ARKV2_SERVER_SMOKE_PROFILE | Out-Null
-          $p = Start-Process -FilePath $exe.FullName -ArgumentList "--ark-server-smoke" -PassThru
-          if (-not $p.WaitForExit(150000)) { Stop-Process -Id $p.Id -Force; throw "Native server smoke timeout" }
-          $marker = Join-Path $env:ARKV2_SERVER_SMOKE_PROFILE "smoke-result.txt"
-          if (Test-Path $marker) { Get-Content $marker }
-          if ($p.ExitCode -ne 0 -or -not (Test-Path $marker) -or -not ((Get-Content $marker -Raw).StartsWith("PASS:"))) { throw "Native server smoke failed" }
       - uses: actions/upload-artifact@v4
         with:
           name: ArkV2-Server-Windows-${{ env.ARKV2_RELEASE_TAG }}
@@ -108,8 +84,8 @@ jobs:
 
   publish-release:
     name: Publish ArkV2 GitHub Release
-    needs: [macos-desktop, windows-server]
-    if: github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/arkv2/selfhost-migration'
+    needs: [macos-desktop, windows-server, import-existing-release]
+    if: always() && !cancelled() && needs.macos-desktop.result == 'success' && needs.windows-server.result == 'success' && github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/arkv2/selfhost-migration'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -122,16 +98,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Validate release publication logic
-        run: node --test tests/arkRelease.test.cjs
       - name: Determine release tag
         run: echo "ARKV2_RELEASE_TAG=$(node scripts/arkv2-version.cjs)" >> "$GITHUB_ENV"
-      - name: Download verified macOS package
+      - name: Download compiled macOS package
         uses: actions/download-artifact@v4
         with:
           name: ArkV2-macOS-${{ env.ARKV2_RELEASE_TAG }}
           path: release-files/macos
-      - name: Download verified Windows server executable
+      - name: Download compiled Windows server executable
         uses: actions/download-artifact@v4
         with:
           name: ArkV2-Server-Windows-${{ env.ARKV2_RELEASE_TAG }}
@@ -140,3 +114,50 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/publish-arkv2-release.cjs release-files
+
+
+  import-existing-release:
+    name: Import existing ArkV2 binaries
+    # One-time migration of the last successful paired build, without rebuilding.
+    # A retry of this run is safe; subsequent pushes skip the import.
+    if: github.event_name == 'push' && github.event.before == 'a8732184c846fab451afeed6069161e68b7b02d9' && github.repository == 'Basile-E/ArkV2' && github.ref == 'refs/heads/arkv2/selfhost-migration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      SOURCE_RUN: '52341030868'
+      SOURCE_SHA: f62df685e93d9914c788081e64381feb06bceb4c
+      SOURCE_TAG: v0.1.1-f62df685
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Download existing successful build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Never publish files from an unsuccessful or different source commit.
+          actual="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" --jq '[.head_sha,.conclusion,.head_branch] | @tsv')"
+          expected="$(printf '%s\tsuccess\tarkv2/selfhost-migration' "$SOURCE_SHA")"
+          test "$actual" = "$expected"
+          git worktree add --detach "$RUNNER_TEMP/arkv2-release-source" "$SOURCE_SHA"
+          test "$(cd "$RUNNER_TEMP/arkv2-release-source" && GITHUB_SHA="$SOURCE_SHA" node scripts/arkv2-version.cjs)" = "$SOURCE_TAG"
+          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --name "ArkV2-macOS-$SOURCE_TAG" --dir "$RUNNER_TEMP/arkv2-release-files/macos"
+          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --name "ArkV2-Server-Windows-$SOURCE_TAG" --dir "$RUNNER_TEMP/arkv2-release-files/windows"
+      - name: Publish existing version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/arkv2-release-source"
+          ARKV2_RELEASE_SOURCE_SHA="$SOURCE_SHA" ARKV2_RELEASE_SOURCE_RUN_ID="$SOURCE_RUN" ARKV2_RELEASE_TESTED=1 \
+            node "$GITHUB_WORKSPACE/scripts/publish-arkv2-release.cjs" "$RUNNER_TEMP/arkv2-release-files"
