@@ -228,7 +228,7 @@ Object.assign(fr.arkServices, {
 en.download = { protondb: { noAppId: "No exact Steam match found. Enter the Steam App ID to look up this game.", loading: "Loading community and Steam Deck ratings…", unavailable: "Compatibility data unavailable. Open ProtonDB to check directly.", lookup: "Look up" } };
 fr.download = { protondb: { deck: "Deck", noAppId: "Aucune correspondance Steam exacte. Renseigne le Steam App ID pour consulter les notes.", loading: "Chargement des notes de la communauté et du Steam Deck…", unavailable: "Données de compatibilité indisponibles. Consulte ProtonDB directement.", lookup: "Rechercher" } };
 en.arkCatalog = {
-  guest: "Guest access", title: "Server catalog", subtitle: "Games stored or prepared on your personal ArkV2 server.", open: "Open server catalog",
+  guest: "Guest access", title: "Server catalog", subtitle: "Games already stored on your ArkV2 server.", open: "Open server catalog",
   admin: "Server administration", refresh: "Refresh", connectTitle: "Connect to your ArkV2 server",
   connectDescription: "Configure the server address in Services. No account is needed.",
   connect: "Configure server", count: "{{count}} games", readyCount: "available", search: "Search server games…",
@@ -239,7 +239,7 @@ en.arkCatalog = {
   state: { available: "Available", onDemand: "On demand", missing: "Missing", queued: "Queued", preparing: "Preparing on server", ready: "Ready on server", downloading: "Downloading", complete: "Complete", failed: "Failed", cancelled: "Cancelled" }
 };
 fr.arkCatalog = {
-  guest: "Accès sans compte", title: "Catalogue serveur", subtitle: "Jeux stockés ou préparés sur ton serveur ArkV2 personnel.", open: "Ouvrir le catalogue serveur",
+  guest: "Accès sans compte", title: "Catalogue serveur", subtitle: "Jeux déjà présents sur ton serveur ArkV2.", open: "Ouvrir le catalogue serveur",
   admin: "Administration serveur", refresh: "Actualiser", connectTitle: "Connecte-toi à ton serveur ArkV2",
   connectDescription: "Configure l’adresse du serveur dans Services. Aucun compte requis.",
   connect: "Configurer le serveur", count: "{{count}} jeux", readyCount: "disponibles", search: "Rechercher un jeu serveur…",

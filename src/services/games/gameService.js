@@ -1,4 +1,3 @@
-import { arkRequest } from "@/services/app/arkAccountService";
 import { sanitizeText } from "@/lib/utils";
 import { SEAMLESS_PROVIDERS } from "@/config/providers";
 import { API_URL } from "@/config/api";
@@ -310,24 +309,32 @@ const gameService = {
   },
 
   async _loadCachedData() {
-    if(memoryCache.metadata?.arkServer===API_URL && Date.now()-memoryCache.timestamp<30000)
+    if(memoryCache.games && memoryCache.metadata?.discovery && Date.now()-memoryCache.timestamp<CACHE_DURATION)
       return {games:memoryCache.games,metadata:memoryCache.metadata};
-    try {
-      const result=await arkRequest("/ark/v1/catalog");
-      const games=result.games.map(g=>({
-        game:g.title,name:g.title,gameID:g.id,arkServerId:g.id,steamAppId:g.steamAppId,
-        description:g.description,platform:g.platform,category:g.categories||[],version:g.version||null,
-        size:g.bytes?Math.ceil(g.bytes/1048576)+" MB":null,customSource:g.indexName||"ArkV2",
-        imgID:null,download_links:{},weight:null,online:false,dlc:false,arkState:g.state
-      }));
-      sourceEntryGroups=new Map();
-      const data={games,metadata:{arkServer:API_URL,source:"ArkV2",customSource:true,games:games.length,getDate:new Date().toISOString()}};
-      await this.updateCache(data);
-      return data;
-    } catch (error) {
-      if(memoryCache.metadata?.arkServer===API_URL)return {games:memoryCache.games,metadata:{...memoryCache.metadata,error:error.message}};
-      return {games:[],metadata:{source:"ArkV2",games:0,error:error.message}};
+    const settings=await window.electron.getSettings();
+    const fallback=await window.electron.getDefaultLocalIndexPath();
+    const paths=[...new Set([settings?.localIndex,fallback].filter(Boolean))];
+    const blocked=new Set(settings?.blacklistIDs||[]);
+    async function read(service){
+      for(const path of paths){
+        const result=await service.fetchDataFromLocalIndex(path).catch(()=>null);
+        if(!result?.games?.length)continue;
+        // Cards keep the original metadata and artwork. Only the server resolves downloads.
+        const games=result.games.filter(g=>!blocked.has(g.gameID)).map(g=>({...g,download_links:{},dirlink:null,arkDiscovery:true}));
+        const data={games,metadata:{...result.metadata,discovery:true,games:games.length}};
+        sourceEntryGroups=new Map();
+        await service.updateCache(data,true,path);
+        return data;
+      }
     }
+    const local=await read(this);
+    if(local)return local;
+    // On a fresh install use the existing server-provided /json/v2/games feed.
+    if(!this.indexBootstrap){
+      this.indexBootstrap=window.electron.syncCommunityIndex().catch(()=>null);
+    }
+    await this.indexBootstrap;
+    return (await read(this))||{games:[],metadata:{local:true,games:0,error:"Index de découverte absent. Configure le fichier ascendara_games.json ou le flux /json/v2/games."}};
   },
 
   async fetchDataFromLocalIndex(localIndexPath) {

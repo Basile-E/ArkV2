@@ -22,6 +22,7 @@ function renderGames() {
     cell(row, size(game.bytes)); cell(row, game.steamAppId || "—"); cell(row, badge(game.state));
     const action = cell(row, "");
     if (game.indexName) {action.textContent=game.state==="missing"?"Fiche seule":"Source synchronisée"; continue;}
+    if(game.imported){ action.textContent="Importé"; continue; }
     if (game.discovered) { if (!action.children.length) action.textContent="Détecté automatiquement"; continue; }
     const edit = document.createElement("button"); edit.type = "button"; edit.className = "secondary action-button"; edit.textContent = "Modifier";
     edit.addEventListener("click", async () => {
@@ -59,7 +60,18 @@ async function refresh() {
     catalog = data.games;
     allowedOrigins = data.importOrigins || [];
     $("available").textContent = data.games.filter(g => g.state === "available").length;
-    $("ondemand").textContent = data.games.filter(g => g.state === "onDemand").length;
+    const stats=data.sourceStats;
+    $("ondemand").textContent=stats.total.toLocaleString("fr-FR");
+    const rows=$("index-rows");
+    rows.replaceChildren();
+    const activeSources=stats.sources.filter(s=>s.active);
+    const count=activeSources.reduce((n,s)=>n+s.count,0);
+    $("index-totals").textContent=activeSources.length+" sources actives · "+count.toLocaleString("fr-FR")+" entrées · "+stats.total.toLocaleString("fr-FR")+" jeux après regroupement par titre";
+    for(const s of stats.sources){
+      const row=rows.insertRow();
+      cell(row,s.name);cell(row,s.count.toLocaleString("fr-FR"));cell(row,s.active?s.ready:"Désactivée");cell(row,new Date(s.updated).toLocaleString("fr-FR"));
+    }
+    if(!stats.sources.length)empty(rows,4,"Aucune source ajoutée.");
     $("active").textContent = data.jobs.filter(j => ["queued","preparing"].includes(j.state) || j.transferState === "sending").length;
     renderGames(); renderJobs(data.jobs); $("error").textContent = ""; $("connection").textContent = data.scanning ? "Analyse en cours…" : "Connecté";
     $("login").hidden = true; $("dashboard").hidden = false; $("token").value = "";

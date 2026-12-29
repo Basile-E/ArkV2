@@ -113,7 +113,7 @@ export default function ArkServerCatalog() {
           <div><h1 className="text-3xl font-semibold tracking-tight">{t("arkCatalog.title")}</h1><p className="mt-1 text-sm text-muted-foreground">{t("arkCatalog.subtitle")}</p></div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" asChild><Link to="/sources">Hydra Library</Link></Button>
+          <Button variant="outline" asChild><Link to="/sources">Sources</Link></Button>
           <Button variant="outline" asChild><Link to="/services?service=serverCatalog">{t("arkCatalog.connect")}</Link></Button>
           {token && <Button variant="outline" onClick={reload} disabled={loading}><RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />{t("arkCatalog.refresh")}</Button>}
         </div>

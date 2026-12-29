@@ -228,10 +228,6 @@ const BigPicture = lazyPage(pageLoaders.bigPicture);
 // Keep every entry point to a game's download page subject to the same Options
 // restriction, including profile menus and saved links that bypass Navigation.
 const GuardedDownloadPage = ({ gameKey }) => {
-  const serverID=useLocation().state?.gameData?.arkServerId;
-  return serverID?<Navigate replace to={"/server-catalog?game="+encodeURIComponent(serverID)}/>:<LegacyDownloadPage gameKey={gameKey}/>;
-};
-const LegacyDownloadPage = ({gameKey})=>{
   const { settings } = useSettings();
   const { t } = useTranslation();
   const navigate = useNavigate();

@@ -1,3 +1,4 @@
+import ArkServerDownload from "@/components/ArkServerDownload";
 import GameReviews from "@/components/GameReviews";
 import PrivateGameDetails from "@/components/download/PrivateGameDetails";
 import ArkServicePlaceholder from "@/components/ArkServicePlaceholder";
@@ -630,7 +631,7 @@ function PublicDownloadPage() {
   useEffect(() => {
     const startSeamlessDownload = async () => {
       if (
-        state?.autoStart &&
+        !gameData?.arkDiscovery && state?.autoStart &&
         gameData?.download_links &&
         !isStartingDownload &&
         !autoStartProcessed.current
@@ -2136,6 +2137,7 @@ function PublicDownloadPage() {
                 <HighballCompatibility compat={macCompat} />
               </section>
             )}
+            {gameData.arkDiscovery ? <ArkServerDownload key={gameData.gameID||gameData.game} game={gameData}/> : <>
             <SourceSwitcher
               entries={sourceEntries}
               current={selectedSourceEntry || gameData}
@@ -2202,6 +2204,7 @@ function PublicDownloadPage() {
                 }
               }}
             />
+            </>}
             <SystemRequirements
               minReqs={gameData.minReqs}
               gameName={gameData.game}
@@ -2223,11 +2226,11 @@ function PublicDownloadPage() {
               steamAppId={steamData?.appid || gameData.steamAppId || gameData.steam_appid || gameData.appid}
               controllerSupport={steamData?.controller_support}
             />
-            <section className="space-y-2 rounded-xl bg-card p-5 shadow">
+            {!gameData.arkDiscovery && <section className="space-y-2 rounded-xl bg-card p-5 shadow">
               <h2 className="font-semibold">{t("arkCatalog.title")}</h2>
               <p className="text-xs text-muted-foreground">{t("arkCatalog.subtitle")}</p>
               <Link to={`/server-catalog?q=${encodeURIComponent(gameData.game || "")}`} className="inline-block text-sm font-medium text-primary hover:underline">{t("arkCatalog.open")}</Link>
-            </section>
+            </section>}
             <ArkServicePlaceholder service="cloudSaves" />
           </aside>
 

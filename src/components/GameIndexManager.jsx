@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Database, RefreshCw, Search, ArrowUpRight } from "lucide-react";
 import { arkRequest } from "@/services/app/arkAccountService";
@@ -20,12 +20,12 @@ export default function GameIndexManager({ view = "index", onBack }) {
     let active = true;
     setLoading(true);
     setError("");
-    arkRequest(tab === "index" ? "/ark/v1/catalog" : "/ark/v1/directory")
+    arkRequest(tab === "index" ? "/ark/v1/sources/stats" : "/ark/v1/directory")
       .then((data) => {
         if (active) {
           if (tab === "index") {
-            setGames(data.games);
-            setTotal(data.total ?? data.games.length);
+            setGames(data.sources);
+            setTotal(data.total);
           } else setDirectory(data);
         }
       })
@@ -39,19 +39,7 @@ export default function GameIndexManager({ view = "index", onBack }) {
       active = false;
     };
   }, [tab, revision]);
-  const grouped = useMemo(() => {
-    const map = new Map();
-    for (const g of games) {
-      const name = g.indexName || "Bibliothèque du serveur";
-      if (!map.has(name))
-        map.set(name, { name, total: 0, ready: 0, remote: 0 });
-      const row = map.get(name);
-      row.total++;
-      if (g.state === "available") row.ready++;
-      if (g.state === "onDemand") row.remote++;
-    }
-    return [...map.values()];
-  }, [games]);
+  const grouped = games;
   const cards = directory?.directory || [];
   const results = cards.filter(
     (s) =>
@@ -80,7 +68,7 @@ export default function GameIndexManager({ view = "index", onBack }) {
         <div>
           <h2 className="flex items-center gap-2 text-xl font-semibold">
             <Database className="text-primary" size={20} />
-            Index du serveur ArkV2
+            Sources du serveur ArkV2
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">{API_URL}</p>
         </div>
@@ -102,7 +90,7 @@ export default function GameIndexManager({ view = "index", onBack }) {
       </header>
       <div className="flex flex-wrap gap-2">
         {[
-          ["index", "Mon index"],
+          ["index", "Sources actives"],
           ["directory", "Hydra Library"],
         ].map(([key, title]) => (
           <Button
@@ -126,13 +114,10 @@ export default function GameIndexManager({ view = "index", onBack }) {
         <>
           <div className="rounded-xl border bg-card p-5">
             <div className="text-3xl font-semibold">
-              {total} jeux
-              {total > games.length
-                ? " · résumé des " + games.length + " premiers"
-                : ""}
+              {total.toLocaleString("fr-FR")} jeux indexés uniques
             </div>
             <p className="my-3 text-sm text-muted-foreground">
-              Le serveur regroupe les jeux locaux et les sources synchronisées.
+              Les sources indiquent quels jeux le serveur peut importer. Le catalogue local réunit les fichiers déjà présents.
             </p>
             <Button asChild>
               <Link to="/server-catalog">
@@ -142,13 +127,12 @@ export default function GameIndexManager({ view = "index", onBack }) {
           </div>
           {grouped.map((g) => (
             <div
-              key={g.name}
+              key={g.id}
               className="flex flex-wrap justify-between gap-2 border-b pb-3"
             >
               <strong>{g.name}</strong>
               <span className="text-sm text-muted-foreground">
-                {g.ready} disponibles · {g.remote} à importer ·{" "}
-                {g.total - g.ready - g.remote} indisponibles
+                {g.count} fiches · {g.active?g.ready+" importables":"Désactivée"}
               </span>
             </div>
           ))}
@@ -156,7 +140,7 @@ export default function GameIndexManager({ view = "index", onBack }) {
       ) : (
         <>
           <p className="text-sm text-muted-foreground">
-            Pour ajouter une source, ouvre Catalogue → Sources sur ArkV2 Server.
+            Pour ajouter une source, ouvre Sources de téléchargement sur ArkV2 Server.
             Les avis proviennent du répertoire et ne garantissent pas la
             sécurité des fichiers.
           </p>

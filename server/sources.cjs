@@ -488,6 +488,10 @@ function createSources({
   }, 1800000);
   timer.unref();
   signal.addEventListener("abort", () => clearInterval(timer), { once: true });
-  return { entries, action, publicLibrary: () => library(true) };
+  function stats(){
+    return Array.from(cache,([url,s])=>({id:hash(url),name:s.meta.name,count:s.games.length,
+      ready:s.meta.ready,updated:s.updated,active:!!(allowed(url)||s.library)}));
+  }
+  return { entries, action, stats, publicLibrary: () => library(true) };
 }
 module.exports = { createSources };

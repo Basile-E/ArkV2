@@ -39,12 +39,17 @@
       </section>
       <div class="stats">
         <div class="panel"><span>Jeux disponibles</span><strong id="available">—</strong></div>
-        <div class="panel"><span>Imports distants</span><strong id="ondemand">—</strong></div>
+        <div class="panel"><span>Jeux indexés uniques</span><strong id="ondemand">—</strong></div>
         <div class="panel"><span>Demandes actives</span><strong id="active">—</strong></div>
       </div>
       <p id="error" role="alert"></p>
+      <section class="panel" id="source-summary">
+        <div class="section-title"><h2>Sources de téléchargement</h2><button id="browse-sources">Ajouter ou gérer les sources</button></div>
+        <p id="index-totals" class="fine"></p>
+        <table><thead><tr><th>Source</th><th>Jeux indexés</th><th>Importables</th><th>Dernière synchronisation</th></tr></thead><tbody id="index-rows"></tbody></table>
+      </section>
       <section class="panel">
-        <div class="section-title"><h2>Catalogue</h2><div class="actions"><input id="filter" type="search" placeholder="Rechercher un jeu…" aria-label="Rechercher un jeu"><button id="browse-sources" class="secondary">Sources</button><button id="add-game">Ajouter un jeu</button></div></div>
+        <div class="section-title"><h2>Catalogue local</h2><div class="actions"><input id="filter" type="search" placeholder="Rechercher un jeu…" aria-label="Rechercher un jeu"><button id="add-game">Ajouter un jeu</button></div></div>
         <p>Les jeux sont détectés automatiquement dans les dossiers configurés. Tu peux aussi importer une archive.</p>
         <div class="table-wrap"><table><thead><tr><th>Jeu / fichier</th><th>Taille</th><th>Steam ID</th><th>État</th><th>Action</th></tr></thead><tbody id="games"></tbody></table></div>
       </section>
@@ -79,7 +84,7 @@
     </section>
   </main>
   <dialog id="sources-dialog" aria-labelledby="sources-title">
-    <div class="section-title"><h2 id="sources-title">Index du serveur ArkV2</h2><button class="secondary" id="sources-close">Fermer</button></div>
+    <div class="section-title"><h2 id="sources-title">Sources de téléchargement</h2><button class="secondary" id="sources-close">Fermer</button></div>
     <div class="actions"><button id="hydra-open">Hydra Library</button><button id="sources-mine" class="secondary">Mes sources</button></div>
     <details><summary>Importer une URL personnalisée</summary>
     <div class="actions"><input id="directory-url" type="url" aria-label="URL du répertoire ou de l’index" placeholder="https://…/sources.json">
