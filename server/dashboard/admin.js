@@ -15,12 +15,13 @@ function empty(body, count, value) { const row = body.insertRow(), td = cell(row
 function renderGames() {
   const body = $("games"); body.replaceChildren();
   const search = $("filter").value.trim().toLocaleLowerCase();
-  const visible = catalog.filter(g => (g.title + " " + g.fileName).toLocaleLowerCase().includes(search));
+  const visible = catalog.filter(g => [g.title,g.fileName,g.indexName,g.platform,...(g.categories||[])].join(" ").toLocaleLowerCase().includes(search));
   for (const game of visible) {
     const row = body.insertRow(), first = cell(row, game.title), small = document.createElement("small");
-    small.textContent = game.fileName; first.append(small);
+    small.textContent = [game.fileName,game.indexName,game.version,...(game.categories||[])].filter(Boolean).join(" · "); first.append(small);
     cell(row, size(game.bytes)); cell(row, game.steamAppId || "—"); cell(row, badge(game.state));
     const action = cell(row, "");
+    if (game.indexName) {action.textContent=game.state==="missing"?"Fiche seule":"Source synchronisée"; continue;}
     if (game.discovered) { if (!action.children.length) action.textContent="Détecté automatiquement"; continue; }
     const edit = document.createElement("button"); edit.type = "button"; edit.className = "secondary action-button"; edit.textContent = "Modifier";
     edit.addEventListener("click", async () => {
@@ -77,7 +78,7 @@ async function signIn(value) {
   }
 }
 $("login-form").addEventListener("submit", e => { e.preventDefault(); signIn($("token").value); });
-$("logout").addEventListener("click", () => { clearInterval(timer); token = ""; if (uploadRequest) uploadRequest.abort(); closeEditor(true); catalog = []; $("games").replaceChildren(); $("jobs").replaceChildren(); $("dashboard").hidden = true; $("login").hidden = false; $("connection").textContent = "Non connecté"; });
+$("logout").addEventListener("click", () => { clearInterval(timer); $("sources-dialog").close(); sourceList=[]; directoryList=[]; token = ""; if (uploadRequest) uploadRequest.abort(); closeEditor(true); catalog = []; $("games").replaceChildren(); $("jobs").replaceChildren(); $("dashboard").hidden = true; $("login").hidden = false; $("connection").textContent = "Non connecté"; });
 $("refresh").addEventListener("click", refresh);
 $("filter").addEventListener("input", renderGames);
 
@@ -292,3 +293,69 @@ $("save-origins").addEventListener("click", async () => { try { await window.ark
 $("copy-admin").addEventListener("click", async () => { try { await window.arkServerDesktop.copyAdmin(); $("settings-message").textContent = "Clé admin copiée."; } catch (error) { $("settings-message").textContent = error.message; } });
 $("local-signin").addEventListener("click", connectDesktop);
 if (window.arkServerDesktop) { $("local-signin").hidden = false; connectDesktop(); }
+
+let sourceList=[], directoryList=[], sourceBusy=false;
+function renderSources(){
+  const grid=$("sources-grid");
+  grid.replaceChildren();
+  const search=$("sources-filter").value.toLowerCase().trim();
+  const added=new Set(sourceList.map(s=>s.url));
+  for(const s of [...sourceList,...directoryList.filter(x=>!added.has(x.url))]){
+    const active=added.has(s.url);
+    const tags=[...(s.categories||[]),...(s.platforms||[]),...(s.hosts||[])];
+    if(![s.name,s.url,s.description,...tags].join(" ").toLowerCase().includes(search))continue;
+    const card=document.createElement("article");
+    grid.append(card);
+    function line(tag,txt){
+      const el=document.createElement(tag);el.textContent=txt;card.append(el);return el;
+    }
+    line("h3",s.name);
+    line("small",new URL(s.url).hostname+" · "+(active?"Ajoutée":"Répertoire")).title=s.url;
+    if(s.description)line("p",s.description);
+    line("p",[s.trusted?"Badge Trusted déclaré":null,s.rating!=null?s.rating+"/5"+(s.votes!=null?" ("+s.votes+" avis)":""):"Non évaluée",
+      s.count!=null?s.count+" entrées":null,active?s.ready+" importables":null].filter(Boolean).join(" · "));
+    if(tags.length)line("p",tags.join(" · "));
+    if(active)line("p","Synchronisée le "+new Date(s.updated).toLocaleString("fr-FR"));
+    if(s.error||s.enabled===false)line("p",s.error||"Origine HTTPS à autoriser dans Configuration").className="source-error";
+    const actions=line("div","");actions.className="actions";
+    for(const op of active?["sync","remove"]:["sync"]){
+      const button=document.createElement("button");
+      button.textContent=op==="remove"?"Retirer":active?"Synchroniser":"+ Ajouter";
+      if(op==="remove")button.className="secondary";
+      button.disabled=sourceBusy||s.enabled===false;
+      button.onclick=()=>sourceAction(op,s.url);
+      actions.append(button);
+    }
+  }
+  if(!grid.children.length)grid.textContent=search?"Aucune source correspondante.":"Aucune source. Ouvre un répertoire ou ajoute ton premier index.";
+}
+async function sourceAction(op,url){
+  if(sourceBusy)return;
+  sourceBusy=true;
+  const session=token;
+  $("sources-message").textContent="Chargement…";
+  renderSources();
+  try{
+    const result=await request("/ark/v1/admin/sources","POST",{op,url});
+    if(session!==token)return;
+    if(result.directory){
+      directoryList=result.directory;
+      if(!new URL(url).search)localStorage.setItem("ark-directory",url);else localStorage.removeItem("ark-directory");
+    }else sourceList=result.sources;
+    $("sources-message").textContent=sourceList.length+" ajoutée(s) · "+directoryList.length+" dans le répertoire · Actualisation toutes les 6 h";
+    if(["remove","sync"].includes(op))await refresh();
+  }catch(e){$("sources-message").textContent=e.message;}
+  finally{sourceBusy=false;renderSources();}
+}
+$("browse-sources").onclick=async()=>{
+  $("sources-dialog").showModal();
+  $("directory-origins").textContent="Origines autorisées : "+(allowedOrigins.join(", ")||"aucune — ajoute une origine dans Configuration du serveur.");
+  $("sources-filter").value="";
+  $("directory-url").value=localStorage.getItem("ark-directory")||"";
+  await sourceAction("list");
+  if(token&&$("directory-url").value&&!directoryList.length)await sourceAction("browse",$("directory-url").value);
+};
+$("sources-close").onclick=()=>$("sources-dialog").close();
+$("sources-filter").oninput=renderSources;
+$("sources-add").onclick=()=>sourceAction("sync",$("directory-url").value.trim());
+$("sources-browse").onclick=()=>sourceAction("browse",$("directory-url").value.trim());

@@ -132,14 +132,20 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       fs.renameSync(temp, manifestPath);
     } finally { try { fs.unlinkSync(temp); } catch {} }
   }
+  const sources = require("./sources.cjs").createSources({
+    db, allowOrigins, fetchImpl, signal:lifetime.signal, isPackage,
+    busy:()=>!!db.prepare("SELECT 1 FROM catalog_jobs WHERE game_id LIKE 'idx-%' AND (state IN ('queued','preparing') OR transfer_state='sending') LIMIT 1").get()
+  });
   function entries() {
     const configured = parseManifest();
     const seen = new Set(configured.map(e => e.file.toLowerCase()));
     const ids = new Set(configured.map(e => e.id));
+    const indexed=sources.entries();
+    const indexedFiles=new Set(indexed.map(e=>e.file.toLowerCase()));
     const directory = fs.opendirSync(root);
     try {
       for (let item; configured.length < MAX_GAMES && (item = directory.readSync()); ) {
-        if (!item.isFile() || !isPackage(item.name) || seen.has(item.name.toLowerCase()) || !localFile(item.name)) continue;
+        if (indexedFiles.has(item.name.toLowerCase()) || !item.isFile() || !isPackage(item.name) || seen.has(item.name.toLowerCase()) || !localFile(item.name)) continue;
         const id = "local-" + digest(item.name).slice(0, 32);
         if (ids.has(id)) continue;
         seen.add(item.name.toLowerCase());
@@ -147,11 +153,22 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
           source: null, steamAppId: null, description: "", platform: null });
       }
     } finally { directory.closeSync(); }
-    return [...configured, ...discovered.filter(e => !ids.has(e.id))].slice(0, MAX_GAMES).sort((a, b) => a.title.localeCompare(b.title));
+    const local=[...configured,...discovered.filter(e=>!ids.has(e.id))];
+    const byTitle=new Map(local.map(g=>[g.title.trim().toLowerCase(),g]));
+    const external=[];
+    for(const entry of indexed){
+      const match=byTitle.get(entry.title.toLowerCase());
+      if(match && (!entry.platform || !match.platform || entry.platform===match.platform)){
+        const enriched={...match,description:match.description||entry.description,steamAppId:match.steamAppId||entry.steamAppId,categories:entry.categories};
+        local[local.indexOf(match)]=enriched;
+        byTitle.set(entry.title.toLowerCase(),enriched);
+      }else if(!ids.has(entry.id)&&!seen.has(entry.file.toLowerCase()))external.push(entry);
+    }
+    return [...local,...external].slice(0, MAX_GAMES).sort((a, b) => a.title.localeCompare(b.title));
   }
   function present(entry) {
     const file = entryFile(entry);
-    return { id: entry.id, title: entry.title, fileName: entry.file, description: entry.description,
+    return { categories:entry.categories,version:entry.version,indexName:entry.indexName,id: entry.id, title: entry.title, fileName: entry.file, description: entry.description,
       platform: entry.platform, steamAppId: entry.steamAppId, bytes: file?.stat.size ?? entry.source?.bytes ?? null,
       state: entry.folder ? "available" : file ? (entry.source && file.stat.size !== entry.source.bytes ? "missing" : "available") : (entry.source || entry.folder) ? "onDemand" : "missing", ...(entry.discovered ? { discovered: true } : {}) };
   }
@@ -187,7 +204,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     const currentEntries = entries();
     const current = id ? currentEntries.find(entry => entry.id === id) : null;
     if (id && !current) throw fail(404, "Game not found.");
-    if (current?.discovered) throw fail(409, "Automatically detected entries are read-only.");
+    if (current?.discovered || current?.indexName) throw fail(409, "Automatically detected entries are read-only.");
     if (current && data.revision !== revision(current)) throw fail(409, "Game changed. Reopen the editor before saving.");
     const owned = configured.find(entry => entry.file.toLowerCase() === String(data.fileName).toLowerCase() && entry.id !== id);
     if (owned) throw fail(409, "This package is already associated with another configured game.");
@@ -508,6 +525,12 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       if (match[2] && ["GET","HEAD"].includes(method)) { await sendFile(req, res, row); return true; }
       if (!match[2] && method === "GET") { json(res, 200, { job: jobView(row) }); return true; }
       if (!match[2] && method === "DELETE") { json(res, 200, { job: cancel(row) }); return true; }
+    }
+    if (route === "/ark/v1/admin/sources" && method === "POST") {
+      requireAdmin(req);
+      const data=await body(req,8192);
+      json(res,200,await sources.action(data||{}));
+      return true;
     }
     if (route === "/ark/v1/admin/catalog" && method === "GET") {
       requireAdmin(req);

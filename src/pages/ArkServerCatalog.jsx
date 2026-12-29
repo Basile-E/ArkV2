@@ -26,7 +26,7 @@ export default function ArkServerCatalog() {
   const [busy, setBusy] = useState(false);
   const search = params.get("q") || "";
   const selection = params.get("game");
-  const visible = useMemo(() => games.filter(game => (game.title + " " + game.fileName).toLocaleLowerCase().includes(search.toLocaleLowerCase().trim())), [games, search]);
+  const visible = useMemo(() => games.filter(game => ([game.title,game.fileName,game.indexName,game.platform,...(game.categories||[])].join(" ")).toLocaleLowerCase().includes(search.toLocaleLowerCase().trim())), [games, search]);
   const selected = games.find(game => game.id === selection) || visible[0];
   const refresh = useCallback(async () => {
     if (!token) return;
@@ -139,6 +139,7 @@ export default function ArkServerCatalog() {
               <aside className="space-y-4">
                 <section className="space-y-4 rounded-xl border bg-card p-5">
                   <div><h2 className="break-words text-xl font-semibold">{selected.title}</h2><p className="mt-1 break-all text-xs text-muted-foreground">{selected.fileName}</p></div>
+                  {selected.indexName && <p className="text-sm text-muted-foreground">{[selected.indexName, selected.version, ...(selected.categories||[])].filter(Boolean).join(" · ")}</p>}
                   {selected.description && <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{selected.description}</p>}
                   <dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className="text-muted-foreground">{t("arkCatalog.fileSize")}</dt><dd>{size(selected.bytes)}</dd></div><div><dt className="text-muted-foreground">{t("arkCatalog.status")}</dt><dd>{status(selected.state)}</dd></div>{selected.platform && <div><dt className="text-muted-foreground">OS</dt><dd>{selected.platform}</dd></div>}{selected.steamAppId && <div><dt className="text-muted-foreground">Steam App ID</dt><dd>{selected.steamAppId}</dd></div>}</dl>
                   <Button className="w-full gap-2" onClick={() => start(selected)} disabled={busy || selected.state === "missing" || transfers.some(item => item.gameId === selected.id && activeStates.has(item.state))}><Download className="h-4 w-4" />{t("arkCatalog.download")}</Button>
