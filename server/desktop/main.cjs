@@ -212,9 +212,8 @@ async function smokeTest() {
     if(!await wait(()=>document.querySelector('#igdb-results button.game-result')))return false;
     document.querySelector('#igdb-results button.game-result').click();
     if(!await wait(()=>document.querySelector('.reference-row')&&document.getElementById('debug-message').textContent.includes('actualisé')))return false;
-    const approval=[...document.querySelectorAll('.reference-actions button')].find(b=>b.textContent==='Autoriser cette archive');
-    if(!approval)return false;approval.click();approval.click();
-    if(!await wait(()=>[...document.querySelectorAll('.reference-actions button')].some(b=>b.textContent==='Retirer l’autorisation')))return false;
+    if(!document.querySelector('.reference-row').textContent.includes('origines HTTPS autorisées'))return false;
+    if([...document.querySelectorAll('.reference-actions button')].some(b=>b.textContent==='Autoriser cette archive'))return false;
     document.getElementById('debug-source-query').value='Alternate fixture';
     document.getElementById('debug-source-form').requestSubmit();
     if(!await wait(()=>document.querySelector('.reference-row strong')?.textContent==='Alternate fixture'))return false;
@@ -225,11 +224,11 @@ async function smokeTest() {
     if(!unlink)return false;unlink.click();unlink.click();
     return wait(()=>document.querySelector('.reference-row .status')?.textContent==='Exclue');
   })()`);
-  if(!diagnostic)throw Error("Packaged linker diagnostic/approval UI failed.");
+  if(!diagnostic)throw Error("Packaged linker diagnostic/automatic trust UI failed.");
   const guest="guest-"+"a".repeat(64);
   const api=async(route,data)=>{const response=await fetch(origin+route,{method:data?"POST":"GET",headers:{Authorization:"Bearer "+guest,...(data?{"Content-Type":"application/json"}:{})},body:data?JSON.stringify(data):undefined});if(!response.ok)throw Error("Packaged download HTTP "+response.status);return response;};
   const resolved=await (await api("/ark/v1/games/resolve",{title:"Synthetic packaging test"})).json();
-  if(resolved.game?.state!=="onDemand")throw Error("Approved archive not resolvable.");
+  if(resolved.game?.state!=="onDemand")throw Error("Linked archive not resolvable.");
   let {job}=await (await api("/ark/v1/jobs",{gameId:resolved.game.id})).json();
   for(let i=0;i<200&&["queued","preparing"].includes(job.state);i++){await new Promise(r=>setTimeout(r,50));({job}=await (await api("/ark/v1/jobs/"+job.id)).json());}
   if(job.state!=="ready")throw Error("Archive preparation failed: "+job.error);
@@ -253,7 +252,7 @@ async function smokeTest() {
   if(cleared.games.length||cleared.links.length||cleared.results.length)throw Error("Packaged linker reset did not clear the database.");
   const resetStatus=await sourceAction({op:"igdbIndexStatus"});
   if(resetStatus.enabled||resetStatus.total!==2||resetStatus.pending!==2)throw Error("Packaged linker reset did not preserve the sources.");
-  finishSmoke(true, "native Windows server, LAN, admin, upload, edit, diagnostic UI, archive approval, download integrity, manual link, unlink, indexer, backup and reset");
+  finishSmoke(true, "native Windows server, LAN, admin, upload, edit, diagnostic UI, linked archive trust, download integrity, manual link, unlink, indexer, backup and reset");
 }
 function finishSmoke(ok, message) {
   fs.mkdirSync(root, { recursive: true });
