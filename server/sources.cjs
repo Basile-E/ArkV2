@@ -23,6 +23,8 @@ function createSources({
   db.exec(
     "CREATE TABLE IF NOT EXISTS ark_sources(url TEXT PRIMARY KEY, snapshot TEXT NOT NULL, updated INTEGER, error TEXT)",
   );
+  db.exec("CREATE TABLE IF NOT EXISTS ark_source_approvals(ref TEXT PRIMARY KEY, fingerprint TEXT NOT NULL)");
+  const approvals=new Map(db.prepare("SELECT * FROM ark_source_approvals").all().map(r=>[r.ref,r.fingerprint]));
   const cache = new Map(),
     pending = new Set();
   function allowed(value) {
@@ -166,55 +168,45 @@ function createSources({
     for (const row of rows) {
       const title = clean(row?.game || row?.title || row?.name, 200);
       if (!title) { skipped++; continue; }
-      const links = [
-        row.source?.url,
-        row.url,
-        ...(Array.isArray(row.uris) ? row.uris : []),
-        ...Object.values(row.download_links || {}).flat(),
-      ].filter(x => typeof x === "string" && x.length <= 2048);
-      const bytes = row.source?.bytes ?? row.bytes ?? row.sizeBytes;
-      const sha = clean(row.source?.sha256 ?? row.sha256, 65).toLowerCase();
-      const link = links
-        .map(allowed)
-        .find(
-          (u) =>
-            u &&
-            isPackage(
-              clean(
-                row.file ||
-                  row.fileName ||
-                  new URL(u).pathname.split("/").pop(),
-                250,
-              ),
-            ),
-        );
-      for (const value of links)
-        try {
-          const u = new URL(value);
-          if (u.protocol === "https:" && hosts.size < 12) hosts.add(u.hostname);
-        } catch {}
-      const reason = !links.length ? "no_link" : !link ? "no_authorized_archive" : !Number.isSafeInteger(bytes) || bytes <= 0 || bytes > 1024 ** 4 ? "invalid_size" : !/^[a-f0-9]{64}$/.test(sha) ? "missing_hash" : "invalid_filename";
-      let source = null,
-        file = "";
-      if (
-        link &&
-        Number.isSafeInteger(bytes) &&
-        bytes > 0 &&
-        bytes <= 1024 ** 4 &&
-        /^[a-f0-9]{64}$/.test(sha)
-      ) {
-        const name = clean(
-          row.file || row.fileName || new URL(link).pathname.split("/").pop(),
-          250,
-        );
-        if (isPackage(name) && name.length <= 184) {
-          file =
-            "ark-" +
-            sha.slice(0, 32) +
-            name.match(/\.(?:tar\.gz|[^.]+)$/i)[0].toLowerCase();
-          source = { url: link, bytes, sha256: sha };
-        }
+      const rawLinks=[row.source?.url,row.url,row.downloadUrl,row.download_url,...(Array.isArray(row.uris)?row.uris:[]),...Object.values(row.download_links||{}).flat()];
+      const links=rawLinks.map(x=>typeof x==="string"?x:x?.url??x?.href).filter(x=>typeof x==="string"&&x.length<=2048).slice(0,100);
+      const rawBytes=row.source?.bytes??row.bytes??row.sizeBytes??row.fileSizeBytes;
+      const bytes=rawBytes==null||rawBytes===""?null:typeof rawBytes==="number"?rawBytes:typeof rawBytes==="string"&&/^\d+$/.test(rawBytes)?Number(rawBytes):NaN;
+      const rawSha=row.source?.sha256??row.sha256??row.checksum?.sha256??row.hashes?.sha256;
+      const sha=rawSha==null||rawSha===""?null:clean(rawSha,65).toLowerCase();
+      const badSize=bytes!==null&&(!Number.isSafeInteger(bytes)||bytes<=0||bytes>1024**4);
+      const badHash=sha!==null&&!/^[a-f0-9]{64}$/.test(sha);
+      let candidate=null,reason=links.length?"unsupported_protocol":"no_link",diagnosticHost=null,seenHttps=false,seenAllowed=false,seenPackage=false;
+      for(const value of links){
+        let u;try{u=new URL(value);}catch{continue;}
+        if(u.protocol!=="https:"||u.username||u.password||u.hash)continue;
+        seenHttps=true;
+        if(!diagnosticHost)diagnosticHost=u.hostname;
+        if(hosts.size<12)hosts.add(u.hostname);
+        if(!allowed(value))continue;
+        seenAllowed=true;
+        let basename=u.pathname.split("/").pop();
+        try{basename=decodeURIComponent(basename);}catch{}
+        const name=clean(row.file||row.fileName||row.source?.fileName||basename,250);
+        if(!isPackage(name)||name.length>184)continue;
+        seenPackage=true;
+        if(badSize||badHash)continue;
+        // Downloads without a publisher hash are restricted to recognizable archive containers.
+        if(!sha&&!/\.(?:zip|7z|rar|tar\.gz|tgz)$/i.test(name))continue;
+        const ext=name.match(/\.(?:tar\.gz|[^.]+)$/i)[0].toLowerCase();
+        const fingerprint=createHash("sha256").update(JSON.stringify([u.href,bytes,sha,ext,title])).digest("hex");
+        candidate={url:u.href,bytes,sha256:sha,fingerprint,file:"ark-"+(sha||fingerprint).slice(0,32)+ext};
+        diagnosticHost=u.hostname;
+        break;
       }
+      if(candidate)reason=candidate.sha256?null:"approval_required";
+      else if(seenPackage&&badSize)reason="invalid_size";
+      else if(seenPackage&&badHash)reason="invalid_hash";
+      else if(seenPackage)reason="unsupported_unsigned_format";
+      else if(seenAllowed)reason="unsupported_file";
+      else if(seenHttps)reason="origin_not_allowed";
+      const source=candidate?.sha256?{url:candidate.url,bytes:candidate.bytes,sha256:candidate.sha256}:null;
+      const file=source?candidate.file:"";
       const platform = clean(row.platform, 50),
         version = clean(row.version, 60);
       const steamAppId = Number(row.steamAppId || row.steamId || row.steam_appid || row.steam_app_id || row.steamAppID || row.steamappid);
@@ -233,6 +225,7 @@ function createSources({
         title,
         source,
         unavailableReason: source ? null : reason,
+        candidate, diagnosticHost,
         igdbId: Number.isSafeInteger(igdbId) && igdbId > 0 ? igdbId : null,
         file,
         platform,
@@ -265,17 +258,41 @@ function createSources({
   function list() {
     return Array.from(cache, ([url, s]) => ({
       ...s.meta,
+      ready:s.games.filter(g=>ready(g,url)).length,
       updated: s.updated,
       error: allowed(url) || s.library ? s.error : "Origine désactivée",
     }));
   }
+  const referenceId=(url,g)=>hash(JSON.stringify([url,g.id,g.steamAppId||null,g.igdbId||null]));
+  function ready(g,url){const c=g.candidate;return c?!!(allowed(c.url)&&(c.sha256||approvals.get(referenceId(url,g))===c.fingerprint)):!!allowed(g.source?.url);}
+  function effective(g,ref){
+    const c=g.candidate;
+    if(c){
+      const authorized=!!allowed(c.url),approved=approvals.get(ref)===c.fingerprint;
+      const source=authorized&&(c.sha256||approved)?{url:c.url,bytes:c.bytes,sha256:c.sha256,...(!c.sha256?{approval:c.fingerprint}:{})}:null;
+      const reason=!authorized?"origin_not_allowed":source?null:"approval_required";
+      return {...g,source,file:source?c.file:"",unavailableReason:reason,download:{reason,host:g.diagnosticHost||null,bytes:c.bytes,hashProvided:!!c.sha256,approved:!c.sha256&&approved,canApprove:authorized&&!c.sha256,fingerprint:authorized&&!c.sha256?c.fingerprint:null}};
+    }
+    const source=allowed(g.source?.url)?g.source:null;
+    const reason=source?null:g.source?"origin_not_allowed":g.unavailableReason||"resync_required";
+    return {...g,source,file:source?g.file:"",unavailableReason:reason,download:{reason,host:g.diagnosticHost||null,bytes:source?.bytes??null,hashProvided:!!source?.sha256,approved:false,canApprove:false}};
+  }
   function references() {
     const out=[];
-    for (const [url,s] of cache) {
-      if (!allowed(url) && !s.library) continue;
-      for (const g of s.games) out.push({...g, source:allowed(g.source?.url)?g.source:null,ref: hash(JSON.stringify([url,g.id,g.steamAppId||null,g.igdbId||null])), indexName:s.meta.name});
+    for(const [url,s] of cache){
+      if(!allowed(url)&&!s.library)continue;
+      for(const g of s.games){const ref=referenceId(url,g);out.push({...effective(g,ref),ref,indexName:s.meta.name});}
     }
     return out;
+  }
+  function approve(ref,fingerprint,enabled){
+    if(busy())invalid("Attends la fin des transferts.");
+    if(typeof enabled!=="boolean")invalid("Choix de validation invalide.");
+    const row=references().find(r=>r.ref===ref);
+    if(!row?.download.canApprove||row.download.fingerprint!==fingerprint)invalid("Référence modifiée ou archive non autorisée. Actualise les sources.");
+    if(enabled){db.prepare("INSERT OR REPLACE INTO ark_source_approvals VALUES(?,?)").run(ref,fingerprint);approvals.set(ref,fingerprint);}
+    else{db.prepare("DELETE FROM ark_source_approvals WHERE ref=?").run(ref);approvals.delete(ref);}
+    mergedCache=null;return {approved:enabled};
   }
   let mergedCache;
   function entries() {
@@ -283,9 +300,9 @@ function createSources({
     const merged = new Map();
     for (const [url, s] of cache) {
       if (!allowed(url) && !s.library) continue;
-      for (const game of s.games) {
-        const source = allowed(game.source?.url) ? game.source : null;
-        const ref = hash(JSON.stringify([url,game.id,game.steamAppId||null,game.igdbId||null]));
+      for (const raw of s.games) {
+        const ref=referenceId(url,raw),game=effective(raw,ref);
+        const source=game.source;
         let id = game.id;
         const conflicting = old => old && ((old.steamAppId && game.steamAppId && old.steamAppId !== game.steamAppId) || (old.igdbId && game.igdbId && old.igdbId !== game.igdbId));
         if (conflicting(merged.get(id))) id = game.id+"-"+hash(JSON.stringify([game.steamAppId,game.igdbId])).slice(0,12);
@@ -299,7 +316,7 @@ function createSources({
           });
           continue;
         }
-        const item = old?.source
+        const item = old?.source && (old.source.sha256 || !source?.sha256)
           ? old
           : {
               ...game, id,
@@ -511,7 +528,7 @@ function createSources({
   signal.addEventListener("abort", () => clearInterval(timer), { once: true });
   function stats(){
     return Array.from(cache,([url,s])=>({id:hash(url),name:s.meta.name,count:s.games.length,
-      ready:s.games.filter(g=>allowed(g.source?.url)).length,skipped:s.meta.skipped||0,error:s.error||null,updated:s.updated,active:!!(allowed(url)||s.library)}));
+      ready:s.games.filter(g=>ready(g,url)).length,skipped:s.meta.skipped||0,error:s.error||null,updated:s.updated,active:!!(allowed(url)||s.library)}));
   }
   // Inspect each subscription before deduplication. Never expose download URLs.
   function search(title,key,steam,titleKey){
@@ -526,11 +543,11 @@ function createSources({
         const list=match?hits:related;
         if(list.length>=30)continue;
         list.push({name:s.meta.name,title:row.title,steamAppId:row.steamAppId,
-          ref:hash(JSON.stringify([url,row.id,row.steamAppId||null,row.igdbId||null])), reason:allowed(row.source?.url)?null:row.unavailableReason||"no_authorized_archive", status:!active?"inactive":!match?"related":allowed(row.source?.url)?"ready":"unsupported"});
+          ref:referenceId(url,row), reason:effective(row,referenceId(url,row)).unavailableReason, status:!active?"inactive":!match?"related":effective(row,referenceId(url,row)).source?"ready":"unsupported"});
       }
     }
     return {results:hits.concat(related).slice(0,30)};
   }
-  return { entries, references, action, stats, search, publicLibrary: () => library(true) };
+  return { entries, references, approve, action, stats, search, publicLibrary: () => library(true) };
 }
 module.exports = { createSources };

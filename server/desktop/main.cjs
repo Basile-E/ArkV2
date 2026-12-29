@@ -126,8 +126,9 @@ async function start() {
     adminToken: config.adminToken, allowRegistration: config.registrationEnabled, importOrigins: config.importOrigins,
     releaseTag: version.tag || "v" + version.version, lanMode: config.lanEnabled,
     ...(smoke?{fetchImpl:async(url)=>{
+      if(url==="https://ark-smoke.invalid/fixture.zip"){const bytes=Buffer.concat([Buffer.from("504b0506","hex"),Buffer.alloc(18)]);return new Response(bytes,{headers:{"Content-Length":String(bytes.length),"Content-Type":"application/octet-stream"}});}
       if(url!=="https://ark-smoke.invalid/index")throw Error("Unexpected smoke network request");
-      return Response.json({name:"Synthetic source",downloads:[{title:"Synthetic packaging test v1.2",uris:["magnet:?xt=fixture"]},{title:"Alternate fixture",uris:["magnet:?xt=fixture2"]}]});
+      return Response.json({name:"Synthetic source",downloads:[{title:"Synthetic packaging test v1.2",uris:["https://ark-smoke.invalid/fixture.zip"]},{title:"Alternate fixture",uris:["magnet:?xt=fixture2"]}]});
     }}:{}),
     updateRegistration: enabled => {
       const next = { ...config, registrationEnabled: enabled };
@@ -211,6 +212,9 @@ async function smokeTest() {
     if(!await wait(()=>document.querySelector('.game-result')))return false;
     document.querySelector('.game-result').click();
     if(!await wait(()=>document.querySelector('.reference-row')&&document.getElementById('debug-message').textContent.includes('actualisé')))return false;
+    const approval=[...document.querySelectorAll('.reference-actions button')].find(b=>b.textContent==='Autoriser cette archive');
+    if(!approval)return false;approval.click();approval.click();
+    if(!await wait(()=>[...document.querySelectorAll('.reference-actions button')].some(b=>b.textContent==='Retirer l’autorisation')))return false;
     document.getElementById('debug-source-query').value='Alternate fixture';
     document.getElementById('debug-source-form').requestSubmit();
     if(!await wait(()=>document.querySelector('.reference-row strong')?.textContent==='Alternate fixture'))return false;
@@ -221,7 +225,16 @@ async function smokeTest() {
     if(!unlink)return false;unlink.click();unlink.click();
     return wait(()=>document.querySelector('.reference-row .status')?.textContent==='Exclue');
   })()`);
-  if(!diagnostic)throw Error("Packaged linker diagnostic UI failed.");
+  if(!diagnostic)throw Error("Packaged linker diagnostic/approval UI failed.");
+  const guest="guest-"+"a".repeat(64);
+  const api=async(route,data)=>{const response=await fetch(origin+route,{method:data?"POST":"GET",headers:{Authorization:"Bearer "+guest,...(data?{"Content-Type":"application/json"}:{})},body:data?JSON.stringify(data):undefined});if(!response.ok)throw Error("Packaged download HTTP "+response.status);return response;};
+  const resolved=await (await api("/ark/v1/games/resolve",{title:"Synthetic packaging test"})).json();
+  if(resolved.game?.state!=="onDemand")throw Error("Approved archive not resolvable.");
+  let {job}=await (await api("/ark/v1/jobs",{gameId:resolved.game.id})).json();
+  for(let i=0;i<200&&["queued","preparing"].includes(job.state);i++){await new Promise(r=>setTimeout(r,50));({job}=await (await api("/ark/v1/jobs/"+job.id)).json());}
+  if(job.state!=="ready")throw Error("Archive preparation failed: "+job.error);
+  const download=await api("/ark/v1/jobs/"+job.id+"/file"),bytes=Buffer.from(await download.arrayBuffer());
+  if(bytes.length!==22||download.headers.get("X-ArkV2-SHA256")!==require("node:crypto").createHash("sha256").update(bytes).digest("hex"))throw Error("Packaged download integrity failed.");
   const stats=await fetch(origin+"/ark/v1/sources/stats").then(res=>res.json());
   if(stats.linker?.games!==1)throw Error("Packaged linker database failed.");
   if((await sourceAction({op:"igdbIndexStart"})).phase!=="disconnected")throw Error("Packaged indexer did not start.");
@@ -240,7 +253,7 @@ async function smokeTest() {
   if(cleared.games.length||cleared.links.length||cleared.results.length)throw Error("Packaged linker reset did not clear the database.");
   const resetStatus=await sourceAction({op:"igdbIndexStatus"});
   if(resetStatus.enabled||resetStatus.total!==2||resetStatus.pending!==2)throw Error("Packaged linker reset did not preserve the sources.");
-  finishSmoke(true, "native Windows server, LAN, admin, upload, edit, diagnostic UI, manual link, unlink, indexer, backup and reset");
+  finishSmoke(true, "native Windows server, LAN, admin, upload, edit, diagnostic UI, archive approval, download integrity, manual link, unlink, indexer, backup and reset");
 }
 function finishSmoke(ok, message) {
   fs.mkdirSync(root, { recursive: true });

@@ -1,0 +1,76 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict");
+const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),crypto=require("node:crypto");
+const {setTimeout:wait}=require("node:timers/promises");
+const {createServer}=require("../server/server.cjs");
+const {downloadPackage}=require("../electron/modules/downloads/ark-catalog.cjs");
+test("linked legal HTTPS archives: approval, missing metadata, real client transfer, precise rejection and restart",async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),"ark-source-downloads-"));
+  const upstream="https://packages.example.invalid",admin="test-admin-token-for-archive-approval",guest="guest-"+"a".repeat(64);
+  const bytes=Buffer.concat([Buffer.from("504b0506","hex"),Buffer.alloc(18)]);
+  const sha=crypto.createHash("sha256").update(bytes).digest("hex");
+  let version=1;
+  const rows=()=>[
+    {title:"Free demo",steamAppId:123,uris:["magnet:?xt=fixture"]},
+    {title:"Free demo v1.2",uris:[upstream+"/demo-"+version+".zip"]},
+    {title:"Verified demo",uris:[upstream+"/verified.zip"],sha256:sha},
+    {title:"Broken checksum demo",uris:[upstream+"/wrong.zip"],sha256:"f".repeat(64),bytes:bytes.length},
+    {title:"Bad metadata",uris:[upstream+"/bad.zip"],sha256:"not-a-hash"},
+    {title:"Untrusted demo",uris:["https://untrusted.invalid/demo.zip"]},
+    {title:"Fake archive",uris:[upstream+"/fake.zip"],bytes:bytes.length},
+    {title:"No HTTP size",uris:[upstream+"/no-size.zip"]},
+    {title:"Unsigned executable",uris:[upstream+"/setup.exe"]}
+  ];
+  const requests=[];
+  const config={dataDir:path.join(root,"data"),publicDir:path.join(root,"public"),gamesDir:path.join(root,"games"),adminToken:admin,importOrigins:[upstream],fetchImpl:async(url,opts)=>{
+    assert.equal(opts.redirect,"error");assert.ok(url.startsWith(upstream+"/"));requests.push(url);
+    if(url.endsWith("/index"))return Response.json({name:"Authorized demo fixtures",downloads:rows()});
+    const body=url.endsWith("/fake.zip")?Buffer.alloc(bytes.length,65):bytes;
+    return new Response(body,{headers:{"Content-Type":"application/octet-stream",...(url.endsWith("/no-size.zip")?{}:{"Content-Length":String(body.length)})}});
+  }};
+  let server;
+  async function start(){server=createServer(config);await new Promise(r=>server.listen(0,"127.0.0.1",r));}
+  async function stop(){server.closeAllConnections();await new Promise(r=>server.close(r));}
+  await start();t.after(async()=>{if(server.listening)await stop();fs.rmSync(root,{recursive:true,force:true});});
+  const base=()=>"http://127.0.0.1:"+server.address().port;
+  async function call(route,data,token=guest){
+    const res=await fetch(base()+route,{method:data?"POST":"GET",headers:{Authorization:"Bearer "+token,...(data?{"Content-Type":"application/json"}:{})},body:data?JSON.stringify(data):undefined});
+    return {status:res.status,result:await res.json()};
+  }
+  async function action(data){const r=await call("/ark/v1/admin/sources",data,admin);assert.equal(r.status,200,JSON.stringify(r.result));return r.result;}
+  const resolve=async(title,steamAppId)=>(await call("/ark/v1/games/resolve",{title,steamAppId})).result;
+  const inspect=async(title,id=1)=>(await action({op:"linkerDebug",game:{id,title,steamIds:id===1?[123]:[]}})).items;
+  const approve=async(item,enabled=true)=>action({op:"sourceApproval",ref:item.ref,fingerprint:item.download.fingerprint,enabled});
+  await action({op:"sync",url:upstream+"/index"});
+  await action({op:"linkerImport",games:[{id:1,title:"Free demo",steamIds:[123]}]});
+  let diag=await inspect("Free demo");
+  let candidate=diag.find(x=>x.title.includes("v1.2"));assert.equal(candidate.download.reason,"approval_required");assert.equal(candidate.importable,false);
+  assert.equal((await resolve("Free demo",123)).reason,"unsupported");
+  assert.equal((await call("/ark/v1/admin/sources",{op:"sourceApproval",ref:candidate.ref,fingerprint:candidate.download.fingerprint,enabled:true})).status,401);
+  assert.equal((await call("/ark/v1/admin/sources",{op:"sourceApproval",ref:candidate.ref,fingerprint:"wrong",enabled:true},admin)).status,400);
+  assert.equal((await inspect("Untrusted demo",2))[0].download.reason,"origin_not_allowed");
+  assert.equal((await inspect("Bad metadata",3))[0].download.reason,"invalid_hash");
+  assert.equal((await inspect("Unsigned executable",4))[0].download.reason,"unsupported_unsigned_format");
+  assert(!JSON.stringify(diag).includes(upstream+"/"));
+  await approve(candidate);
+  assert.equal((await resolve("Free demo",123)).game.state,"onDemand");
+  await stop();await start();assert.equal((await resolve("Free demo",123)).game.state,"onDemand");
+  async function jobFor(title,steam){
+    const game=(await resolve(title,steam)).game;assert(game,title);
+    const created=await call("/ark/v1/jobs",{gameId:game.id});assert.equal(created.status,201);
+    for(let i=0;i<200;i++){const {result}=await call("/ark/v1/jobs/"+created.result.job.id);if(["ready","failed"].includes(result.job.state))return result.job;await wait(15);}
+    throw Error("Transfer timed out");
+  }
+  let job=await jobFor("Free demo",123);assert.equal(job.state,"ready");
+  const client=path.join(root,"client");fs.mkdirSync(client);
+  const downloaded=await downloadPackage({origin:base(),job,token:guest,directory:client});
+  assert.deepEqual(fs.readFileSync(downloaded),bytes);
+  const head=await fetch(base()+"/ark/v1/jobs/"+job.id+"/file",{method:"HEAD",headers:{Authorization:"Bearer "+guest}});assert.equal(head.headers.get("X-ArkV2-SHA256"),sha);
+  assert.equal((await jobFor("Verified demo")).state,"ready");
+  assert.equal((await jobFor("Broken checksum demo")).state,"failed");
+  for(const [title,id] of [["Fake archive",5],["No HTTP size",6]]){await approve((await inspect(title,id))[0]);assert.equal((await jobFor(title)).state,"failed");}
+  // A changed upstream URL must require renewed approval; old local file remains usable.
+  version=2;await action({op:"sync",url:upstream+"/index"});
+  candidate=(await inspect("Free demo")).find(x=>x.title.includes("v1.2"));assert.equal(candidate.download.reason,"approval_required");assert.equal(candidate.download.approved,false);
+  assert(requests.every(x=>x.startsWith(upstream+"/")));
+});

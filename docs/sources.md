@@ -88,3 +88,14 @@ L’interface est organisée en Vue d’ensemble, Catalogue, Sources, Linker IGD
 ## 0.2.9 — Réinitialisation complète du linker
 
 Dans Linker IGDB, **Tout réinitialiser…** demande une confirmation avant d’effacer les fiches canoniques, associations (manuelles incluses), exclusions et résultats de l’indexation. La tâche d’arrière-plan est arrêtée ; même une réponse IGDB déjà en cours ne peut pas repeupler la base après le reset. Les sources d’index, archives, réglages, comptes et identifiants Twitch ne sont pas modifiés. Exporte les associations avant cette action si tu veux pouvoir les restaurer. Clique ensuite sur **Indexer toutes les références** pour repartir de zéro.
+
+
+## 0.2.10 — Télécharger une archive associée
+
+Le linker et l'import d'archives restent deux opérations distinctes. Dans le diagnostic IGDB, chaque référence affiche le motif exact d'indisponibilité, le domaine HTTPS, la taille et la présence d'un SHA-256. **Resynchronise les sources ajoutées avant cette version** : les anciens instantanés ne conservaient pas les URL des archives rejetées.
+
+- Une archive directe provenant d'une origine HTTPS explicitement autorisée, avec SHA-256 valide, est importable. Si sa taille n'est pas renseignée, le serveur exige une longueur HTTP exacte et bornée ; l'empreinte doit correspondre.
+- Une archive ZIP/7z/RAR/TGZ légitime sans empreinte publiée exige une confirmation individuelle dans le linker (Autoriser cette archive). La validation porte sur la référence et les métadonnées exactes, et doit être renouvelée en cas de modification. Elle ne s'applique pas simplement à tout un hébergeur. Le serveur vérifie la longueur, les octets reçus et la signature de format, calcule le SHA-256 et conserve l'empreinte pour vérifier le transfert au client. Cela ne prouve ni l'authenticité du contenu, ni son innocuité. N'autorise que des fichiers auxquels tu as légalement accès et des origines de confiance.
+- Une empreinte fournie mais invalide ou différente n'est jamais ignorée. Les URL indirectes, les torrents/magnets, les hébergeurs non autorisés, les redirections, les archives sans longueur déterminable et les exécutables sans empreinte restent non pris en charge.
+- La résolution IGDB privilégie l'archive vérifiée, et peut utiliser un autre lien associé sans Steam ID contradictoire lorsque la référence portant le Steam ID ne propose pas de fichier. Aucun changement de protocole du client Ark n'est nécessaire.
+- Les autorisations de fichiers sont conservées dans SQLite indépendamment des associations IGDB ; le bouton Retirer l'autorisation bloque les futurs imports (les fichiers déjà acquis restent dans la bibliothèque).

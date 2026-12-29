@@ -488,6 +488,12 @@ async function selectDebugGame(game){
   renderSelected(game);$("debug-tools").hidden=false;
   await runDiagnostic("inspect",0);
 }
+const downloadReasons={no_link:"Aucun lien fourni",unsupported_protocol:"Lien non HTTPS ou indirect (non pris en charge)",origin_not_allowed:"Origine HTTPS non autorisée : configure uniquement un hébergeur de confiance",unsupported_file:"Aucun nom d’archive compatible",invalid_size:"Taille invalide ou supérieure à 1 Tio",invalid_hash:"SHA-256 fourni mais invalide",missing_hash:"SHA-256 absent : synchronise la source pour analyser la référence",approval_required:"SHA-256 absent : approbation explicite requise",unsupported_unsigned_format:"Format non admis sans SHA-256",no_authorized_archive:"Ancienne référence : synchronise la source pour obtenir le diagnostic détaillé",invalid_filename:"Nom d’archive invalide",resync_required:"Synchronise la source pour obtenir le diagnostic détaillé"};
+function downloadDescription(item){
+  const d=item.download||{};
+  if(item.importable)return d.hashProvided?"Archive autorisée · SHA-256 fourni":"Archive approuvée · intégrité du transfert uniquement";
+  return downloadReasons[d.reason]||"Archive indisponible : actualise la source";
+}
 function renderDiagnostic(r){
   selectedGame=r.game;debugOffset=r.offset;
   renderSelected(r.game,r.linked,r.recommended);
@@ -498,10 +504,24 @@ function renderDiagnostic(r){
     const row=document.createElement("article");row.className="reference-row";
     const info=document.createElement("div"),state=document.createElement("span");state.className="status "+item.state;state.textContent=labels[item.state];info.append(state);
     const title=document.createElement("strong");title.textContent=item.title;info.append(title);
-    for(const line of [item.sourceName+" · "+(item.importable?"Archive autorisée":"Fiche seule"),[item.steamAppId?"Steam "+item.steamAppId:"",item.igdbId?"IGDB source "+item.igdbId:"",item.reason].filter(Boolean).join(" · "),item.link?"Liée à : "+item.link.title+" (#"+item.link.id+") · "+item.link.method:""]){
+    for(const line of [item.sourceName+" · "+downloadDescription(item),[item.download?.host,item.download?.bytes!=null?size(item.download.bytes):"Taille à confirmer par le serveur HTTP"].filter(Boolean).join(" · "),[item.steamAppId?"Steam "+item.steamAppId:"",item.igdbId?"IGDB source "+item.igdbId:"",item.reason].filter(Boolean).join(" · "),item.link?"Liée à : "+item.link.title+" (#"+item.link.id+") · "+item.link.method:""]){
       if(line){const small=document.createElement("small");small.textContent=line;info.append(small);}
     }
     const actions=document.createElement("div");actions.className="reference-actions";
+    if(item.download?.canApprove){
+      const enable=!item.download.approved;
+      const approve=makeButton(enable?"Autoriser cette archive":"Retirer l’autorisation",()=>{
+        if(enable){
+          debugNotice("Confirme uniquement si tu as le droit de télécharger cette archive et fais confiance à son hébergeur. Sans SHA-256 fourni, son authenticité n’est pas vérifiée.");
+          approve.textContent="Confirmer l’autorisation";
+        }else approve.textContent="Confirmer le retrait";
+        approve.onclick=async()=>{
+          if(diagnosticBusy)return;approve.disabled=true;
+          try{await sourceApi("sourceApproval",{ref:item.ref,fingerprint:item.download.fingerprint,enabled:enable});await runDiagnostic("inspect",debugOffset);refresh();}
+          catch(e){debugNotice(e.message);approve.disabled=false;}
+        };
+      },true);actions.append(approve);
+    }
     if(item.state==="linked"){
       if(!["manual","imported"].includes(item.link?.method))actions.append(makeButton("Verrouiller",()=>runDiagnostic("assign",debugOffset,item)));
       const unlink=makeButton("Délier",()=>{unlink.textContent="Confirmer";unlink.onclick=()=>runDiagnostic("unlink",debugOffset,item);});unlink.classList.add("danger");actions.append(unlink);

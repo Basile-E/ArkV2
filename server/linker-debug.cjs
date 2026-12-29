@@ -31,7 +31,7 @@ function createLinkerDebug({linker,titleKey,getRefs,getLinks,outcomeFor,changed}
       // Without a text filter, include only relevant references. A manual search
       // may deliberately locate an unrelated title, which still needs confirmation.
       if(!include)continue;
-      matches.push({ref:row.ref,title:row.title,sourceName:row.indexName,steamAppId:row.steamAppId||null,igdbId:row.igdbId||null,importable:!!row.source,state,reason,link:old?{...old,title:linker.game(old.id)?.title||"IGDB "+old.id}:null});
+      matches.push({ref:row.ref,title:row.title,sourceName:row.indexName,steamAppId:row.steamAppId||null,igdbId:row.igdbId||null,importable:!!row.source,download:row.download||{reason:row.unavailableReason||null,hashProvided:!!row.source?.sha256},state,reason,link:old?{...old,title:linker.game(old.id)?.title||"IGDB "+old.id}:null});
     }
     const rank={linked:0,recommended:1,conflict:2,candidate:3,excluded:4};
     matches.sort((a,b)=>rank[a.state]-rank[b.state]||a.title.localeCompare(b.title)||String(a.sourceName||"").localeCompare(String(b.sourceName||"")));
