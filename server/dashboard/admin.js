@@ -74,6 +74,7 @@ async function refresh() {
     }
     if(!stats.sources.length)empty(rows,4,"Aucune source ajoutée.");
     $("active").textContent = data.jobs.filter(j => ["queued","preparing"].includes(j.state) || j.transferState === "sending").length;
+    await refreshIndex();
     renderGames(); renderJobs(data.jobs); $("error").textContent = ""; $("connection").textContent = data.scanning ? "Analyse en cours…" : "Connecté";
     $("login").hidden = true; $("dashboard").hidden = false; $("token").value = "";
   } catch (e) {
@@ -379,20 +380,56 @@ $("igdb-form").onsubmit=async e=>{
   catch(error){$("igdb-status").textContent=error.message;}finally{button.disabled=false;}
 };
 $("igdb-clear").onclick=async()=>{try{await request("/ark/v1/admin/sources","POST",{op:"igdbClear"});await igdbStatus();$("igdb-results").replaceChildren();}catch(e){$("igdb-status").textContent=e.message;}};
-let igdbCursor="";
-$("igdb-autolink").onclick=async()=>{
-  const button=$("igdb-autolink"),output=$("igdb-results"),session=token;
-  button.disabled=true;let matched=0;
+let indexStatus=null, indexActionBusy=false, reviewOffset=0, reviewVisible=false;
+const sourceApi=(op,extra={})=>request("/ark/v1/admin/sources","POST",{op,...extra});
+function renderIndex(r){
+  indexStatus=r;
+  $("igdb-index-progress").max=Math.max(1,r.total);
+  $("igdb-index-progress").value=r.processed;
+  const phases={paused:"En pause",disconnected:"IGDB non connecté",retrying:"Reprise automatique",running:"Indexation en arrière-plan",complete:"Indexation terminée · surveillance des nouvelles références"};
+  $("igdb-index-status").textContent=phases[r.phase]+" · "+r.processed+"/"+r.total+" références traitées · "+r.linked+" liées · "+r.ambiguous+" ambiguës · "+r.unmatched+" sans résultat · "+r.pending+" en attente"+(r.currentTitle?" · "+r.currentTitle:"")+(r.phase==="retrying"?" · "+new Date(r.retryAt).toLocaleTimeString("fr-FR"):"");
+  $("igdb-autolink").disabled=indexActionBusy||r.enabled;
+  $("igdb-pause").disabled=indexActionBusy||!r.enabled;
+  $("igdb-retry").disabled=indexActionBusy||!(r.ambiguous+r.unmatched);
+}
+async function refreshIndex(){try{const session=token,r=await sourceApi("igdbIndexStatus");if(session===token)renderIndex(r);}catch(e){$("igdb-index-status").textContent=e.message;}}
+async function indexAction(op){
+  if(indexActionBusy)return;
+  indexActionBusy=true;
+  try{renderIndex(await sourceApi(op));if(reviewVisible)await loadReview(0);}
+  catch(e){$("igdb-index-status").textContent=e.message;}
+  finally{indexActionBusy=false;if(indexStatus)renderIndex(indexStatus);}
+}
+$("igdb-autolink").onclick=()=>indexAction("igdbIndexStart");
+$("igdb-pause").onclick=()=>indexAction("igdbIndexPause");
+$("igdb-retry").onclick=()=>indexAction("igdbIndexRetry");
+async function loadReview(offset){
+  const out=$("igdb-review-results");
+  reviewVisible=true;
   try{
-    for(let i=0;i<25&&session===token;i++){
-      const r=await request("/ark/v1/admin/sources","POST",{op:"igdbAuto",cursor:igdbCursor});
-      if(session!==token)return;
-      if(r.done){igdbCursor="";output.textContent="Fin du parcours · "+r.linked+"/"+r.references+" références liées.";break;}
-      igdbCursor=r.cursor;if(r.matched)matched++;
-      output.textContent=(i+1)+"/25 traitées · "+matched+" liées · "+r.linked+"/"+r.references+" au total · "+r.title;
+    const r=await sourceApi("igdbReview",{offset});reviewOffset=r.offset;
+    if(r.offset>0&&!r.items.length)return loadReview(Math.max(0,r.offset-50));
+    out.replaceChildren();
+    const label=document.createElement("p");label.textContent=r.total?r.total+" références à vérifier · "+(r.offset+1)+"–"+(r.offset+r.items.length):"Aucune association à vérifier.";out.append(label);
+    $("igdb-prev").hidden=r.offset===0;$("igdb-next").hidden=r.offset+r.items.length>=r.total;
+    for(const item of r.items){
+      const line=document.createElement("p");line.textContent=item.title+" · "+item.ref.slice(0,8)+" · "+(item.status==="ambiguous"?"Ambiguë":"Sans résultat")+" ";
+      const select=document.createElement("select");select.setAttribute("aria-label","Choisir une fiche IGDB");select.add(new Option("Sélectionner un jeu",""));
+      for(const c of item.candidates)select.add(new Option(c.title+" · "+c.id,c.id));
+      const button=document.createElement("button");button.textContent="Confirmer";button.disabled=true;select.onchange=()=>button.disabled=!select.value;
+      button.onclick=async()=>{button.disabled=true;try{await sourceApi("linkerLink",{ref:item.ref,igdbId:Number(select.value)});await loadReview(reviewOffset);await refreshIndex();}catch(e){label.textContent=e.message;button.disabled=false;}};
+      if(item.candidates.length)line.append(select,button);
+      const manual=document.createElement("button");manual.textContent="Recherche manuelle";manual.onclick=()=>{$("igdb-query").value=item.title;$("lookup-title").value=item.title;$("igdb-search-form").requestSubmit();$("lookup-form").requestSubmit();};line.append(" ",manual);out.append(line);
     }
-    if(session===token)await refresh();
-  }catch(e){if(session===token)output.textContent=e.message;}finally{button.disabled=false;}
+  }catch(e){out.textContent=e.message;}
+}
+$("igdb-review").onclick=()=>loadReview(0);
+$("igdb-prev").onclick=()=>loadReview(Math.max(0,reviewOffset-50));
+$("igdb-next").onclick=()=>loadReview(reviewOffset+50);
+$("linker-export").onclick=async()=>{
+  const button=$("linker-export");button.disabled=true;
+  try{const data=await sourceApi("linkerExport"),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="igdb-mappings.json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  catch(e){$("igdb-index-status").textContent=e.message;}finally{button.disabled=false;}
 };
 $("igdb-search-form").onsubmit=async e=>{
   e.preventDefault();const out=$("igdb-results"),button=e.target.querySelector("button");button.disabled=true;out.textContent="Recherche…";
@@ -409,20 +446,28 @@ $("igdb-search-form").onsubmit=async e=>{
   }catch(e){out.textContent=e.message;}finally{button.disabled=false;}
 };
 $("linker-import").onclick=async()=>{
-  const file=$("linker-file").files[0], msg=$("linker-status"), button=$("linker-import");
-  if(!file||file.size>32*1024*1024){msg.textContent="Sélectionne un export JSON de 32 Mio maximum.";return;}
-  button.disabled=true;
-  let imported=0;
+  const file=$("linker-file").files[0], msg=$("igdb-index-status"), button=$("linker-import");
+  if(!file||file.size>128*1024*1024){msg.textContent="Sélectionne un export JSON de 128 Mio maximum.";return;}
+  button.disabled=true;let imported=0;
   try{
-    const doc=JSON.parse(await file.text()), rows=Array.isArray(doc)?doc:doc.games;
-    if(!Array.isArray(rows)||!rows.length)throw Error("Liste de jeux JSON attendue.");
-    for(let i=0;i<rows.length;i+=100){
-      const result=await request("/ark/v1/admin/sources","POST",{op:"linkerImport",games:rows.slice(i,i+100)});
-      imported+=result.imported;
-      msg.textContent=imported+" fiches importées · "+result.linked+"/"+result.references+" références liées";
+    const doc=JSON.parse(await file.text());
+    if(doc?.format==="arkv2-igdb-mappings"){
+      if(doc.version!==1||!["games","links","results"].every(k=>Array.isArray(doc[k])))throw Error("Sauvegarde invalide.");
+      const wasEnabled=(await sourceApi("igdbIndexStatus")).enabled;
+      await sourceApi("igdbIndexPause");
+      for(const kind of ["games","results","links"])for(let i=0;i<doc[kind].length;i+=50){
+        const result=await sourceApi("linkerImportBackup",{format:doc.format,version:doc.version,kind,rows:doc[kind].slice(i,i+50)});
+        imported+=result.imported;msg.textContent=imported+" entrées restaurées…";
+      }
+      if(wasEnabled)await sourceApi("igdbIndexStart");
+    }else{
+      const rows=Array.isArray(doc)?doc:doc?.games;
+      if(!Array.isArray(rows)||!rows.length)throw Error("Liste de jeux JSON attendue.");
+      for(let i=0;i<rows.length;i+=50){const r=await sourceApi("linkerImport",{games:rows.slice(i,i+50)});imported+=r.imported;}
     }
-    await refresh();
-  }catch(e){msg.textContent=imported+" fiches importées · "+e.message;}
+    await refresh();$("linker-status").textContent=imported+" entrées importées.";
+    if(reviewVisible)await loadReview(0);
+  }catch(e){$("linker-status").textContent=imported+" entrées importées · "+e.message;}
   finally{button.disabled=false;}
 };
 $("lookup-form").onsubmit=async event=>{
@@ -452,7 +497,7 @@ $("lookup-form").onsubmit=async event=>{
         try{await request("/ark/v1/admin/sources","POST",{op:"linkerLink",ref:r.ref,igdbId:Number(id)});$("lookup-form").requestSubmit();}
         catch(e){output.append(document.createTextNode(e.message));}
       };line.append(" ",edit);
-      if(r.link?.method==="manual"){
+      if(["manual","imported"].includes(r.link?.method)){
         const reset=document.createElement("button");reset.type="button";reset.textContent="Auto";
         reset.onclick=async()=>{try{await request("/ark/v1/admin/sources","POST",{op:"linkerClear",ref:r.ref});$("lookup-form").requestSubmit();}catch(e){output.append(document.createTextNode(e.message));}};
         line.append(" ",reset);

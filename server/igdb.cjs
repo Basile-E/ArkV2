@@ -20,24 +20,35 @@ function createIgdb({db,fetchImpl=globalThis.fetch,signal}){
     db.prepare("INSERT OR REPLACE INTO igdb_credentials VALUES(1,?,?)").run(id,secret);token=verified;
     return status();
   });}
-  async function search(title){return exclusive(async()=>{
+  async function queryGames(title,igdbId){return exclusive(async()=>{
     const c=credentials();if(!c)throw fail("Configure la connexion IGDB.");
     if(typeof title!=="string"||!title.trim()||title.length>200)throw fail("Titre invalide.");
     if(!token||Date.now()>=token.expires)token=await auth(c);
     // Escape the search literal, never accept raw APICalypse query input.
     const literal=JSON.stringify(title.trim().replace(/[\x00-\x1f]/g," "));
-    const query="search "+literal+"; fields id,name,alternative_names.name,external_games.uid,external_games.category,external_games.external_game_source.name; limit 10;";
+    const fields="fields id,name,alternative_names.name,external_games.uid,external_games.category,external_games.external_game_source.name;";
+    const query=Number.isSafeInteger(igdbId)&&igdbId>0?"where id = "+igdbId+"; "+fields+" limit 1;":"search "+literal+"; "+fields+" limit 20;";
     async function request(){
       const wait=Math.max(0,next-Date.now());if(wait)await require("node:timers/promises").setTimeout(wait,undefined,{signal});
-      next=Date.now()+300;
+      next=Date.now()+350;
       return fetchImpl("https://api.igdb.com/v4/games",{method:"POST",redirect:"error",signal:AbortSignal.any([signal,AbortSignal.timeout(10000)]),headers:{"Client-ID":c.client_id,Authorization:"Bearer "+token.value,Accept:"application/json","Content-Type":"text/plain"},body:query});
     }
     let res=await request();if(res.status===401){token=await auth(c);res=await request();}
-    if(!res.ok)throw fail("IGDB indisponible (HTTP "+res.status+").");
+    if(!res.ok){
+      const error=fail("IGDB indisponible (HTTP "+res.status+").");
+      if(res.status===429){
+        const header=res.headers.get("retry-after"), seconds=Number(header);
+        error.retryAfterMs=header&&Number.isFinite(seconds)?Math.max(1000,seconds*1000):header&&Number.isFinite(Date.parse(header))?Math.max(1000,Date.parse(header)-Date.now()):30000;
+        next=Math.max(next,Date.now()+error.retryAfterMs);
+      }
+      throw error;
+    }
     const data=await res.json();if(!Array.isArray(data))throw fail("Réponse IGDB invalide.");
-    return {games:data.slice(0,10)};
+    return {games:data.slice(0,20)};
   });}
   function clear(){if(busy)throw fail("Une requête IGDB est déjà en cours.");db.exec("DELETE FROM igdb_credentials");token=null;return status();}
-  return {status,save,search,clear};
+  const search=title=>queryGames(title);
+  const lookup=(row,title)=>queryGames(title,Number(row.igdbId));
+  return {status,save,search,lookup,clear};
 }
 module.exports={createIgdb};

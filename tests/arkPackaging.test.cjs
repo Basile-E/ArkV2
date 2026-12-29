@@ -37,6 +37,7 @@ test("portable server staging is independent of client and private data",t=>{
   assert.ok(fs.existsSync(path.join(dir,"server","network.cjs")));
   assert.ok(fs.existsSync(path.join(dir,"server","linker.cjs")));
   assert.ok(fs.existsSync(path.join(dir,"server","igdb.cjs")));
+  assert.ok(fs.existsSync(path.join(dir,"server","igdb-indexer.cjs")));
   assert.ok(validateStage(dir)>=9);
   fs.unlinkSync(path.join(dir,"server","linker.cjs"));
   assert.throws(()=>validateStage(dir),/linker\.cjs/);
@@ -72,7 +73,7 @@ test("the packaged server starts with isolated SQLite, IGDB and canonical linker
   const get=async route=>{const res=await fetch(origin+route);assert.equal(res.status,200);return res;};
   const health=await (await get("/health")).json();
   assert.equal(health.appVer,release.version);assert.equal(health.releaseTag,release.tag);
-  assert.match(await (await get("/admin")).text(),/igdb-form/);
+  assert.match(await (await get("/admin")).text(),/igdb-index-progress/);
   const call=async data=>{
     const res=await fetch(origin+"/ark/v1/admin/sources",{method:"POST",headers:{Authorization:"Bearer "+adminToken,"Content-Type":"application/json"},body:JSON.stringify(data)});
     assert.equal(res.status,200);return res.json();
@@ -80,4 +81,11 @@ test("the packaged server starts with isolated SQLite, IGDB and canonical linker
   assert.deepEqual(await call({op:"igdbStatus"}),{configured:false});
   assert.equal((await call({op:"linkerImport",games:[{id:123,name:"Synthetic fixture"}]})).imported,1);
   assert.equal((await (await get("/ark/v1/sources/stats")).json()).linker.games,1);
+  assert.equal((await call({op:"igdbIndexStatus"})).phase,"paused");
+  assert.equal((await call({op:"igdbIndexStart"})).phase,"disconnected");
+  assert.equal((await call({op:"igdbIndexPause"})).enabled,false);
+  const backup=await call({op:"linkerExport"});
+  assert.equal(backup.format,"arkv2-igdb-mappings");assert.equal(backup.games[0].id,123);
+  assert.deepEqual(Object.keys(backup),["format","version","games","links","results"]);
+  assert.equal((await call({op:"linkerImportBackup",format:backup.format,version:backup.version,kind:"games",rows:backup.games})).imported,1);
 });

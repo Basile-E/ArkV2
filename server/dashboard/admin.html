@@ -54,12 +54,20 @@
         <form id="igdb-search-form" class="actions">
           <input id="igdb-query" placeholder="Rechercher dans IGDB" required maxlength="200">
           <button type="submit">Rechercher et importer</button>
-          <button type="button" id="igdb-autolink">Lier les références (lot de 25)</button>
         </form>
         <div id="igdb-results"></div>
         <div class="actions">
-          <label>Base de jeux IGDB (export JSON) <input type="file" id="linker-file" accept=".json,application/json"></label>
-          <button type="button" id="linker-import">Importer les fiches</button>
+          <button type="button" id="igdb-autolink">Indexer toutes les références</button>
+          <button type="button" id="igdb-pause">Mettre en pause</button>
+          <button type="button" id="igdb-retry">Retenter les non-résolues</button>
+        </div>
+        <progress id="igdb-index-progress" value="0" max="1" aria-label="Progression de l’indexation IGDB"></progress>
+        <p id="igdb-index-status" role="status"></p>
+        <div class="actions"><button type="button" id="igdb-review">Vérifier les associations</button><button type="button" id="igdb-prev" hidden>Précédent</button><button type="button" id="igdb-next" hidden>Suivant</button></div>
+        <div id="igdb-review-results"></div>
+        <div class="actions">
+          <label>Sauvegarde IGDB (JSON) <input type="file" id="linker-file" accept=".json,application/json"></label>
+          <button type="button" id="linker-import">Importer le JSON</button><button type="button" id="linker-export">Exporter les associations</button>
           <span id="linker-status" role="status"></span>
         </div>
         <form id="lookup-form" class="actions">

@@ -1,7 +1,7 @@
 "use strict";
 // Canonical metadata is operator supplied (e.g. an authorized IGDB export).
 // Each source release reference has a single primary-key link; many refs can share a game.
-function createLinker({db, titleKey}) {
+function createLinker({db, titleKey, outcomeFor=()=>null}) {
   db.exec(`CREATE TABLE IF NOT EXISTS canonical_games(id INTEGER PRIMARY KEY, title TEXT NOT NULL, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS source_game_links(ref TEXT PRIMARY KEY, game_id INTEGER NOT NULL REFERENCES canonical_games(id), method TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS source_game_links_game ON source_game_links(game_id);`);
@@ -54,27 +54,48 @@ function createLinker({db, titleKey}) {
     return {id,method:"title"};
   }
   function rebuild(refs) {
-    const manual=new Map(db.prepare("SELECT ref,game_id FROM source_game_links WHERE method='manual'").all().map(row=>[row.ref,row.game_id]));
+    const persisted=new Map(db.prepare("SELECT ref,game_id,method FROM source_game_links").all().map(row=>[row.ref,{id:row.game_id,method:row.method}]));
     const out=new Map();
+    const protectedLink=link=>link&&["manual","imported"].includes(link.method);
     db.exec("BEGIN");
     try{
-      db.exec("DELETE FROM source_game_links WHERE method!='manual'");
-      const put=db.prepare("INSERT INTO source_game_links VALUES(?,?,?)");
+      const put=db.prepare("INSERT INTO source_game_links VALUES(?,?,?) ON CONFLICT(ref) DO UPDATE SET game_id=excluded.game_id,method=excluded.method");
+      const remove=db.prepare("DELETE FROM source_game_links WHERE ref=?");
       for(const row of refs){
         if(out.has(row.ref))continue;
-        const id=manual.get(row.ref);
-        const found=id?{id,method:"manual"}:match(row);
-        if(found){if(!id)put.run(row.ref,found.id,found.method);out.set(row.ref,found);}
+        const old=persisted.get(row.ref), outcome=outcomeFor(row);
+        const found=protectedLink(old)?old:outcome?(outcome.status==="linked"&&match({...row,igdbId:outcome.id})?{id:outcome.id,method:"indexed"}:null):match(row);
+        if(found){if(old?.id!==found.id||old?.method!==found.method)put.run(row.ref,found.id,found.method);out.set(row.ref,found);}
       }
+      for(const [ref,old] of persisted)if(!out.has(ref)&&!protectedLink(old))remove.run(ref);
       db.exec("COMMIT");
     }catch(e){db.exec("ROLLBACK");throw e;}
     return out;
+  }
+  function exportGames(){return [...indexes().ids.values()];}
+  function exportLinks(){return db.prepare("SELECT ref,game_id AS id,method FROM source_game_links ORDER BY ref").all();}
+  function protectedRefs(){return db.prepare("SELECT ref FROM source_game_links WHERE method IN ('manual','imported')").all().map(r=>r.ref);}
+  function importLinks(rows){
+    if(!Array.isArray(rows)||rows.length>500)throw Object.assign(Error("Lot d’associations invalide."),{status:400});
+    const normalized=rows.map(r=>{
+      if(!r||!(/^[a-f0-9]{32}$/).test(r.ref)||!indexes().ids.has(valid(r.id))||!["manual","imported","igdb","steam","title","indexed"].includes(r.method))
+        throw Object.assign(Error("Association ou fiche IGDB invalide."),{status:400});
+      return {ref:r.ref,id:valid(r.id),method:r.method==="manual"?"manual":"imported"};
+    });
+    let imported=0;
+    db.exec("BEGIN");
+    try{
+      const put=db.prepare("INSERT INTO source_game_links VALUES(?,?,?) ON CONFLICT(ref) DO UPDATE SET game_id=excluded.game_id,method=excluded.method WHERE source_game_links.method NOT IN ('manual','imported')");
+      for(const r of normalized)imported+=Number(put.run(r.ref,r.id,r.method).changes);
+      db.exec("COMMIT");
+    }catch(e){db.exec("ROLLBACK");throw e;}
+    return imported;
   }
   function manual(ref,id,refs) {
     if(!refs.some(r=>r.ref===ref)||!indexes().ids.has(valid(id)))throw Object.assign(Error("Référence ou jeu IGDB inconnu."),{status:400});
     db.prepare("INSERT INTO source_game_links VALUES(?,?,'manual') ON CONFLICT(ref) DO UPDATE SET game_id=excluded.game_id,method='manual'").run(ref,valid(id));
   }
   function clear(ref) {db.prepare("DELETE FROM source_game_links WHERE ref=?").run(ref);}
-  return {importGames,match,rebuild,manual,clear,game:id=>indexes().ids.get(id),count:()=>indexes().ids.size};
+  return {importGames,match,rebuild,manual,clear,exportGames,exportLinks,protectedRefs,importLinks,game:id=>indexes().ids.get(id),count:()=>indexes().ids.size};
 }
 module.exports={createLinker};

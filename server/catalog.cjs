@@ -162,15 +162,23 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     const key = words(value) || original;
     return key.replace(/ ([ivx]+)$/u,(suffix,n)=>roman.has(n)?" "+roman.get(n):suffix);
   }
-  const linker=require("./linker.cjs").createLinker({db,titleKey});
+  let indexer;
+  const linker=require("./linker.cjs").createLinker({db,titleKey,outcomeFor:row=>indexer?.outcome(row)});
   const igdb=require("./igdb.cjs").createIgdb({db,fetchImpl,signal:lifetime.signal});
   let links=new Map(), refs=[], remoteCanonical=new Map();
   let snapshot, remoteIds, remoteFiles, remoteTitles, remoteSteam, summary;
+  let indexSourceIdentity,indexRefs=[];
+  function getIndexRefs(){
+    const identity=sources.entries();
+    if(indexSourceIdentity!==identity){indexSourceIdentity=identity;indexRefs=sources.references();}
+    return indexRefs;
+  }
+  indexer=require("./igdb-indexer.cjs").createIgdbIndexer({db,igdb,linker,titleKey,getRefs:getIndexRefs,onChange:()=>{snapshot=null;},signal:lifetime.signal});
   function refreshSources(){
     const indexed=sources.entries();
     if(snapshot===indexed)return;
     snapshot=indexed;
-    refs=sources.references();
+    refs=getIndexRefs();
     links=linker.rebuild(refs);
     remoteCanonical=new Map();
     remoteIds=new Map();remoteFiles=new Map();remoteTitles=new Map();remoteSteam=new Map();
@@ -669,26 +677,25 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       const data=await body(req,1024*1024);
       if(data?.op==="igdbStatus"){json(res,200,igdb.status());return true;}
       if(data?.op==="igdbSave"){json(res,200,await igdb.save(data.clientId,data.clientSecret));return true;}
-      if(data?.op==="igdbClear"){json(res,200,igdb.clear());return true;}
+      if(data?.op==="igdbClear"){indexer.pause();json(res,200,igdb.clear());return true;}
       if(data?.op==="igdbSearch"){json(res,200,await igdb.search(data.title));return true;}
-      if(data?.op==="igdbAuto"){
+      if(data?.op==="igdbIndexStart"||data?.op==="igdbAuto"){json(res,200,indexer.start());return true;}
+      if(data?.op==="igdbIndexPause"){json(res,200,indexer.pause());return true;}
+      if(data?.op==="igdbIndexRetry"){json(res,200,indexer.retry());return true;}
+      if(data?.op==="igdbIndexStatus"){json(res,200,indexer.status());return true;}
+      if(data?.op==="igdbReview"){json(res,200,indexer.review(Number(data.offset)||0));return true;}
+      if(data?.op==="linkerExport"){
         refreshSources();
-        // One lookup per request, bounded by IGDB rate limits, no unbounded background crawler.
-        // Cursor is a reference key, not an external query or URL.
-        const cursor=typeof data.cursor==="string"?data.cursor:"";
-        const pending=refs.filter(r=>!links.has(r.ref)&&r.ref>cursor).sort((a,b)=>a.ref.localeCompare(b.ref));
-        const row=pending[0];
-        if(!row){json(res,200,{done:true,...summary.linker});return true;}
-        const response=await igdb.search(titleKey(row.title)||row.title);
-        const exact=response.games.filter(g=>{
-          const aliases=(Array.isArray(g.alternative_names)?g.alternative_names:[]).map(a=>a?.name);
-          return [g.name,...aliases].some(name=>titleKey(name)===titleKey(row.title));
-        });
-        const steamMatches=response.games.filter(g=>row.steamAppId&&Array.isArray(g.external_games)&&g.external_games.some(x=>(x.category===1||x.external_game_source===1||String(x.external_game_source?.name||"").toLowerCase()==="steam")&&Number(x.uid)===row.steamAppId));
-        const candidate=row.igdbId?response.games.find(g=>Number(g.id)===row.igdbId):steamMatches.length===1?steamMatches[0]:steamMatches.length===0&&exact.length===1?exact[0]:null;
-        let linked=false;
-        if(candidate){linker.importGames([candidate]);snapshot=null;refreshSources();linked=links.has(row.ref);}
-        json(res,200,{done:false,cursor:row.ref,title:row.title,matched:linked,...summary.linker});return true;
+        json(res,200,{format:"arkv2-igdb-mappings",version:1,games:linker.exportGames(),links:linker.exportLinks(),results:indexer.exportResults()});return true;
+      }
+      if(data?.op==="linkerImportBackup"){
+        if(data.format!=="arkv2-igdb-mappings"||data.version!==1)throw fail(400,"Format de sauvegarde non reconnu.");
+        let imported;
+        if(data.kind==="games")imported=linker.importGames(data.rows).imported;
+        else if(data.kind==="links")imported=linker.importLinks(data.rows);
+        else if(data.kind==="results")imported=indexer.importResults(data.rows);
+        else throw fail(400,"Type de sauvegarde invalide.");
+        snapshot=null;json(res,200,{imported});return true;
       }
       if(data?.op==="linkerImport"){
         const result=linker.importGames(data.games);snapshot=null;refreshSources();
@@ -697,7 +704,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       if(data?.op==="linkerLink"||data?.op==="linkerClear"){
         refreshSources();
         if(data.op==="linkerLink")linker.manual(data.ref,data.igdbId,refs);else linker.clear(data.ref);
-        snapshot=null;refreshSources();json(res,200,summary.linker);return true;
+        indexer.wake();snapshot=null;refreshSources();json(res,200,summary.linker);return true;
       }
       if(data?.op==="search"){
         const title=String(data.title||"").trim().slice(0,200);

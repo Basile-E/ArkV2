@@ -64,3 +64,13 @@ serveur n'est pas suspendu par une pause du transfert client. Les fichiers
 partiels sont conservés en cas d'interruption; après fermeture de l'application,
 relancer le téléchargement et choisir exactement la même destination.
 Les anciens serveurs ne proposent pas la reprise des archives.
+
+
+## 0.2.7 — Indexation IGDB en arrière-plan
+
+Dans le serveur, configure IGDB puis clique une seule fois sur **Indexer toutes les références**.
+Le serveur parcourt toutes les références des sources actives (pas l’intégralité de la base mondiale IGDB), même si la page est fermée. Il regroupe les recherches de même titre normalisé et mêmes identifiants, traite une requête à la fois avec un intervalle minimal de 350 ms et respecte Retry-After. Les erreurs temporaires déclenchent une reprise automatique.
+
+La progression, les résultats et les corrections sont enregistrés dans arkv2.sqlite. Après redémarrage, le traitement reprend si activé ; les nouvelles références sont traitées sans refaire les recherches enregistrées. Les résultats ambigus et sans résultat sont conservés ; la revue permet de confirmer une fiche ou de faire une recherche manuelle. « Retenter les non-résolues » relance seulement ces recherches. Les corrections manuelles sont prioritaires.
+
+**Exporter les associations** produit igdb-mappings.json : fiches, références hachées, associations et résultats. Aucun identifiant Twitch, secret, token, réglage ou URL source n’est exporté. Réimporte ce fichier pour fusionner la sauvegarde avec la base locale, sans écraser les corrections manuelles existantes. Les associations restaurées sont protégées ; le bouton Auto de la recherche permet de les déverrouiller. Les identifiants IGDB/Twitch restent dans la SQLite existante : inutile de les ressaisir lors d’une mise à jour normale.

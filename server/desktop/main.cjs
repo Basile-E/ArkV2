@@ -197,7 +197,11 @@ async function smokeTest() {
     throw Error("Packaged linker import failed.");
   const stats=await fetch(origin+"/ark/v1/sources/stats").then(res=>res.json());
   if(stats.linker?.games!==1)throw Error("Packaged linker database failed.");
-  finishSmoke(true, "native Windows server, LAN mode, admin login, upload, edit, IGDB and canonical linker");
+  if((await sourceAction({op:"igdbIndexStart"})).phase!=="disconnected")throw Error("Packaged indexer did not start.");
+  if((await sourceAction({op:"igdbIndexPause"})).enabled!==false)throw Error("Packaged indexer did not pause.");
+  const backup=await sourceAction({op:"linkerExport"});
+  if(backup.format!=="arkv2-igdb-mappings"||backup.games[0]?.id!==987654||Object.keys(backup).length!==5)throw Error("Packaged export failed.");
+  finishSmoke(true, "native Windows server, LAN mode, admin login, upload, edit, IGDB indexer, pause and JSON backup");
 }
 function finishSmoke(ok, message) {
   fs.mkdirSync(root, { recursive: true });
