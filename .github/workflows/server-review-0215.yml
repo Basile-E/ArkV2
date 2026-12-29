@@ -1,0 +1,78 @@
+name: ArkV2 0.2.15 Windows review
+on:
+  workflow_dispatch:
+  push:
+    branches: [review/arkv2-0.2.15]
+    paths:
+      - '.github/workflows/server-release.yml'
+      - '.github/workflows/server-review-0215.yml'
+      - 'server/**'
+      - 'scripts/pack-portable.py'
+      - 'scripts/package-server-win.cjs'
+      - 'scripts/arkv2-version.cjs'
+      - 'tests/arkPackaging.test.cjs'
+      - 'tests/arkTorrent.test.cjs'
+      - 'tests/arkLinkerDebug.test.cjs'
+      - 'tests/gameLinker.test.cjs'
+      - 'packages/game-linker/**'
+      - 'scripts/build-game-linker.cjs'
+      - 'branding/ark-icon.ico'
+permissions:
+  contents: read
+concurrency: server-review-${{ github.sha }}
+jobs:
+  server:
+    if: github.ref == 'refs/heads/review/arkv2-0.2.15'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate staged server and dependencies
+        run: node --test tests/gameLinker.test.cjs tests/arkPackaging.test.cjs tests/arkIgdbIndexer.test.cjs tests/arkIgdb.test.cjs tests/arkLinker.test.cjs tests/arkLinkerDebug.test.cjs tests/arkSourceDownloads.test.cjs tests/arkTorrent.test.cjs tests/arkDownloadDiagnostics.test.cjs
+      - name: Assemble Windows server ZIP
+        run: python scripts/pack-portable.py --target win32-x64
+      - name: Test the actual extracted Windows executable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = (node scripts/arkv2-version.cjs).Trim()
+          $zip = Join-Path "dist/portable/$tag" "ArkV2-Server-$tag-Windows-x64.zip"
+          $hash = (Get-Content "$zip.sha256" -Raw).Trim().Split(' ')[0]
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $hash) { throw 'ZIP checksum mismatch' }
+          $extract = Join-Path $env:RUNNER_TEMP ("ark-server-" + [guid]::NewGuid())
+          $profile = Join-Path $env:RUNNER_TEMP ("ark-profile-" + [guid]::NewGuid())
+          python -m zipfile -e $zip $extract
+          if ($LASTEXITCODE -ne 0) { throw 'ZIP extraction failed' }
+          node -e "console.log('Packaged modules:',require('./scripts/package-server-win.cjs').validateStage(process.argv[1]))" (Join-Path $extract 'resources/app')
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged dependency check failed' }
+          $env:ARKV2_SERVER_SMOKE_PROFILE = $profile
+          $exe = Join-Path $extract 'ArkV2 Server.exe'
+          $process = Start-Process -FilePath $exe -ArgumentList '--ark-server-smoke' -WorkingDirectory $extract -PassThru
+          try {
+            if (-not $process.WaitForExit(120000)) { throw 'Windows server startup test timed out' }
+            $marker = Join-Path $profile 'smoke-result.txt'
+            if (-not (Test-Path $marker)) { throw "Windows server produced no smoke result (exit $($process.ExitCode))" }
+            $result = Get-Content $marker -Raw
+            Write-Host $result
+            if ($process.ExitCode -ne 0 -or -not $result.StartsWith('PASS:')) { throw 'Windows server startup test failed' }
+          } finally {
+            if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+          }
+      - name: Upload tested Windows server for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArkV2-Server-0.2.15-Windows-x64
+          path: |
+            dist/portable/*/ArkV2-Server-*-Windows-x64.zip
+            dist/portable/*/ArkV2-Server-*-Windows-x64.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

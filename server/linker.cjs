@@ -82,7 +82,7 @@ function createLinker({db, titleKey, outcomeFor=()=>null}) {
       for(const row of refs){
         if(out.has(row.ref))continue;
         const old=persisted.get(row.ref), outcome=outcomeFor(row);
-        const found=old?.method==="excluded"?null:protectedLink(old)?old:outcome?(outcome.status==="linked"&&match(row)?.id===outcome.id?{id:outcome.id,method:"indexed"}:null):match(row);
+        const found=old?.method==="excluded"?null:protectedLink(old)?old:outcome?.status==="linked"?(match(row)?.id===outcome.id?{id:outcome.id,method:"indexed"}:null):outcome?.status==="ambiguous"?null:match(row);
         if(found){if(old?.id!==found.id||old?.method!==found.method)put.run(row.ref,found.id,found.method);out.set(row.ref,found);}
       }
       for(const [ref,old] of persisted)if(!out.has(ref)&&!protectedLink(old))remove.run(ref);
@@ -140,3 +140,4 @@ function createLinker({db, titleKey, outcomeFor=()=>null}) {
   return {normalizeGame,importGames,match,decision,compare:compareIdentity,rebuild,manual,manualMany,exclude,excludedRefs,searchGames,resetAll,clear,exportGames,exportLinks,protectedRefs,importLinks,game:id=>indexes().ids.get(id),count:()=>indexes().ids.size};
 }
 module.exports={createLinker};
+

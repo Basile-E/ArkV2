@@ -1,6 +1,6 @@
 {
   "name": "ascendara",
-  "version": "0.2.14",
+  "version": "0.2.15",
   "main": "electron/app.js",
   "description": "Skip extracting files, navigating setup processes, or any unnecessary hassles.",
   "repository": {
