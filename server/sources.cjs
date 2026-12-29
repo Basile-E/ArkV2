@@ -292,6 +292,31 @@ function createSources({
     }
     return out;
   }
+  function approveLinked(ref,links,token){
+    const rows=references();
+    const anchor=rows.find(r=>r.ref===ref);
+    if(!anchor?.download.canApprove||!links.has(ref))invalid("Sélectionne une archive liée et admissible.");
+    const origin=new URL(anchor.candidate.url).origin;
+    const batch=new Map();
+    for(const row of rows){
+      if(row.sourceId!==anchor.sourceId||!links.has(row.ref)||!row.download.canApprove||
+         row.download.approved||new URL(row.candidate.url).origin!==origin)continue;
+      batch.set(row.ref,[row.download.fingerprint,links.get(row.ref).id]);
+    }
+    const preview={count:batch.size,origin,token:hash(JSON.stringify([...batch]))};
+    if(token===undefined)return preview;
+    if(!batch.size||token!==preview.token)invalid("La sélection a changé. Relance la prévisualisation.");
+    if(busy())invalid("Attends la fin des transferts.");
+    const save=db.prepare("INSERT OR REPLACE INTO ark_source_approvals VALUES(?,?)");
+    db.exec("BEGIN IMMEDIATE");
+    try{
+      for(const [id,[fingerprint]] of batch)save.run(id,fingerprint);
+      db.exec("COMMIT");
+    }catch(error){db.exec("ROLLBACK");throw error;}
+    for(const [id,[fingerprint]] of batch)approvals.set(id,fingerprint);
+    mergedCache=null;
+    return {approved:batch.size};
+  }
   function approve(ref,fingerprint,enabled){
     if(busy())invalid("Attends la fin des transferts.");
     if(typeof enabled!=="boolean")invalid("Choix de validation invalide.");
@@ -555,7 +580,7 @@ function createSources({
     }
     return {results:hits.concat(related).slice(0,30)};
   }
-  return { entries, references, approve, action, stats, search, publicLibrary: () => library(true) };
+  return { entries, references, approve, approveLinked, action, stats, search, publicLibrary: () => library(true) };
 }
 module.exports = { createSources };
 

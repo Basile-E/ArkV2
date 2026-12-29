@@ -817,6 +817,12 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
         const result=data.local?linker.searchGames(String(data.title||"").trim().slice(0,200),offset):await igdb.searchPage(data.title,offset);
         json(res,200,{...result,games:result.games.map(linker.normalizeGame)});return true;
       }
+      if(data?.op==="linkedArchiveBatch"){
+        refreshSources();
+        const result=sources.approveLinked(data.ref,links,data.token);
+        if(result.approved){snapshot=null;refreshSources();}
+        json(res,200,result);return true;
+      }
       if(data?.op==="sourceApproval"){const result=sources.approve(data.ref,data.fingerprint,data.enabled);snapshot=null;refreshSources();json(res,200,result);return true;}
       if(data?.op==="linkerDebug"){json(res,200,linkerDebug.execute(data));return true;}
       if(data?.op==="igdbIndexStart"||data?.op==="igdbAuto"){json(res,200,indexer.start());return true;}

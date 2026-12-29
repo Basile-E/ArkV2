@@ -11,6 +11,7 @@ test("linked legal HTTPS archives: approval, missing metadata, real client trans
   const sha=crypto.createHash("sha256").update(bytes).digest("hex");
   let version=1;
   const rows=()=>[
+    {title:"Other linked fixture",igdbId:777,uris:[upstream+"/other.zip"]},
     {title:"Free demo",steamAppId:123,uris:["magnet:?xt=fixture"]},
     {title:"Free demo v1.2",uris:[upstream+"/demo-"+version+".zip"]},
     {title:"Original.Fixture.Identifier",uris:[upstream+"/manual.zip"],sha256:sha},
@@ -47,7 +48,7 @@ test("linked legal HTTPS archives: approval, missing metadata, real client trans
   const inspect=async(title,id=1)=>(await action({op:"linkerDebug",game:{id,title,steamIds:id===1?[123]:[]}})).items;
   const approve=async(item,enabled=true)=>action({op:"sourceApproval",ref:item.ref,fingerprint:item.download.fingerprint,enabled});
   await action({op:"sync",url:upstream+"/index"});
-  await action({op:"linkerImport",games:[{id:1,title:"Free demo",steamIds:[123]}]});
+  await action({op:"linkerImport",games:[{id:777,title:"Other linked fixture"},{id:1,title:"Free demo",steamIds:[123]}]});
   assert.deepEqual((await resolve("Torrent fixture")).details,["torrent_import_required"]);
   let diag=await inspect("Free demo");
   let candidate=diag.find(x=>x.title.includes("v1.2"));assert.equal(candidate.download.reason,"approval_required");assert.equal(candidate.importable,false);
@@ -62,7 +63,15 @@ test("linked legal HTTPS archives: approval, missing metadata, real client trans
   assert.equal((await inspect("Bad metadata",3))[0].download.reason,"invalid_hash");
   assert.equal((await inspect("Unsigned executable",4))[0].download.reason,"unsupported_unsigned_format");
   assert(!JSON.stringify(diag).includes(upstream+"/"));
-  await approve(candidate);
+  const batch={op:"linkedArchiveBatch",ref:candidate.ref};
+  assert.equal((await call("/ark/v1/admin/sources",batch)).status,401);
+  const preview=await action(batch);
+  assert.equal(preview.count,2);
+  assert.equal(preview.origin,upstream);
+  assert.equal((await call("/ark/v1/admin/sources",{...batch,token:"stale"},admin)).status,400);
+  assert.equal((await action({...batch,token:preview.token})).approved,2);
+  assert.equal((await resolve("Other linked fixture")).game.state,"onDemand");
+  assert.equal((await inspect("Fake archive",5))[0].download.approved,false);
   assert.equal((await resolve("Free demo",123)).game.state,"onDemand");
   await stop();await start();assert.equal((await resolve("Free demo",123)).game.state,"onDemand");
   async function jobFor(title,steam){
