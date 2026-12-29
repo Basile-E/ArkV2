@@ -4,7 +4,7 @@ let token = "", catalog = [], allowedOrigins = [], timer, busy = false, editor =
 const labels = { available: "Disponible", onDemand: "Import distant", missing: "Absent", queued: "En attente", preparing: "Préparation", ready: "Prêt", failed: "Échec", cancelled: "Annulé", sending: "Envoi au client", sent: "Envoyé", interrupted: "Envoi interrompu" };
 function size(bytes) { if (bytes == null) return "—"; if (bytes < 1024) return bytes + " o"; const i = Math.min(4, Math.floor(Math.log(bytes) / Math.log(1024))); return (bytes / 1024 ** i).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " " + ["o","Kio","Mio","Gio","Tio"][i]; }
 async function request(path, method = "GET", data) {
-  const response = await fetch(path, { method, headers: { Authorization: "Bearer " + token, ...(data === undefined ? {} : { "Content-Type": "application/json" }) }, body: data === undefined ? undefined : JSON.stringify(data), cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000) });
+  const response = await fetch(path, { method, headers: { Authorization: "Bearer " + token, ...(data === undefined ? {} : { "Content-Type": "application/json" }) }, body: data === undefined ? undefined : JSON.stringify(data), cache: "no-store", redirect: "error", signal: AbortSignal.timeout(path.endsWith("/sources")?60000:15000) });
   const result = await response.json();
   if (!response.ok) throw Error(result.error || "Erreur serveur");
   return result;
@@ -300,9 +300,13 @@ function renderSources(){
   grid.replaceChildren();
   const search=$("sources-filter").value.toLowerCase().trim();
   const added=new Set(sourceList.map(s=>s.url));
-  for(const s of [...sourceList,...directoryList.filter(x=>!added.has(x.url))]){
+  const sort=$("sources-sort").value;
+  const items=[...sourceList.map(s=>{const d=directoryList.find(x=>x.url===s.url);return d?{...s,...d,ready:s.ready,count:s.count,hosts:d.hosts.length?d.hosts:s.hosts,categories:s.categories,platforms:s.platforms}:s;}),...directoryList.filter(x=>!added.has(x.url))];
+  if(sort)items.sort((a,b)=>sort==="created"?(b.created||"").localeCompare(a.created||""):(b[sort]??-1)-(a[sort]??-1));
+  for(const s of items){
+    if($("sources-status").value&&!s.statuses?.includes($("sources-status").value))continue;
     const active=added.has(s.url);
-    const tags=[...(s.categories||[]),...(s.platforms||[]),...(s.hosts||[])];
+    const tags=[...(s.categories||[]),...(s.platforms||[]),...(s.hosts||[]),...(s.statuses||[])];
     if(![s.name,s.url,s.description,...tags].join(" ").toLowerCase().includes(search))continue;
     const card=document.createElement("article");
     grid.append(card);
@@ -315,15 +319,17 @@ function renderSources(){
     line("p",[s.trusted?"Badge Trusted déclaré":null,s.rating!=null?s.rating+"/5"+(s.votes!=null?" ("+s.votes+" avis)":""):"Non évaluée",
       s.count!=null?s.count+" entrées":null,active?s.ready+" importables":null].filter(Boolean).join(" · "));
     if(tags.length)line("p",tags.join(" · "));
+    if(s.created)line("p","Ajout au répertoire · "+s.created);
+    if(s.installs!=null||s.copies!=null)line("p",[s.installs!=null?s.installs+" installations":null,s.copies!=null?s.copies+" copies":null].filter(Boolean).join(" · "));
     if(active)line("p","Synchronisée le "+new Date(s.updated).toLocaleString("fr-FR"));
-    if(s.error||s.enabled===false)line("p",s.error||"Origine HTTPS à autoriser dans Configuration").className="source-error";
+    if(s.error||(!s.id&&s.enabled===false))line("p",s.error||"Origine HTTPS à autoriser dans Configuration").className="source-error";
     const actions=line("div","");actions.className="actions";
     for(const op of active?["sync","remove"]:["sync"]){
       const button=document.createElement("button");
       button.textContent=op==="remove"?"Retirer":active?"Synchroniser":"+ Ajouter";
       if(op==="remove")button.className="secondary";
-      button.disabled=sourceBusy||s.enabled===false;
-      button.onclick=()=>sourceAction(op,s.url);
+      button.disabled=sourceBusy||(!s.id&&s.enabled===false);
+      button.onclick=()=>sourceAction(!active&&s.id?"subscribe":op,s.url);
       actions.append(button);
     }
   }
@@ -340,10 +346,13 @@ async function sourceAction(op,url){
     if(session!==token)return;
     if(result.directory){
       directoryList=result.directory;
-      if(!new URL(url).search)localStorage.setItem("ark-directory",url);else localStorage.removeItem("ark-directory");
+      if(op!=="hydra"){if(!new URL(url).search)localStorage.setItem("ark-directory",url);else localStorage.removeItem("ark-directory");}
     }else sourceList=result.sources;
-    $("sources-message").textContent=sourceList.length+" ajoutée(s) · "+directoryList.length+" dans le répertoire · Actualisation toutes les 6 h";
-    if(["remove","sync"].includes(op))await refresh();
+    const select=$("sources-status");
+    select.replaceChildren(new Option("Tous les statuts",""));
+    for(const label of new Set(directoryList.flatMap(x=>x.statuses||[])))select.add(new Option(label,label));
+    $("sources-message").textContent=(result.stale?"Dernière copie disponible · ":"")+sourceList.length+" ajoutée(s) · "+directoryList.length+" dans le répertoire · Actualisation toutes les 6 h";
+    if(["remove","sync","subscribe"].includes(op))await refresh();
   }catch(e){$("sources-message").textContent=e.message;}
   finally{sourceBusy=false;renderSources();}
 }
@@ -353,9 +362,14 @@ $("browse-sources").onclick=async()=>{
   $("sources-filter").value="";
   $("directory-url").value=localStorage.getItem("ark-directory")||"";
   await sourceAction("list");
-  if(token&&$("directory-url").value&&!directoryList.length)await sourceAction("browse",$("directory-url").value);
+  if(token&&$("sources-dialog").open)await sourceAction("hydra");
 };
 $("sources-close").onclick=()=>$("sources-dialog").close();
 $("sources-filter").oninput=renderSources;
 $("sources-add").onclick=()=>sourceAction("sync",$("directory-url").value.trim());
 $("sources-browse").onclick=()=>sourceAction("browse",$("directory-url").value.trim());
+
+$("hydra-open").onclick=()=>sourceAction("hydra");
+$("sources-mine").onclick=()=>{if(!sourceBusy){directoryList=[];sourceAction("list");}};
+$("sources-sort").onchange=renderSources;
+$("sources-status").onchange=renderSources;

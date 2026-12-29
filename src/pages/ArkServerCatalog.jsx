@@ -18,6 +18,7 @@ export default function ArkServerCatalog() {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const token = getCatalogToken();
+  const [total,setTotal]=useState(0);
   const [games, setGames] = useState([]);
   const [jobs, setJobs] = useState([]);
   const [transfers, setTransfers] = useState([]);
@@ -32,22 +33,23 @@ export default function ArkServerCatalog() {
     if (!token) return;
     setLoading(true); setError("");
     try {
-      return await arkRequest("/ark/v1/catalog");
+      try {return await arkRequest("/ark/v1/catalog/search",{method:"POST",data:{query:search,selected:selection}});}
+      catch(error){if(!/not found|404|invalid arkv2 api/i.test(error.message))throw error;return arkRequest("/ark/v1/catalog");}
     } finally { setLoading(false); }
-  }, [token]);
+  }, [token,search,selection]);
   useEffect(() => {
-    setGames([]); setJobs([]); setTransfers([]); setError("");
+    setError("");
     if (!token) return;
     let active = true;
     const load = async () => {
       try {
         const catalog = await refresh();
-        if (active) { setGames(catalog.games); }
+        if (active) { setGames(catalog.games);setTotal(catalog.total??catalog.games.length); }
       } catch (e) { if (active) setError(e.message); }
     };
-    load();
+    const initial=setTimeout(load,search?300:0);
     const timer = setInterval(load, 12000);
-    return () => { active = false; clearInterval(timer); };
+    return () => { active = false; clearTimeout(initial);clearInterval(timer); };
   }, [token, refresh]);
   useEffect(() => {
     if (!token || !window.electron?.arkCatalog) return;
@@ -75,7 +77,7 @@ export default function ArkServerCatalog() {
     return () => { active = false; clearInterval(timer); };
   }, [token]);
   async function reload() {
-    try { const catalog = await refresh(); setGames(catalog.games); }
+    try { const catalog = await refresh(); setGames(catalog.games);setTotal(catalog.total??catalog.games.length); }
     catch (e) { setError(e.message); }
   }
   async function start(game) {
@@ -111,6 +113,7 @@ export default function ArkServerCatalog() {
           <div><h1 className="text-3xl font-semibold tracking-tight">{t("arkCatalog.title")}</h1><p className="mt-1 text-sm text-muted-foreground">{t("arkCatalog.subtitle")}</p></div>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild><Link to="/sources">Hydra Library</Link></Button>
           <Button variant="outline" asChild><Link to="/services?service=serverCatalog">{t("arkCatalog.connect")}</Link></Button>
           {token && <Button variant="outline" onClick={reload} disabled={loading}><RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />{t("arkCatalog.refresh")}</Button>}
         </div>
@@ -118,7 +121,7 @@ export default function ArkServerCatalog() {
       <>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
             <div className="text-sm"><span className="font-medium">{t("arkCatalog.guest")}</span><span className="ml-3 text-muted-foreground">{API_URL}</span></div>
-            <div className="text-sm text-muted-foreground">{t("arkCatalog.count", { count: games.length })} · {games.filter(g => g.state === "available").length} {t("arkCatalog.readyCount")}</div>
+            <div className="text-sm text-muted-foreground">{t("arkCatalog.count", { count: total })} {total>games.length?" · "+games.length+" affichés · Affine ta recherche":""}</div>
           </div>
           {error && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-500">{error} <Link to="/services" className="ml-2 underline">{t("arkCatalog.connect")}</Link></p>}
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">

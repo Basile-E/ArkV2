@@ -79,7 +79,7 @@ export function IndexManager({ model: m, onBack, controllerType }) {
     });
   const sourceName = m.customSourcesMode
     ? m.activeCustomList?.name || m.customSource?.name || "No source selected"
-    : "Ascendara index";
+    : "ArkV2 Server Index";
   const gameCount = m.customSourcesMode
     ? (m.customSourceGameCount ??
       m.activeCustomList?.gamesCount ??
@@ -200,7 +200,7 @@ export function IndexManager({ model: m, onBack, controllerType }) {
               <h2>Sources & imports</h2>
               <Setting
                 title="External sources"
-                description="Use another catalogue or an imported list instead of the Ascendara index."
+                description="Browse sources on the connected ArkV2 server."
               >
                 <Toggle
                   label="External sources"

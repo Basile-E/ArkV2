@@ -15,3 +15,9 @@ dialog{padding:0;width:min(650px,calc(100vw - 28px));max-height:92vh;border:1px 
 #sources-grid h3{margin:0;color:var(--accent)}
 #sources-dialog #sources-message{color:var(--accent)}
 #sources-grid .source-error{color:#ffb19a}
+#sources-dialog .actions{margin:14px 0;gap:10px}
+#sources-dialog select,#sources-dialog summary{background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:8px;padding:10px;cursor:pointer}
+#sources-grid article{display:flex;flex-direction:column}
+#sources-grid article p{margin:6px 0}
+#sources-grid article .actions{margin:auto 0 0;padding-top:12px}
+#sources-grid article small{color:var(--muted)}

@@ -30,7 +30,7 @@ function resolveServer(directory, env = process.env) {
   return normalizeServer(env.ARKV2_SERVER_URL || configured || DEFAULT_SERVER);
 }
 const routes = new Map([
-  ["/health", ["GET"]], ["/ark/v1/catalog", ["GET"]], ["/ark/v1/jobs", ["GET"]],
+  ["/health", ["GET"]], ["/ark/v1/catalog", ["GET"]], ["/ark/v1/catalog/search", ["POST"]], ["/ark/v1/directory", ["GET"]], ["/ark/v1/jobs", ["GET"]],
   ["/ark/v1/me", ["GET"]], ["/ark/v1/register", ["POST"]], ["/ark/v1/login", ["POST"]],
   ["/ark/v1/logout", ["POST"]], ["/ark/v1/snapshot", ["GET", "PUT", "DELETE"]]
 ]);

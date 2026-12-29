@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import GameIndexManager from "@/components/GameIndexManager";
-import { IndexManager } from "./IndexManager";
+
 import { VirtualKeyboard } from "./VirtualKeyboard";
 import "./index-surface.css";
 
@@ -162,17 +162,7 @@ export function IndexSurface({
       ref={root}
       className="bp-index-surface absolute inset-0 overflow-y-auto"
     >
-      <GameIndexManager
-        embedded
-        onBack={onBack}
-        renderManager={(model) => (
-          <IndexManager
-            model={model}
-            onBack={onBack}
-            controllerType={controllerType}
-          />
-        )}
-      />
+      <GameIndexManager onBack={onBack} />
       {keyboard &&
         createPortal(
           <div className="bp-index-keyboard">
