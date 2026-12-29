@@ -237,6 +237,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     const {id,file,title,description,platform,steamAppId,igdbId,version,categories}=g;
     db.prepare("INSERT OR REPLACE INTO imported_packages VALUES (?,?)").run(file,JSON.stringify({id,file,title,description,platform,steamAppId,igdbId,version,categories,verifiedHash:hash,...(info?{verifiedBytes:info.stat.size,verifiedMtime:info.stat.mtimeMs,approval:g.source?.approval||null}:{})}));
   }
+  const torrents=require("./torrent.cjs").createTorrentManager({db,root,isPackage,remember,canPublish:file=>!parseManifest().some(g=>g.file.toLowerCase()===file.toLowerCase())});
   function matchesFile(entry,info){
     if(!info)return false;
     if(entry.verifiedBytes!=null&&(entry.verifiedBytes!==info.stat.size||entry.verifiedMtime!==info.stat.mtimeMs))return false;
@@ -615,6 +616,25 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     if(route==="/ark/v1/sources/stats"&&method==="GET"){
       json(res,200,sourceStats());return true;
     }
+    if(route==="/ark/v1/search/sources"&&method==="POST"){
+      const input=await body(req,128*1024);
+      if(!Array.isArray(input.games)||input.games.length>250||!Array.isArray(input.sources)||input.sources.length>100||
+        input.sources.some(id=>typeof id!=="string"||! /^[a-f0-9]{32}$/.test(id)))throw fail(400,"Filtre invalide.");
+      refreshSources();
+      const available=sources.stats().map(({id,name,active})=>({id,name,active}));
+      const active=new Set(available.filter(s=>s.active&&input.sources.includes(s.id)).map(s=>s.id));
+      const selected=new Set();
+      for(const row of refs)if(active.has(row.sourceId)&&links.has(row.ref))selected.add(links.get(row.ref).id);
+      const matches=[];
+      for(let i=0;i<input.games.length;i++){
+        const g=input.games[i];
+        if(!g||typeof g.title!=="string"||g.title.length>200)continue;
+        const row={title:g.title,steamAppId:validAppId(g.steamAppId)?Number(g.steamAppId):null,igdbId:validAppId(g.igdbId)?Number(g.igdbId):null};
+        const canonical=linker.match(row);
+        if(canonical&&selected.has(canonical.id))matches.push({index:i,igdbId:canonical.id});
+      }
+      json(res,200,{sources:available,matches});return true;
+    }
     if(route==="/ark/v1/games/resolve"&&method==="POST"){
       const input=await body(req,2048);
       const title=String(input?.title||"").slice(0,200);
@@ -772,6 +792,9 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       if (!match[2] && method === "GET") { json(res, 200, { job: jobView(row) }); return true; }
       if (!match[2] && method === "DELETE") { json(res, 200, { job: cancel(row) }); return true; }
     }
+    if (route === "/ark/v1/admin/torrents" && method === "POST") {
+      requireAdmin(req); json(res,200,await torrents.act(await body(req,1024*1024))); return true;
+    }
     if (route === "/ark/v1/admin/sources" && method === "POST") {
       requireAdmin(req);
       const data=await body(req,1024*1024);
@@ -873,3 +896,4 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
   }, stop() { stopped = true; lifetime.abort(); activeController?.abort(); } };
 }
 module.exports = { createCatalog, isPackage };
+

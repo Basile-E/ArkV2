@@ -1,0 +1,129 @@
+"use strict";
+// Opt-in, operator-only bridge to a dedicated local qBittorrent 5 instance.
+const fs=require("node:fs"), fsp=fs.promises, path=require("node:path"), crypto=require("node:crypto");
+const {pipeline}=require("node:stream/promises");
+const {Transform}=require("node:stream");
+const fail=(status,message)=>Object.assign(Error(message),{status});
+const MAX=1024**4;
+function createTorrentManager({db,root,isPackage,remember,canPublish=()=>true,env=process.env,fetchImpl=globalThis.fetch}){
+  const port=Number(env.ARKV2_QBIT_PORT||0), username=env.ARKV2_QBIT_USERNAME, password=env.ARKV2_QBIT_PASSWORD;
+  const enabled=Number.isInteger(port)&&port>0&&port<=65535&&!!username&&!!password;
+  const base="http://127.0.0.1:"+port, staging=path.join(root,".ark-torrents");
+  db.exec("CREATE TABLE IF NOT EXISTS ark_torrents(id TEXT PRIMARY KEY,title TEXT NOT NULL,file TEXT NOT NULL,bytes INTEGER NOT NULL,sha TEXT NOT NULL,state TEXT NOT NULL)");
+  let busy=false;
+  async function api(endpoint,form,cookie){
+    const headers={Referer:base+"/",Origin:base,...(cookie?{Cookie:cookie}:{})};
+    let response;
+    try{response=await fetchImpl(base+"/api/v2/"+endpoint,{method:form?"POST":"GET",headers,body:form,redirect:"error",signal:AbortSignal.timeout(8000)});}
+    catch{throw fail(502,"qBittorrent local indisponible.");}
+    if(!response.ok)throw fail(502,"qBittorrent a refusé la demande.");
+    return response;
+  }
+  async function login(){
+    if(!enabled)throw fail(503,"Configure qBittorrent local dans les variables ARKV2_QBIT_*.");
+    const r=await api("auth/login",new URLSearchParams({username,password}));
+    const cookie=r.headers.get("set-cookie")?.match(/(?:^|,\s*)(SID=[^;,\s]+)/)?.[1];
+    if(!cookie||await r.text()!=="Ok.")throw fail(502,"Authentification qBittorrent refusée.");
+    return cookie;
+  }
+  function dirFor(id){
+    if(!/^[a-f0-9-]{36}$/.test(id))throw fail(400,"Identifiant invalide.");
+    const dir=path.join(staging,id);
+    for(const p of [staging,dir]){
+      const st=fs.lstatSync(p);if(!st.isDirectory()||st.isSymbolicLink()||fs.realpathSync(p)!==p)throw fail(409,"Dossier de torrent non sûr.");
+    }
+    return dir;
+  }
+  function rows(){return db.prepare("SELECT * FROM ark_torrents ORDER BY rowid DESC LIMIT 100").all();}
+  function view(row,info){
+    return {id:row.id,title:row.title,file:row.file,bytes:row.bytes,state:row.state==="published"?"published":info?.state||row.state,
+      progress:row.state==="published"?1:Math.max(0,Math.min(1,Number(info?.progress)||0)),speed:Math.max(0,Number(info?.dlspeed)||0)};
+  }
+  async function infoFor(row,cookie){
+    const list=await (await api("torrents/info?tag="+encodeURIComponent("ark-"+row.id),null,cookie)).json();
+    if(!Array.isArray(list)||list.length>1)throw fail(409,"Torrent ambigu.");
+    const info=list[0];if(!info)return null;
+    if(!/^[a-f0-9]{40,64}$/i.test(info.hash)||!String(info.tags||"").split(",").map(x=>x.trim()).includes("ark-"+row.id))throw fail(409,"Torrent non reconnu.");
+    return info;
+  }
+  async function control(row,info,op,cookie){
+    if(!info)throw fail(409,"Torrent absent de qBittorrent.");
+    await api("torrents/"+op,new URLSearchParams({hashes:info.hash}),cookie);
+  }
+  async function act(data){
+    if(data.op==="list"&&!enabled)return {enabled:false,jobs:[]};
+    if(busy)throw fail(409,"Une opération BitTorrent est en cours.");
+    busy=true;
+    try{
+      const cookie=await login();
+      if(data.op==="list"){
+        const jobs=[];for(const row of rows()){
+          if(row.state==="published"){jobs.push(view(row));continue;}
+          const info=await infoFor(row,cookie);
+          if(info&&Number(info.total_size)>row.bytes){await control(row,info,"stop",cookie);jobs.push({...view(row,info),state:"size_mismatch"});}
+          else jobs.push(view(row,info));
+        }
+        return {enabled:true,jobs};
+      }
+      if(data.op==="add"){
+        const title=typeof data.title==="string"?data.title.trim():"", file=data.file, bytes=Number(data.bytes),sha=String(data.sha256||"").toLowerCase();
+        if(data.authorized!==true||!title||title.length>200||!isPackage(file)||!Number.isSafeInteger(bytes)||bytes<=0||bytes>MAX||!/^[a-f0-9]{64}$/.test(sha)||!!data.magnet===!!data.torrent)throw fail(400,"Autorisation, titre, archive, taille, SHA-256 et un seul torrent requis.");
+        if(rows().filter(x=>x.state!=="published").length>=10)throw fail(429,"Limite de torrents actifs atteinte.");
+        if(!canPublish(file)||fs.existsSync(path.join(root,file))||rows().some(x=>x.file.toLowerCase()===file.toLowerCase()&&x.state!=="published"))throw fail(409,"Archive déjà réservée.");
+        const form=new FormData();
+        if(data.magnet){
+          if(typeof data.magnet!=="string"||data.magnet.length>8192)throw fail(400,"Magnet invalide.");
+          let url;try{url=new URL(data.magnet);}catch{throw fail(400,"Magnet invalide.");}
+          if(url.protocol!=="magnet:"||!url.searchParams.getAll("xt").some(x=>/^urn:btih:(?:[a-f0-9]{40}|[a-z2-7]{32})$/i.test(x)))throw fail(400,"Magnet BitTorrent v1 invalide.");
+          form.set("urls",data.magnet);
+        }else{
+          if(typeof data.torrent!=="string"||data.torrent.length>700000||!/^[A-Za-z0-9+/]+={0,2}$/.test(data.torrent))throw fail(400,"Fichier torrent invalide.");
+          const content=Buffer.from(data.torrent,"base64");
+          if(!content.length||content.length>512*1024||content[0]!==100)throw fail(400,"Fichier torrent invalide.");
+          form.set("torrents",new Blob([content]),"approved.torrent");
+        }
+        const id=crypto.randomUUID();fs.mkdirSync(staging,{recursive:true,mode:0o700});
+        if(fs.realpathSync(staging)!==staging||fs.lstatSync(staging).isSymbolicLink())throw fail(409,"Dossier de torrent non sûr.");
+        fs.mkdirSync(path.join(staging,id),{mode:0o700});const dir=dirFor(id);
+        db.prepare("INSERT INTO ark_torrents VALUES(?,?,?,?,?,?)").run(id,title,file,bytes,sha,"queued");
+        form.set("savepath",dir);form.set("tags","ark-"+id);form.set("autoTMM","false");form.set("contentLayout","NoSubfolder");form.set("stopped","true");
+        try{const r=await api("torrents/add",form,cookie);if((await r.text()).trim()!=="Ok.")throw fail(502,"Torrent refusé ou en double.");}
+        catch(e){db.prepare("UPDATE ark_torrents SET state='failed' WHERE id=?").run(id);throw e;}
+        return {id};
+      }
+      const row=db.prepare("SELECT * FROM ark_torrents WHERE id=?").get(String(data.id||""));
+      if(!row||row.state==="published")throw fail(404,"Torrent inconnu.");
+      const info=await infoFor(row,cookie);
+      if(data.op==="pause"||data.op==="resume"){
+        if(data.op==="resume"&&Number(info?.total_size)>row.bytes)throw fail(409,"Taille du torrent non conforme.");
+        await control(row,info,data.op==="pause"?"stop":"start",cookie);return {ok:true};
+      }
+      if(data.op!=="publish")throw fail(400,"Opération inconnue.");
+      if(!info||info.progress!==1||Number(info.total_size)!==row.bytes||Number(info.amount_left)!==0)throw fail(409,"Torrent incomplet ou taille non conforme.");
+      await control(row,info,"stop",cookie);
+      const dir=dirFor(row.id),files=await (await api("torrents/files?hash="+info.hash,null,cookie)).json();
+      if(!Array.isArray(files)||files.length!==1||Number(files[0].size)!==row.bytes||files[0].progress!==1)throw fail(409,"Une seule archive complète est acceptée.");
+      const name=files[0].name;if(!isPackage(name)||name!==path.basename(name))throw fail(409,"Archive torrent non compatible.");
+      const source=path.join(dir,name),target=path.join(root,row.file),temp=path.join(root,".ark-upload-"+crypto.randomUUID()+".part");
+      const st=await fsp.lstat(source);
+      if(!st.isFile()||st.isSymbolicLink()||st.size!==row.bytes||await fsp.realpath(source)!==source)throw fail(409,"Fichier torrent non sûr.");
+      let handle,linked=false;
+      try{
+        handle=await fsp.open(source,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW||0));
+        const actual=await handle.stat();if(actual.size!==row.bytes||!actual.isFile())throw fail(409,"Archive modifiée.");
+        const hash=crypto.createHash("sha256");let bytes=0;
+        await pipeline(handle.createReadStream({autoClose:false}),new Transform({transform(chunk,_,cb){bytes+=chunk.length;if(bytes>row.bytes)return cb(fail(409,"Taille dépassée."));hash.update(chunk);cb(null,chunk);}}),fs.createWriteStream(temp,{flags:"wx",mode:0o640}));
+        if(bytes!==row.bytes||hash.digest("hex")!==row.sha)throw fail(409,"SHA-256 ou taille non conforme.");
+        if(!canPublish(row.file))throw fail(409,"Nom réservé par le catalogue.");
+        fs.linkSync(temp,target);linked=true;
+        const stat=fs.statSync(target);
+        remember({id:"torrent-"+row.id,title:row.title,file:row.file},row.sha,{stat});
+        db.prepare("UPDATE ark_torrents SET state='published' WHERE id=?").run(row.id);
+      }catch(e){if(linked)await fsp.unlink(target).catch(()=>{});throw e;}
+      finally{await handle?.close().catch(()=>{});await fsp.unlink(temp).catch(()=>{});}
+      return {ok:true};
+    }finally{busy=false;}
+  }
+  return {act};
+}
+module.exports={createTorrentManager};

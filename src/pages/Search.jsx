@@ -254,10 +254,61 @@ const Search = memo(({ scrollContainerRef, isVisible = true }) => {
   // Mature games only show when the setting allows them; read live so the
   // toggle applies while this page stays mounted
   const showMature = Boolean(liveSettings?.seeInappropriateContent);
-  const shownGames = useMemo(
-    () => filterMatureGames(games, showMature),
-    [games, showMature]
-  );
+  const [serverSources, setServerSources] = useState([]);
+  const [selectedSources, setSelectedSources] = useState([]);
+  const [sourceMatches, setSourceMatches] = useState(null);
+  const [sourceError, setSourceError] = useState("");
+  const [sourceRevision, setSourceRevision] = useState(0);
+  useEffect(() => {
+    if (!isVisible) return;
+    let cancelled = false;
+    const controller = new AbortController();
+    const refresh = async () => {
+      try {
+        const response = await fetch(API_URL + "/ark/v1/search/sources", {
+          method: "POST", headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({games:[],sources:[]}), signal: controller.signal,
+        });
+        if (!response.ok) throw Error("Sources indisponibles");
+        const data = await response.json();
+        if (cancelled) return;
+        setServerSources(data.sources);
+        setSelectedSources(old => old.every(id => data.sources.some(s => s.id === id)) ? old : old.filter(id => data.sources.some(s => s.id === id)));
+        setSourceRevision(n => n + 1);
+      } catch (e) { if (!cancelled) setSourceError("Sources du serveur indisponibles."); }
+    };
+    refresh();
+    const timer = setInterval(refresh, 60000);
+    return () => { cancelled = true; controller.abort(); clearInterval(timer); };
+  }, [isVisible]);
+  useEffect(() => {
+    if (!selectedSources.length) { setSourceMatches(null); setSourceError(""); return; }
+    const controller = new AbortController();
+    let cancelled = false;
+    setSourceMatches(null); setSourceError("");
+    (async () => {
+      const byIndex = new Map();
+      for (let offset=0; offset<games.length; offset+=250) {
+        const batch=games.slice(offset,offset+250).map(g=>({title:String(g.game||g.title||"").slice(0,200),steamAppId:g.steamAppId||null,igdbId:g.igdbId||null}));
+        const response=await fetch(API_URL+"/ark/v1/search/sources",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({games:batch,sources:selectedSources}),signal:controller.signal});
+        if(!response.ok)throw Error("Filtrage indisponible");
+        for(const m of (await response.json()).matches) byIndex.set(games[offset+m.index],m.igdbId);
+      }
+      if(!cancelled)setSourceMatches({games,selectedSources,byIndex});
+    })().catch(()=>{if(!cancelled)setSourceError("Impossible de vérifier les associations du serveur.");});
+    return ()=>{cancelled=true;controller.abort();};
+  }, [games, selectedSources, sourceRevision]);
+  const shownGames = useMemo(() => {
+    const visible=filterMatureGames(games,showMature);
+    if(!selectedSources.length)return visible;
+    if(sourceMatches?.games!==games||sourceMatches?.selectedSources!==selectedSources)return [];
+    const seen=new Set();
+    return visible.filter(game=>{
+      const id=sourceMatches.byIndex.get(game);
+      if(!id||seen.has(id))return false;
+      seen.add(id);return true;
+    });
+  }, [games,showMature,selectedSources,sourceMatches]);
 
   const catalogRequestRef = useRef(0);
   const [displayedGames, setDisplayedGames] = useState([]);
@@ -1124,6 +1175,26 @@ const Search = memo(({ scrollContainerRef, isVisible = true }) => {
                     </div>
                   )}
               </div>
+              <details className="relative">
+                <summary className="cursor-pointer rounded-md border border-border px-3 py-2 text-sm">
+                  Sources {selectedSources.length ? "(" + selectedSources.length + ")" : ""} ▾
+                </summary>
+                <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-lg border border-border bg-background p-3 shadow-lg">
+                  <div className="mb-2 flex items-center justify-between">
+                    <strong className="text-sm">Sources du serveur</strong>
+                    <Button size="sm" variant="ghost" onClick={()=>setSelectedSources([])}>Réinitialiser</Button>
+                  </div>
+                  <div className="max-h-64 space-y-2 overflow-auto">
+                    {!serverSources.length && <p className="text-sm">Aucune source disponible.</p>}
+                    {serverSources.map(source=><label key={source.id} className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={selectedSources.includes(source.id)} onChange={event=>setSelectedSources(old=>event.target.checked?[...old,source.id]:old.filter(id=>id!==source.id))}/>
+                      {source.name}{!source.active?" (inactive)":""}
+                    </label>)}
+                  </div>
+                  {sourceError && <p role="alert" className="mt-2 text-sm">{sourceError}</p>}
+                  {selectedSources.length>0&&!sourceMatches&&!sourceError&&<p role="status" className="mt-2 text-sm">Vérification des associations…</p>}
+                </div>
+              </details>
               <Sheet>
                 <SheetTrigger asChild>
                   <Button
@@ -1717,3 +1788,4 @@ const GameGrid = memo(
 );
 
 export default Search;
+

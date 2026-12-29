@@ -10,6 +10,7 @@ function showPage(name){
   [$("page-title").textContent,$("page-description").textContent]=pages[name];
   window.scrollTo(0,0);
   if(name==="linker"&&token)loadLinked(0);
+  if(name==="transfers"&&token)refreshTorrents();
 }
 for(const node of document.querySelectorAll("[data-view],[data-go]"))node.addEventListener("click",()=>showPage(node.dataset.view||node.dataset.go));
 function size(bytes) { if (bytes == null) return "—"; if (bytes < 1024) return bytes + " o"; const i = Math.min(4, Math.floor(Math.log(bytes) / Math.log(1024))); return (bytes / 1024 ** i).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " " + ["o","Kio","Mio","Gio","Tio"][i]; }
@@ -647,3 +648,44 @@ $("hydra-open").onclick=()=>sourceAction("hydra");
 $("sources-mine").onclick=()=>{if(!sourceBusy){directoryList=[];sourceAction("list");}};
 $("sources-sort").onchange=renderSources;
 $("sources-status").onchange=renderSources;
+
+
+let torrentBusy=false;
+const torrentApi=(op,extra={})=>request("/ark/v1/admin/torrents","POST",{op,...extra});
+async function refreshTorrents(){
+  if(!token||torrentBusy)return;
+  torrentBusy=true;const session=token;
+  try{
+    const data=await torrentApi("list");if(session!==token)return;
+    $("torrent-status").textContent=data.enabled?"qBittorrent local connecté":"qBittorrent non configuré (ARKV2_QBIT_*)";
+    const body=$("torrent-jobs");body.replaceChildren();
+    for(const job of data.jobs){
+      const row=body.insertRow();cell(row,job.title);cell(row,job.state);
+      cell(row,(job.progress*100).toFixed(1)+" % · "+size(job.speed)+"/s");
+      const actions=cell(row,"");
+      if(job.state!=="published"){
+        for(const [op,label] of [["pause","Pause"],["resume","Reprendre"],...(job.progress===1?[["publish","Vérifier et publier"]]:[])]){
+          const button=makeButton(label,async()=>{if(torrentBusy)return;torrentBusy=true;try{await torrentApi(op,{id:job.id});}catch(e){$("torrent-status").textContent=e.message;return;}finally{torrentBusy=false;}await refreshTorrents();if(op==="publish")refresh();},true);
+          actions.append(button);
+        }
+      }
+    }
+  }catch(e){if(token===session)$("torrent-status").textContent=e.message;}
+  finally{torrentBusy=false;}
+}
+$("torrent-refresh").onclick=refreshTorrents;
+$("torrent-form").onsubmit=async e=>{
+  e.preventDefault();if(torrentBusy)return;torrentBusy=true;
+  try{
+    const f=$("torrent-file").files[0],magnet=$("torrent-magnet").value.trim();
+    if(f&&magnet)throw Error("Choisis un magnet OU un fichier torrent.");
+    if(f&&f.size>512*1024)throw Error("Fichier torrent trop volumineux.");
+    let torrent;
+    if(f){const bytes=new Uint8Array(await f.arrayBuffer());let data="";for(let i=0;i<bytes.length;i+=8192)data+=String.fromCharCode(...bytes.subarray(i,i+8192));torrent=btoa(data);}
+    await torrentApi("add",{title:$("torrent-title").value,file:$("torrent-name").value,bytes:Number($("torrent-bytes").value),sha256:$("torrent-sha").value,authorized:$("torrent-legal").checked,magnet:magnet||undefined,torrent});
+    $("torrent-form").reset();
+  }catch(e){$("torrent-status").textContent=e.message;return;}
+  finally{torrentBusy=false;}
+  refreshTorrents();
+};
+setInterval(()=>{if(token&&!document.querySelector('[data-page="transfers"]').hidden)refreshTorrents();},3000);

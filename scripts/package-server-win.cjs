@@ -21,7 +21,7 @@ function createServerConfig({ output, release, electronVersion, icon }) {
 function validateStage(staging) {
   const root = path.resolve(staging);
   const required = ["package.json", "server/version.json", "server/server.cjs",
-    "server/catalog.cjs", "server/sources.cjs", "server/discovery.cjs", "server/network.cjs",
+    "server/catalog.cjs", "server/torrent.cjs", "server/sources.cjs", "server/discovery.cjs", "server/network.cjs",
     "server/linker.cjs", "server/game-linker.mjs", "server/igdb.cjs", "server/igdb-indexer.cjs", "server/linker-debug.cjs", "server/desktop/main.cjs",
     "server/desktop/config.cjs", "server/desktop/preload.cjs", "server/desktop/icon.ico",
     "server/dashboard/admin.html", "server/dashboard/admin.js",
@@ -95,3 +95,4 @@ if (require.main === module) {
   try { main(); } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
 module.exports = { createServerConfig, prepareStage, validateStage };
+

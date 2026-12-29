@@ -146,6 +146,22 @@
           </section>
         </div>
         <div data-page="transfers" hidden>
+          <section class="panel">
+            <h2>BitTorrent — archives autorisées</h2>
+            <p id="torrent-status" role="status">qBittorrent local 5.x (facultatif)</p>
+            <form id="torrent-form">
+              <label>Titre <input id="torrent-title" required maxlength="200"></label>
+              <label>Nom du fichier final <input id="torrent-name" required maxlength="180"></label>
+              <label>Taille exacte (octets) <input id="torrent-bytes" type="number" min="1" max="1099511627776" required></label>
+              <label>SHA-256 de confiance <input id="torrent-sha" required pattern="[a-fA-F0-9]{64}"></label>
+              <label>Magnet <input id="torrent-magnet" maxlength="8192"></label>
+              <label>Ou fichier torrent <input id="torrent-file" type="file" accept=".torrent"></label>
+              <label><input id="torrent-legal" type="checkbox" required> Je dispose des droits de téléchargement et de redistribution de cette archive.</label>
+              <button type="submit">Ajouter (en pause)</button>
+              <button type="button" class="secondary" id="torrent-refresh">Actualiser</button>
+            </form>
+            <div class="table-wrap"><table><thead><tr><th>Archive</th><th>État</th><th>Progression</th><th>Actions</th></tr></thead><tbody id="torrent-jobs"></tbody></table></div>
+          </section>
       <section class="panel">
         <h2>Demandes des clients</h2>
         <p>Transfert direct des jeux vers les clients.</p>
@@ -239,3 +255,4 @@
   </dialog>
 </body>
 </html>
+

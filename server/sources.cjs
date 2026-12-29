@@ -284,7 +284,7 @@ function createSources({
     const out=[];
     for(const [url,s] of cache){
       if(!allowed(url)&&!s.library)continue;
-      for(const g of s.games){const ref=referenceId(url,g);out.push({...effective(g,ref),ref,indexName:s.meta.name});}
+      for(const g of s.games){const ref=referenceId(url,g);out.push({...effective(g,ref),ref,indexName:s.meta.name,sourceId:hash(url)});}
     }
     return out;
   }
@@ -554,3 +554,4 @@ function createSources({
   return { entries, references, approve, action, stats, search, publicLibrary: () => library(true) };
 }
 module.exports = { createSources };
+

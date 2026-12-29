@@ -34,6 +34,14 @@ test("game-centric diagnostic scans every active reference, paginates, applies e
   assert.equal((await call({op:"igdbLinked",query:"Source 1"})).total,1);
   assert.equal((await call({op:"igdbLinked",query:"missing"})).total,0);
   assert.equal((await call({op:"igdbLinked",offset:50})).items.length,0);
+  const filter=async(sources,games)=>{let result;await catalog.handle({req:{method:"POST",headers:{}},route:"/ark/v1/search/sources",body:async()=>({sources,games}),json:(_,__,obj)=>result=obj});return result;};
+  const sourceList=(await filter([],[])).sources;
+  assert.equal(sourceList.length,3);
+  const a=sourceList.find(s=>s.name==="Source 0").id,b=sourceList.find(s=>s.name==="Source 1").id,c=sourceList.find(s=>s.name==="Other").id;
+  const candidates=[{title:"Schedule I",steamAppId:1000},{title:"Schedule II"},{title:"Schedule I",steamAppId:999}];
+  assert.deepEqual((await filter([a,b],candidates)).matches,[{index:0,igdbId:100}]);
+  assert.deepEqual((await filter([c],candidates)).matches,[]);
+  assert(!JSON.stringify(sourceList).includes(origin));
   assert(!JSON.stringify(list).includes(origin));
   await assert.rejects(call({op:"igdbLinked"},"wrong"),{status:401});
   const linked=run.items[0].ref;
@@ -64,3 +72,4 @@ test("game-centric diagnostic scans every active reference, paginates, applies e
   assert.equal((await call({op:"igdbStatus"})).configured,true);
   assert.equal((await debug()).recommended,55);assert.equal((await debug("run")).applied,55);
 });
+

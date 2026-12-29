@@ -237,3 +237,14 @@ Pour un reverse proxy HTTPS, adapte sa limite de taille et ses délais d’uploa
 - Détection renouvelée automatiquement : archives et installations Windows identifiables, en ignorant les liens symboliques, les redistribuables et les exécutables ambigus. Inspirée du principe de parcours et classement de Hydra, sans appeler son API. Les installations sont transférées directement sans archive intermédiaire. Les entrées détectées supplémentaires sont en lecture seule ; les métadonnées des archives du dossier principal restent modifiables.
 - Le catalogue peut être consulté sans identifiant. Un jeton aléatoire local isole les transferts de chaque visiteur. Les comptes ne sont nécessaires que pour les services personnels de sauvegarde. L’administration reste protégée et locale en mode LAN.
 - IMPORTANT : ne rends pas le serveur accessible à tout Internet. Le catalogue et ses fichiers sont disponibles sans compte à tous les clients pouvant joindre le service ; utilise un LAN de confiance, VPN ou contrôle d’accès au reverse proxy.
+
+
+### BitTorrent autorisé (0.2.13)
+
+Le pont optionnel utilise une instance **dédiée** de qBittorrent 5.x sur le même PC. Activer son interface Web uniquement sur `127.0.0.1`, avec authentification, protection CSRF et validation de l'hôte. Configurer les variables d'environnement avant de démarrer ArkV2 Server : `ARKV2_QBIT_PORT`, `ARKV2_QBIT_USERNAME`, `ARKV2_QBIT_PASSWORD`. qBittorrent n'est pas fourni dans le ZIP.
+
+Dans Transferts, saisir un magnet BitTorrent v1 ou un fichier torrent (512 Kio maximum), un titre, le nom de l'archive finale, la taille exacte et le SHA-256 obtenu auprès d'un distributeur de confiance. Confirmer les droits de téléchargement **et de redistribution**. Les torrents démarrent en pause ; utiliser Reprendre, Pause puis Vérifier et publier une fois terminé. Une seule archive à la racine du torrent est acceptée. Aucun téléchargement de source indexée n'est automatiquement converti en torrent. Les fichiers restent dans `.ark-torrents` sous le stockage serveur et ne sont pas exposés au client avant vérification et copie exclusive ; le catalogue et le transfert client natif existants prennent ensuite le relais.
+
+Configurer un quota de disque et des limites de débit dans l'instance dédiée : les pairs et métadonnées magnet sont externes, et la taille réelle peut être inconnue avant démarrage. La vérification finale SHA-256 et taille est obligatoire. La gestion des torrents rejetés et du nettoyage du dossier de staging se fait par l'administrateur dans qBittorrent, sans effacement automatique. Ne pas utiliser une instance partagée avec d'autres applications.
+
+Dans Search, les sources sont récupérées dynamiquement du serveur ; la sélection multiple conserve uniquement les fiches reconnues par le Linker et associées à au moins une source sélectionnée active. Le filtre ne change ni l'autorisation d'import, ni le catalogue de fichiers disponibles.

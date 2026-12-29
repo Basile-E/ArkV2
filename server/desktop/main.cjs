@@ -209,8 +209,8 @@ async function smokeTest() {
     document.getElementById('igdb-search-mode').value='local';
     document.getElementById('igdb-query').value='Synthetic packaging';
     document.getElementById('igdb-search-form').requestSubmit();
-    if(!await wait(()=>document.querySelector('.game-result')))return false;
-    document.querySelector('.game-result').click();
+    if(!await wait(()=>document.querySelector('#igdb-results button.game-result')))return false;
+    document.querySelector('#igdb-results button.game-result').click();
     if(!await wait(()=>document.querySelector('.reference-row')&&document.getElementById('debug-message').textContent.includes('actualisé')))return false;
     const approval=[...document.querySelectorAll('.reference-actions button')].find(b=>b.textContent==='Autoriser cette archive');
     if(!approval)return false;approval.click();approval.click();
@@ -263,3 +263,4 @@ function finishSmoke(ok, message) {
 }
 app.on("before-quit", () => { quitting = true; server?.closeAllConnections(); server?.close(); });
 app.on("window-all-closed", () => { if (!tray) app.quit(); });
+
