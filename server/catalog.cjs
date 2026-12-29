@@ -167,6 +167,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     snapshot=currentRefs;
     refs=currentRefs;
     links=linker.rebuild(refs);
+    refs=currentRefs.map(row=>links.has(row.ref)?sources.linkedArchive(row):row);
     remoteCanonical=new Map();localLinks=new Map();
     remoteIds=new Map();remoteFiles=new Map();remoteTitles=new Map();remoteSteam=new Map();linkedTitles=new Map();linkedSteam=new Map();
     const keys=new Set();
@@ -199,7 +200,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     summary={total:keys.size,entries:indexed.length,linker:{games:linker.count(),linked:links.size,references:new Set(refs.map(r=>r.ref)).size}};
   }
   const linkerDebug=require("./linker-debug.cjs").createLinkerDebug({
-    linker,titleKey,getRefs:getIndexRefs,getLinks:()=>{refreshSources();return links;},
+    linker,titleKey,getRefs:()=>{refreshSources();return refs;},getLinks:()=>{refreshSources();return links;},
     outcomeFor:row=>indexer.outcome(row),changed:()=>{indexer.wake();snapshot=null;refreshSources();}
   });
   function sourceStats(){
@@ -816,12 +817,6 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
         const offset=Number(data.offset??0);if(!Number.isSafeInteger(offset)||offset<0||offset>100000)throw fail(400,"Page invalide.");
         const result=data.local?linker.searchGames(String(data.title||"").trim().slice(0,200),offset):await igdb.searchPage(data.title,offset);
         json(res,200,{...result,games:result.games.map(linker.normalizeGame)});return true;
-      }
-      if(data?.op==="linkedArchiveBatch"){
-        refreshSources();
-        const result=sources.approveLinked(data.ref,links,data.token);
-        if(result.approved){snapshot=null;refreshSources();}
-        json(res,200,result);return true;
       }
       if(data?.op==="sourceApproval"){const result=sources.approve(data.ref,data.fingerprint,data.enabled);snapshot=null;refreshSources();json(res,200,result);return true;}
       if(data?.op==="linkerDebug"){json(res,200,linkerDebug.execute(data));return true;}

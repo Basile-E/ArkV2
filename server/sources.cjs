@@ -288,34 +288,18 @@ function createSources({
     const out=[];
     for(const [url,s] of cache){
       if(!allowed(url)&&!s.library)continue;
-      for(const g of s.games){const ref=referenceId(url,g);out.push({...effective(g,ref),ref,indexName:s.meta.name,sourceId:hash(url)});}
+      for(const g of s.games){const ref=referenceId(url,g);out.push({...effective(g,ref),trustedIndex:!!allowed(url),ref,indexName:s.meta.name,sourceId:hash(url)});}
     }
     return out;
   }
-  function approveLinked(ref,links,token){
-    const rows=references();
-    const anchor=rows.find(r=>r.ref===ref);
-    if(!anchor?.download.canApprove||!links.has(ref))invalid("Sélectionne une archive liée et admissible.");
-    const origin=new URL(anchor.candidate.url).origin;
-    const batch=new Map();
-    for(const row of rows){
-      if(row.sourceId!==anchor.sourceId||!links.has(row.ref)||!row.download.canApprove||
-         row.download.approved||new URL(row.candidate.url).origin!==origin)continue;
-      batch.set(row.ref,[row.download.fingerprint,links.get(row.ref).id]);
-    }
-    const preview={count:batch.size,origin,token:hash(JSON.stringify([...batch]))};
-    if(token===undefined)return preview;
-    if(!batch.size||token!==preview.token)invalid("La sélection a changé. Relance la prévisualisation.");
-    if(busy())invalid("Attends la fin des transferts.");
-    const save=db.prepare("INSERT OR REPLACE INTO ark_source_approvals VALUES(?,?)");
-    db.exec("BEGIN IMMEDIATE");
-    try{
-      for(const [id,[fingerprint]] of batch)save.run(id,fingerprint);
-      db.exec("COMMIT");
-    }catch(error){db.exec("ROLLBACK");throw error;}
-    for(const [id,[fingerprint]] of batch)approvals.set(id,fingerprint);
-    mergedCache=null;
-    return {approved:batch.size};
+  // Only an active link between an explicitly allowed index and an independently
+  // allowed HTTPS archive qualifies. Never persist this as a manual grant.
+  function linkedArchive(row){
+    const c=row.candidate;
+    if(!row.trustedIndex||!row.download?.canApprove||row.download.approved||
+       !c||!allowed(c.url)||!/[.](zip|rar|7z|tar[.]gz|tgz)$/i.test(c.file))return row;
+    return {...row,file:c.file,source:{url:c.url,bytes:c.bytes,sha256:null,approval:c.fingerprint},
+      unavailableReason:null,download:{...row.download,reason:null,automatic:true,canApprove:false,fingerprint:null}};
   }
   function approve(ref,fingerprint,enabled){
     if(busy())invalid("Attends la fin des transferts.");
@@ -580,7 +564,7 @@ function createSources({
     }
     return {results:hits.concat(related).slice(0,30)};
   }
-  return { entries, references, approve, approveLinked, action, stats, search, publicLibrary: () => library(true) };
+  return { entries, references, approve, linkedArchive, action, stats, search, publicLibrary: () => library(true) };
 }
 module.exports = { createSources };
 

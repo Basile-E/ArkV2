@@ -51,25 +51,14 @@ test("linked legal HTTPS archives: approval, missing metadata, real client trans
   await action({op:"linkerImport",games:[{id:777,title:"Other linked fixture"},{id:1,title:"Free demo",steamIds:[123]}]});
   assert.deepEqual((await resolve("Torrent fixture")).details,["torrent_import_required"]);
   let diag=await inspect("Free demo");
-  let candidate=diag.find(x=>x.title.includes("v1.2"));assert.equal(candidate.download.reason,"approval_required");assert.equal(candidate.importable,false);
-  const denied=await resolve("Free demo",123);
-  assert.equal(denied.reason,"unsupported");assert.equal(denied.linked,true);
-  assert(denied.diagnostics.some(x=>x.code==="approval_required"));
-  assert(denied.diagnostics.some(x=>x.code==="unsupported_protocol"));
-  assert(!JSON.stringify(denied).includes(upstream));
+  let candidate=diag.find(x=>x.title.includes("v1.2"));assert.equal(candidate.download.automatic,true);assert.equal(candidate.importable,true);
+  assert(!JSON.stringify(await resolve("Free demo",123)).includes(upstream));
   assert.equal((await call("/ark/v1/admin/sources",{op:"sourceApproval",ref:candidate.ref,fingerprint:candidate.download.fingerprint,enabled:true})).status,401);
   assert.equal((await call("/ark/v1/admin/sources",{op:"sourceApproval",ref:candidate.ref,fingerprint:"wrong",enabled:true},admin)).status,400);
   assert.equal((await inspect("Untrusted demo",2))[0].download.reason,"origin_not_allowed");
   assert.equal((await inspect("Bad metadata",3))[0].download.reason,"invalid_hash");
   assert.equal((await inspect("Unsigned executable",4))[0].download.reason,"unsupported_unsigned_format");
   assert(!JSON.stringify(diag).includes(upstream+"/"));
-  const batch={op:"linkedArchiveBatch",ref:candidate.ref};
-  assert.equal((await call("/ark/v1/admin/sources",batch)).status,401);
-  const preview=await action(batch);
-  assert.equal(preview.count,2);
-  assert.equal(preview.origin,upstream);
-  assert.equal((await call("/ark/v1/admin/sources",{...batch,token:"stale"},admin)).status,400);
-  assert.equal((await action({...batch,token:preview.token})).approved,2);
   assert.equal((await resolve("Other linked fixture")).game.state,"onDemand");
   assert.equal((await inspect("Fake archive",5))[0].download.approved,false);
   assert.equal((await resolve("Free demo",123)).game.state,"onDemand");
@@ -113,9 +102,10 @@ test("linked legal HTTPS archives: approval, missing metadata, real client trans
   assert.equal((await jobFor("Verified demo")).state,"ready");
   assert.equal((await jobFor("Broken checksum demo")).state,"failed");
   for(const [title,id] of [["Fake archive",5],["No HTTP size",6]]){await approve((await inspect(title,id))[0]);assert.equal((await jobFor(title)).state,"failed");}
-  // A changed upstream URL must require renewed approval; old local file remains usable.
   version=2;await action({op:"sync",url:upstream+"/index"});
-  candidate=(await inspect("Free demo")).find(x=>x.title.includes("v1.2"));assert.equal(candidate.download.reason,"approval_required");assert.equal(candidate.download.approved,false);
+  candidate=(await inspect("Free demo")).find(x=>x.title.includes("v1.2"));
+  assert.equal(candidate.download.automatic,true);
+  assert.equal(candidate.download.approved,false);
   assert(requests.every(x=>x.startsWith(upstream+"/")));
 });
 

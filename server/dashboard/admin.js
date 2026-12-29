@@ -525,6 +525,7 @@ const downloadReasons={no_link:"Aucun lien fourni",unsupported_protocol:"Lien no
 function downloadDescription(item){
   if(item.local)return "Jeu local détecté";
   const d=item.download||{};
+  if(d.automatic)return "Archive liée · origines HTTPS autorisées · intégrité du transfert uniquement";
   if(item.importable)return d.hashProvided?"Archive autorisée · SHA-256 fourni":"Archive approuvée · intégrité du transfert uniquement";
   return downloadReasons[d.reason]||"Archive indisponible : actualise la source";
 }
@@ -555,21 +556,6 @@ function renderDiagnostic(r){
           catch(e){debugNotice(e.message);approve.disabled=false;}
         };
       },true);actions.append(approve);
-      if(enable&&item.link){
-        const batch=makeButton("Autoriser les archives liées de cette source",async()=>{
-          if(diagnosticBusy)return;
-          batch.disabled=true;
-          try{
-            const ref=item.ref;
-            const preview=await sourceApi("linkedArchiveBatch",{ref});
-            if(!window.confirm("Autoriser "+preview.count+" archive(s) liée(s) de "+item.sourceName+" sur "+preview.origin+" ? Sans SHA-256 fourni, leur authenticité reste inconnue. Les futures archives sont exclues."))return;
-            await sourceApi("linkedArchiveBatch",{ref,token:preview.token});
-            await runDiagnostic("inspect",debugOffset);
-            refresh();
-          }catch(e){debugNotice(e.message);}finally{batch.disabled=false;}
-        },true);
-        actions.append(batch);
-      }
     }
     if(item.state==="linked"){
       if(!["manual","imported"].includes(item.link?.method))actions.append(makeButton("Verrouiller",()=>runDiagnostic("assign",debugOffset,item)));
