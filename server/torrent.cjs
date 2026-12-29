@@ -30,7 +30,7 @@ function createTorrentManager({db,root,isPackage,remember,canPublish=()=>true,en
     if(!/^[a-f0-9-]{36}$/.test(id))throw fail(400,"Identifiant invalide.");
     const dir=path.join(staging,id);
     for(const p of [staging,dir]){
-      const st=fs.lstatSync(p);if(!st.isDirectory()||st.isSymbolicLink()||fs.realpathSync(p)!==p)throw fail(409,"Dossier de torrent non sûr.");
+      const st=fs.lstatSync(p);if(!st.isDirectory()||st.isSymbolicLink()||path.relative(p,fs.realpathSync(p))!=="")throw fail(409,"Dossier de torrent non sûr.");
     }
     return dir;
   }
@@ -83,7 +83,7 @@ function createTorrentManager({db,root,isPackage,remember,canPublish=()=>true,en
           form.set("torrents",new Blob([content]),"approved.torrent");
         }
         const id=crypto.randomUUID();fs.mkdirSync(staging,{recursive:true,mode:0o700});
-        if(fs.realpathSync(staging)!==staging||fs.lstatSync(staging).isSymbolicLink())throw fail(409,"Dossier de torrent non sûr.");
+        if(path.relative(staging,fs.realpathSync(staging))!==""||fs.lstatSync(staging).isSymbolicLink())throw fail(409,"Dossier de torrent non sûr.");
         fs.mkdirSync(path.join(staging,id),{mode:0o700});const dir=dirFor(id);
         db.prepare("INSERT INTO ark_torrents VALUES(?,?,?,?,?,?)").run(id,title,file,bytes,sha,"queued");
         form.set("savepath",dir);form.set("tags","ark-"+id);form.set("autoTMM","false");form.set("contentLayout","NoSubfolder");form.set("stopped","true");
@@ -106,7 +106,7 @@ function createTorrentManager({db,root,isPackage,remember,canPublish=()=>true,en
       const name=files[0].name;if(!isPackage(name)||name!==path.basename(name))throw fail(409,"Archive torrent non compatible.");
       const source=path.join(dir,name),target=path.join(root,row.file),temp=path.join(root,".ark-upload-"+crypto.randomUUID()+".part");
       const st=await fsp.lstat(source);
-      if(!st.isFile()||st.isSymbolicLink()||st.size!==row.bytes||await fsp.realpath(source)!==source)throw fail(409,"Fichier torrent non sûr.");
+      if(!st.isFile()||st.isSymbolicLink()||st.size!==row.bytes||path.relative(source,fs.realpathSync(source))!=="")throw fail(409,"Fichier torrent non sûr.");
       let handle,linked=false;
       try{
         handle=await fsp.open(source,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW||0));
