@@ -3,39 +3,7 @@
 // Jaro-Winkler.
 
 import { cleanGameTitle } from "./steamMatch.js";
-
-const ROMAN_VALUES = {
-  i: 1,
-  ii: 2,
-  iii: 3,
-  iv: 4,
-  v: 5,
-  vi: 6,
-  vii: 7,
-  viii: 8,
-  ix: 9,
-  x: 10,
-  xi: 11,
-  xii: 12,
-  xiii: 13,
-  xiv: 14,
-  xv: 15,
-  xvi: 16,
-  xvii: 17,
-  xviii: 18,
-  xix: 19,
-  xx: 20,
-  xxi: 21,
-  xxii: 22,
-  xxiii: 23,
-  xxiv: 24,
-  xxv: 25,
-  xxvi: 26,
-  xxvii: 27,
-  xxviii: 28,
-  xxix: 29,
-  xxx: 30,
-};
+import { normalizeTitle, numeralSignature } from "../../server/game-linker.mjs";
 
 // Bare dotted builds ("0.4.6f13", "v1.2", "1.2.3") but never plain title
 // numbers such as "Cyberpunk 2077".
@@ -56,17 +24,7 @@ const VERSION_IN_TITLE = /\b(?:v\.?\s*)?\d+\.\d+(?:[._-]\d+)*[a-z]?\d*\b/i;
 
 const JARO_WINKLER_THRESHOLD = 0.95;
 
-function tidyNormalized(text) {
-  return text
-    .replace(/&/g, " and ")
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/['\u2019]/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+const tidyNormalized = normalizeTitle;
 
 /**
  * Comparison form of a catalogue title: no case, accents, punctuation,
@@ -79,19 +37,6 @@ export function normalizeCatalogTitle(title) {
   const cleaned = cleanGameTitle(prepared);
   const text = stripVersionTokens(cleaned || prepared).replace(MOD_TAGS, " ");
   return tidyNormalized(text);
-}
-
-function numberSignature(key) {
-  const parts = [];
-  for (const token of key.split(" ")) {
-    if (/^\d+$/.test(token)) {
-      parts.push(String(Number(token)));
-      continue;
-    }
-    const roman = ROMAN_VALUES[token];
-    if (roman) parts.push(String(roman));
-  }
-  return parts.join(".");
 }
 
 /** Jaro-Winkler similarity for two already-normalized strings. */
@@ -157,7 +102,7 @@ export function titlesMatchNormalized(left, right) {
   if (left === right) return true;
   if (left.length < 3 || right.length < 3) return false;
   // Different sequel/entry numbers mean different games, however close the text.
-  if (numberSignature(left) !== numberSignature(right)) return false;
+  if (numeralSignature(left) !== numeralSignature(right)) return false;
 
   // Extra words left after cleaning are a subtitle naming another game
   // (Far Cry / Far Cry Primal), so only near-identical spellings merge.

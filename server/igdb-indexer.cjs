@@ -1,14 +1,19 @@
 "use strict";
 const {createHash}=require("node:crypto");
+const {rankCandidates,parseTitle}=require("./game-linker.mjs");
 const invalid=message=>Object.assign(Error(message),{status:400});
 const validId=value=>Number.isSafeInteger(Number(value))&&Number(value)>0?Number(value):null;
-const steamIds=g=>(g.external_games||[]).filter(x=>x&&(x.category===1||x.external_game_source===1||String(x.external_game_source?.name||"").toLowerCase()==="steam")).map(x=>validId(x.uid)).filter(Boolean);
-function createIgdbIndexer({db,igdb,linker,titleKey,getRefs,onChange,signal,interval=350,autoSchedule=true}){
+function createIgdbIndexer({db,igdb,linker,getRefs,onChange,signal,interval=350,autoSchedule=true}){
   db.exec(`CREATE TABLE IF NOT EXISTS igdb_index_results(key TEXT PRIMARY KEY, status TEXT NOT NULL, game_id INTEGER, candidates TEXT NOT NULL, updated INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS igdb_index_state(id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL, retry_at INTEGER NOT NULL, failures INTEGER NOT NULL, last_error TEXT NOT NULL);
     INSERT OR IGNORE INTO igdb_index_state VALUES(1,0,0,0,'');`);
   const results=new Map(db.prepare("SELECT * FROM igdb_index_results").all().map(r=>[r.key,{status:r.status,id:r.game_id,candidates:JSON.parse(r.candidates),updated:r.updated}]));
-  const keyOf=row=>createHash("sha256").update(JSON.stringify([titleKey(row.title),validId(row.igdbId),validId(row.steamAppId)])).digest("hex");
+  const keyOf=row=>{
+    const parsed=parseTitle(row.title);
+    const key=[parsed.key,validId(row.igdbId),validId(row.steamAppId)];
+    if(row.gogId||row.year||parsed.year||row.platformId)key.push(row.gogId||null,row.year||parsed.year||null,row.platformId||null);
+    return createHash("sha256").update(JSON.stringify(key)).digest("hex");
+  };
   let sourceSnapshot=null, groups=[], cursor=0, timer=null, running=false,currentTitle="",closed=false,epoch=0;
   const state=()=>db.prepare("SELECT enabled,retry_at,failures,last_error FROM igdb_index_state WHERE id=1").get();
   const outcome=row=>results.get(keyOf(row));
@@ -18,6 +23,15 @@ function createIgdbIndexer({db,igdb,linker,titleKey,getRefs,onChange,signal,inte
     const map=new Map();
     for(const row of refs){const key=keyOf(row);if(!map.has(key))map.set(key,{key,row,refs:new Set()});map.get(key).refs.add(row.ref);}
     sourceSnapshot=refs;groups=[...map.values()];cursor=0;
+    // Previously saved automatic links must still satisfy today's identity
+    // policy. Manual/imported/excluded links are kept independently.
+    const remove=db.prepare("DELETE FROM igdb_index_results WHERE key=?");
+    for(const group of groups){
+      const cached=results.get(group.key);
+      if(cached?.status==="linked"&&linker.match(group.row)?.id!==cached.id){
+        remove.run(group.key);results.delete(group.key);
+      }
+    }
   }
   function status(){
     sync();
@@ -40,15 +54,14 @@ function createIgdbIndexer({db,igdb,linker,titleKey,getRefs,onChange,signal,inte
   }
   function choose(row,games){
     const unique=[...new Map(games.filter(g=>validId(g.id)&&typeof g.name==="string").map(g=>[Number(g.id),g])).values()];
-    const sid=validId(row.steamAppId),id=validId(row.igdbId);
-    const exact=unique.filter(g=>[g.name,...(g.alternative_names||[]).map(a=>a?.name)].some(name=>titleKey(name)===titleKey(row.title)));
-    const bySteam=sid?unique.filter(g=>steamIds(g).includes(sid)):[];
-    const byId=id?unique.filter(g=>Number(g.id)===id&&(!sid||!steamIds(g).length||steamIds(g).includes(sid))):[];
-    const eligible=id?byId:sid?bySteam.length?bySteam:exact.filter(g=>!steamIds(g).length):exact;
-    if(eligible.length===1)return {status:"linked",id:Number(eligible[0].id),candidates:[Number(eligible[0].id)],games:eligible};
-    // Retain candidate metadata for manual review, not for unverified automatic links.
-    const candidates=(eligible.length?eligible:exact.length?exact:unique).slice(0,20);
-    return {status:candidates.length?"ambiguous":"unmatched",id:null,candidates:candidates.map(g=>Number(g.id)),games:candidates};
+    const normalized=unique.map(linker.normalizeGame);
+    const decision=rankCandidates(row,normalized);
+    if(decision.selected){
+      const game=unique.find(g=>Number(g.id)===decision.selected.id);
+      return {status:"linked",id:decision.selected.id,candidates:[decision.selected.id],games:[game]};
+    }
+    const ids=decision.ranked.slice(0,20).map(g=>g.id);
+    return {status:ids.length?"ambiguous":"unmatched",id:null,candidates:ids,games:ids.map(id=>unique.find(g=>Number(g.id)===id))};
   }
   async function tick(){
     if(closed||running||signal.aborted)return;
@@ -60,10 +73,13 @@ function createIgdbIndexer({db,igdb,linker,titleKey,getRefs,onChange,signal,inte
     if(!group)return;
     const generation=epoch;running=true;currentTitle=group.row.title;
     try{
-      const data=await igdb.lookup(group.row,titleKey(group.row.title)||group.row.title);
+      const data=await igdb.lookup(group.row,parseTitle(group.row.title).title||group.row.title);
       if(closed||signal.aborted||generation!==epoch)return;
       const decision=choose(group.row,data.games);
       if(decision.games.length)linker.importGames(decision.games);
+      if(decision.status==="linked"&&linker.match(group.row)?.id!==decision.id){
+        decision.status="ambiguous";decision.id=null;
+      }
       save(group.key,{status:decision.status,id:decision.id,candidates:decision.candidates,updated:Date.now()});
       db.prepare("UPDATE igdb_index_state SET retry_at=0,failures=0,last_error='' WHERE id=1").run();
       onChange();
@@ -108,7 +124,7 @@ function createIgdbIndexer({db,igdb,linker,titleKey,getRefs,onChange,signal,inte
       if(!result||result.status==="linked")continue;
       for(const ref of group.refs){if(protectedRefs.has(ref))continue;
         if(count++<skip)continue;
-        if(out.length<50)out.push({ref,title:group.row.title,status:result.status,candidates:result.candidates.map(id=>({id,title:linker.game(id)?.title||"IGDB "+id}))});
+        if(out.length<50)out.push({ref,title:group.row.title,status:result.status,candidates:result.candidates.map(id=>{const game=linker.game(id);return {id,title:game?.title||"IGDB "+id,...(game?linker.compare(group.row,game):{})};})});
       }
     }
     return {items:out,total:count,offset:skip};

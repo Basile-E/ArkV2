@@ -31,7 +31,7 @@ function createIgdb({db,fetchImpl=globalThis.fetch,signal}){
     if(!token||Date.now()>=token.expires)token=await auth(c);
     // Escape the search literal, never accept raw APICalypse query input.
     const literal=JSON.stringify(title.trim().replace(/[\x00-\x1f]/g," "));
-    const fields="fields id,name,first_release_date,alternative_names.name,external_games.uid,external_games.category,external_games.external_game_source.name;";
+    const fields="fields id,name,first_release_date,platforms,game_type,version_parent,alternative_names.name,game_localizations.name,external_games.uid,external_games.category,external_games.external_game_source.name;";
     const offset=page===null?0:Number(page);
     if(!Number.isSafeInteger(offset)||offset<0||offset>100000)throw fail("Page IGDB invalide.");
     const limit=page===null?20:51;
