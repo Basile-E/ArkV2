@@ -102,4 +102,14 @@ for (const language of Object.keys(baseLanguages)) {
   i18n.addResourceBundle(language, "translation", arkServiceResources[language] || arkServiceResources.en, true, true);
 }
 
+for (const language of Object.keys(baseLanguages)) {
+  const title = language==="fr"?"Index du serveur ArkV2":"ArkV2 Server Index";
+  i18n.addResourceBundle(language,"translation",{
+    settings:{categories:{"game-index":{title,description:language==="fr"?"Catalogue et sources du serveur connecté.":"Catalogue and sources on the connected server."}}},
+    localRefresh:{ascendaraIndex:title},
+    gameCard:{officialTooltip:title,sourceTooltip:"{{source}} · ArkV2"},
+    download:{perkDialog:{autoUpdates:{note:"ArkV2 Server"},remote:{point3:language==="fr"?"Consulter le catalogue du serveur.":"Browse the server catalogue."}}},
+    account:{features:{mobileViewDesc:language==="fr"?"Consulter les jeux du serveur ArkV2.":"Browse the ArkV2 server catalogue."}}
+  },true,true);
+}
 export default i18n;

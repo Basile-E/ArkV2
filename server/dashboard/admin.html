@@ -79,11 +79,15 @@
     </section>
   </main>
   <dialog id="sources-dialog" aria-labelledby="sources-title">
-    <div class="section-title"><h2 id="sources-title">Sources de jeux</h2><button class="secondary" id="sources-close">Fermer</button></div>
-    <p>Colle l’URL HTTPS d’un répertoire de sources ou d’un index Hydra, Ascendara ou ArkV2.</p>
+    <div class="section-title"><h2 id="sources-title">Index du serveur ArkV2</h2><button class="secondary" id="sources-close">Fermer</button></div>
+    <div class="actions"><button id="hydra-open">Hydra Library</button><button id="sources-mine" class="secondary">Mes sources</button></div>
+    <details><summary>Importer une URL personnalisée</summary>
     <div class="actions"><input id="directory-url" type="url" aria-label="URL du répertoire ou de l’index" placeholder="https://…/sources.json">
     <button id="sources-browse">Parcourir</button><button class="secondary" id="sources-add">Ajouter cet index</button></div>
     <p id="directory-origins"></p>
+    </details>
+    <div class="actions"><select id="sources-sort" aria-label="Tri"><option value="">Ordre du répertoire</option><option value="activity">Activité</option><option value="rating">Note</option><option value="installs">Installations</option><option value="copies">Copies</option><option value="count">Jeux</option><option value="created">Nouveautés</option></select>
+    <select id="sources-status" aria-label="Statut"><option value="">Tous les statuts</option></select></div>
     <input id="sources-filter" type="search" aria-label="Filtrer les sources" placeholder="Nom, catégorie, plateforme ou hébergeur…">
     <p role="status" id="sources-message"></p>
     <div id="sources-grid"></div>

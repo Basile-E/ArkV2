@@ -22,7 +22,6 @@ import {
 import WatcherWarnDialog from "@/components/WatcherWarnDialog";
 import BrokenVersionDialog from "@/components/BrokenVersionDialog";
 import IndexRecoveryNotice from "@/components/IndexRecoveryNotice";
-import FirstIndexDialog from "@/components/FirstIndexDialog";
 import BranchWelcomeDialog from "@/components/BranchWelcomeDialog";
 import LiveUpdateOfferDialog, {
   isLiveUpdateOfferDismissed,
@@ -120,7 +119,6 @@ import {
 import "./index.css";
 import "./styles/scrollbar.css";
 import "@/services/app/notificationSoundService";
-import { usesOfficialIndex } from "@/lib/combinedSources";
 import { GLOBAL_TOAST_SAFE_AREA_OFFSET } from "@/lib/toastSafeArea";
 import { getActiveGamepad } from "@/lib/gamepad";
 import { useGatedPrompt, useHoldPrompts, usePromptsBlocked } from "@/lib/promptGate";
@@ -230,6 +228,10 @@ const BigPicture = lazyPage(pageLoaders.bigPicture);
 // Keep every entry point to a game's download page subject to the same Options
 // restriction, including profile menus and saved links that bypass Navigation.
 const GuardedDownloadPage = ({ gameKey }) => {
+  const serverID=useLocation().state?.gameData?.arkServerId;
+  return serverID?<Navigate replace to={"/server-catalog?game="+encodeURIComponent(serverID)}/>:<LegacyDownloadPage gameKey={gameKey}/>;
+};
+const LegacyDownloadPage = ({gameKey})=>{
   const { settings } = useSettings();
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -332,67 +334,6 @@ const GiantBombMigrationWarning = () => {
       </AlertDialogContent>
     </AlertDialog>
   );
-};
-
-// Automatic Index Refresher - runs in background when enabled
-const AutomaticIndexRefresher = () => {
-  const { settings, updateSetting } = useSettings();
-
-  // Keep the shared game list up to date in the background
-  useEffect(() => {
-    if (settings?.backgroundIndexSync === false || !usesOfficialIndex(settings)) {
-      return;
-    }
-
-    const MAX_RETRIES = 5;
-    let retries = 0;
-    let retryTimeout = null;
-
-    const sync = async (pending = null) => {
-      try {
-        const result = await (pending || window.electron.syncCommunityIndex());
-        if (result?.skipped) return;
-        if (!result?.success) throw new Error(result?.error || "Sync failed");
-        retries = 0;
-
-        // Covers a first index that finished setting up after the welcome flow closed
-        if (!(await window.electron.getTimestampValue("hasIndexBefore"))) {
-          await window.electron.setTimestampValue("hasIndexBefore", true);
-        }
-        const current = await window.electron.getSettings();
-        if (!current?.usingLocalIndex && usesOfficialIndex(current)) {
-          await updateSetting("usingLocalIndex", true);
-        }
-      } catch (error) {
-        console.error("[IndexSync] Failed to sync index:", error);
-        if (retries < MAX_RETRIES) {
-          retries++;
-          retryTimeout = setTimeout(sync, 60000);
-        }
-      }
-    };
-
-    // The catalog is optional. Start synchronization only after the UI is up.
-    let cancelled = false;
-    let timeout = null;
-    afterBoot().then(() => {
-      if (cancelled) return;
-      timeout = setTimeout(() => sync(), 3000);
-    });
-    const interval = setInterval(sync, 6 * 60 * 60 * 1000);
-    return () => {
-      cancelled = true;
-      clearTimeout(timeout);
-      clearTimeout(retryTimeout);
-      clearInterval(interval);
-    };
-  }, [
-    settings?.backgroundIndexSync,
-    settings?.customSourcesMode,
-    settings?.combineSources,
-  ]);
-
-  return null;
 };
 
 // PlayStation button component
@@ -1145,7 +1086,6 @@ const AppRoutes = () => {
   const [startupSettled, setStartupSettled] = useState(false);
   const [showSupportDialog, setShowSupportDialog] = useState(false);
   const [isBrokenVersion, setIsBrokenVersion] = useState(false);
-  const [showFirstIndexDialog, setShowFirstIndexDialog] = useState(false);
   const [showBranchWelcome, setShowBranchWelcome] = useState(false);
   const [missingAppFiles, setMissingAppFiles] = useState([]);
   const [missingDllInfo, setMissingDllInfo] = useState(null);
@@ -1761,30 +1701,6 @@ const AppRoutes = () => {
     return () => window.removeEventListener("ascendara:show-welcome", showWelcomeFlow);
   }, [navigate]);
 
-  // Check if user needs to set up game index for the first time
-  useEffect(() => {
-    const checkFirstIndex = async () => {
-      // Only check after loading is done and welcome is not showing
-      if (isLoading || showWelcome) return;
-
-      try {
-        const hasIndexBefore = await window.electron.getTimestampValue("hasIndexBefore");
-        console.log("Has indexed before:", hasIndexBefore);
-
-        // If hasIndexBefore doesn't exist or is false, show the dialog
-        if (!hasIndexBefore) {
-          // Small delay to let other dialogs settle
-          setTimeout(() => {
-            setShowFirstIndexDialog(true);
-          }, 1000);
-        }
-      } catch (error) {
-        console.error("Error checking first index status:", error);
-      }
-    };
-    checkFirstIndex();
-  }, [isLoading, showWelcome]);
-
   // Check for branch welcome dialog (public-testing or experimental)
   // Antivirus can quarantine a helper program after install; offer a repair
   useEffect(() => {
@@ -2221,9 +2137,6 @@ const AppRoutes = () => {
       {activePrompt === "brokenVersion" && (
         <BrokenVersionDialog onClose={() => setIsBrokenVersion(false)} />
       )}
-      {activePrompt === "firstIndex" && (
-        <FirstIndexDialog onClose={() => setShowFirstIndexDialog(false)} />
-      )}
       <RepairAscendaraDialog
         open={activePrompt === "repair"}
         onOpenChange={open => !open && setMissingAppFiles([])}
@@ -2459,7 +2372,6 @@ function App() {
                       <DiscordRPCTracker />
 
                       <GiantBombMigrationWarning />
-                      <AutomaticIndexRefresher />
                       <ControllerDetectionPrompt />
 
                       <SearchInitializer />

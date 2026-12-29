@@ -1,3 +1,4 @@
+import { arkRequest } from "@/services/app/arkAccountService";
 import { sanitizeText } from "@/lib/utils";
 import { SEAMLESS_PROVIDERS } from "@/config/providers";
 import { API_URL } from "@/config/api";
@@ -309,163 +310,24 @@ const gameService = {
   },
 
   async _loadCachedData() {
-    console.log("[GameService] getCachedData called");
-
-    // Get settings first so we can branch on Custom Sources Mode before touching cache
-    const settings = await window.electron.getSettings();
-    const customMode = !!settings?.customSourcesMode;
-    const customSource = settings?.customSource;
-    const combinedSources = settings?.combineSources
-      ? activeExternalSources(settings)
-      : [];
-    const activeCustomUrl = combinedSources.length
-      ? combinedSourceKey(settings)
-      : customMode && customSource?.url
-        ? customSource.url
-        : null;
-    const combined = combinedSources.length > 0;
-
-    // Check memory cache FIRST - no async, instant return
-    const now = Date.now();
-    if (
-      memoryCache.games &&
-      memoryCache.metadata &&
-      memoryCache.timestamp &&
-      memoryCache.customSourceUrl === activeCustomUrl &&
-      ((activeCustomUrl && !combined) ||
-        memoryCache.localIndexPath === settings?.localIndex)
-    ) {
-      const age = now - memoryCache.timestamp;
-      if (age < CACHE_DURATION) {
-        console.log(
-          "[GameService] Returning from memory cache:",
-          memoryCache.games.length,
-          "games"
-        );
-        return {
-          games: memoryCache.games,
-          metadata: memoryCache.metadata,
-        };
-      }
-    }
-
-    if (combined) {
-      const data = await this._loadCombinedData(
-        settings?.localIndex,
-        orderedSources(settings)
-      );
-      await this.updateCache(data, true, settings?.localIndex || null, activeCustomUrl);
+    if(memoryCache.metadata?.arkServer===API_URL && Date.now()-memoryCache.timestamp<30000)
+      return {games:memoryCache.games,metadata:memoryCache.metadata};
+    try {
+      const result=await arkRequest("/ark/v1/catalog");
+      const games=result.games.map(g=>({
+        game:g.title,name:g.title,gameID:g.id,arkServerId:g.id,steamAppId:g.steamAppId,
+        description:g.description,platform:g.platform,category:g.categories||[],version:g.version||null,
+        size:g.bytes?Math.ceil(g.bytes/1048576)+" MB":null,customSource:g.indexName||"ArkV2",
+        imgID:null,download_links:{},weight:null,online:false,dlc:false,arkState:g.state
+      }));
+      sourceEntryGroups=new Map();
+      const data={games,metadata:{arkServer:API_URL,source:"ArkV2",customSource:true,games:games.length,getDate:new Date().toISOString()}};
+      await this.updateCache(data);
       return data;
+    } catch (error) {
+      if(memoryCache.metadata?.arkServer===API_URL)return {games:memoryCache.games,metadata:{...memoryCache.metadata,error:error.message}};
+      return {games:[],metadata:{source:"ArkV2",games:0,error:error.message}};
     }
-
-    // From here on the catalog comes from a single source (or the index), so
-    // any groups from the previous combined load no longer apply.
-    sourceEntryGroups = new Map();
-
-    // Custom Sources Mode: fetch directly from a Hydra-compatible JSON source.
-    // No local index, no images, no Python scraper - just fetch + map + cache.
-    if (activeCustomUrl) {
-      try {
-        const data = this._groupCatalogData(
-          await this._loadCustomSourceData(customSource)
-        );
-        await this.updateCache(data, false, null, activeCustomUrl);
-        return data;
-      } catch (error) {
-        console.error("[GameService] Failed to load custom source:", error);
-        return {
-          games: [],
-          metadata: {
-            local: false,
-            games: 0,
-            source: customSource?.name || "CUSTOM",
-            getDate: "Not available",
-            customSource: true,
-            error: error.message || String(error),
-          },
-        };
-      }
-    }
-
-    // Local index path (default, official index mode)
-    const localIndexPath = settings?.localIndex;
-
-    console.log("[GameService] Settings loaded:", {
-      localIndex: localIndexPath,
-    });
-
-    // If local index path changed, invalidate cache
-    if (memoryCache.localIndexPath !== localIndexPath) {
-      console.log("[GameService] Local index path changed, invalidating cache");
-      memoryCache = {
-        games: null,
-        metadata: null,
-        timestamp: null,
-        lastUpdated: null,
-        imageIdMap: null,
-        gameIdMap: null,
-        isLocalIndex: true,
-        localIndexPath: localIndexPath,
-        customSourceUrl: null,
-      };
-    }
-
-    // Always load from local index
-    if (localIndexPath) {
-      console.log("[GameService] Attempting to load local index from:", localIndexPath);
-      try {
-        const data = await this.fetchDataFromLocalIndex(localIndexPath);
-        console.log("[GameService] Local index loaded:", {
-          hasData: !!data,
-          hasGames: !!data?.games,
-          gamesCount: data?.games?.length || 0,
-          metadata: data?.metadata,
-        });
-
-        if (data && data.games && data.games.length > 0) {
-          console.log(
-            "[GameService] Successfully loaded",
-            data.games.length,
-            "games from local index"
-          );
-          await this.updateCache(data, true, localIndexPath);
-          return data;
-        }
-        console.warn("[GameService] Local index file empty or not found");
-        return {
-          games: [],
-          metadata: {
-            local: true,
-            games: 0,
-            source: "LOCAL",
-            getDate: "Not available",
-          },
-        };
-      } catch (error) {
-        console.error("[GameService] Error loading local index:", error);
-        return {
-          games: [],
-          metadata: {
-            local: true,
-            games: 0,
-            source: "LOCAL",
-            getDate: "Not available",
-          },
-        };
-      }
-    }
-
-    // No local index path configured
-    console.warn("[GameService] No local index path configured");
-    return {
-      games: [],
-      metadata: {
-        local: true,
-        games: 0,
-        source: "LOCAL",
-        getDate: "Not available",
-      },
-    };
   },
 
   async fetchDataFromLocalIndex(localIndexPath) {

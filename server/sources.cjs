@@ -55,17 +55,76 @@ function createSources({
     const data = JSON.parse(row.snapshot);
     cache.set(row.url, { ...data, updated: row.updated, error: row.error });
   }
-  async function read(url) {
-    const res = await fetchImpl(urlOf(url), {
+  // Only the administrator can subscribe to a listed public JSON document.
+  // Never grant the domain permission to supply game packages.
+  async function readPublicIndex(url) {
+    const u = new URL(url);
+    if (
+      u.protocol !== "https:" ||
+      u.port ||
+      u.username ||
+      u.password ||
+      u.hash ||
+      require("node:net").isIP(u.hostname) ||
+      u.hostname.includes(":")
+    )
+      invalid("Adresse de source non prise en charge.");
+    const { address } = await require("node:dns").promises.lookup(u.hostname, {
+      family: 4,
+    });
+    const [a, b] = address.split(".").map(Number);
+    if (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      a >= 224 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && [0, 168].includes(b)) ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 198 && [18, 19].includes(b))
+    )
+      invalid("Adresse non publique.");
+    const body = await new Promise((resolve, reject) => {
+      require("node:https")
+        .get(
+          u,
+          {
+            agent: false,
+            family: 4,
+            lookup: (_host, _options, cb) => cb(null, address, 4),
+            signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]),
+            headers: {
+              Accept: "application/json",
+              "Accept-Encoding": "identity",
+            },
+          },
+          (res) => {
+            if (res.statusCode === 200) resolve(res);
+            else {
+              res.destroy();
+              reject(Error("HTTP " + res.statusCode));
+            }
+          },
+        )
+        .on("error", reject);
+    });
+    return decode(body);
+  }
+  async function read(url, library = false) {
+    const res = await fetchImpl(library ? url : urlOf(url), {
       redirect: "error",
       signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
     });
     if (!res.ok) invalid("Source HTTP " + res.status);
+    return decode(res.body);
+  }
+  async function decode(body) {
     const chunks = [];
     let bytes = 0;
-    for await (const chunk of res.body) {
-      if ((bytes += chunk.length) > 8 * 1024 * 1024)
-        invalid("Index supérieur à 8 Mio.");
+    for await (const chunk of body) {
+      if ((bytes += chunk.length) > 64 * 1024 * 1024)
+        invalid("Index supérieur à 64 Mio.");
       chunks.push(chunk);
     }
     try {
@@ -76,9 +135,11 @@ function createSources({
   }
   function info(row, url) {
     const rating =
-      typeof row.rating === "object" ? row.rating?.average : row.rating;
+      typeof row.rating === "object"
+        ? (row.rating?.average ?? row.rating?.avg ?? row.rating?.score)
+        : row.rating;
     return {
-      name: clean(row.name) || new URL(url).hostname,
+      name: clean(row.title || row.name) || new URL(url).hostname,
       url,
       description: clean(row.description, 350),
       categories: tags(row.categories),
@@ -87,15 +148,17 @@ function createSources({
       rating:
         Number.isFinite(rating) && rating >= 0 && rating <= 5 ? rating : null,
       votes: Number.isSafeInteger(row.rating?.total) ? row.rating.total : null,
-      count: Number.isSafeInteger(row.count ?? row.downloadCount)
-        ? (row.count ?? row.downloadCount)
+      count: Number.isSafeInteger(
+        row.count ?? row.gamesCount ?? row.gameCount ?? row.downloadCount,
+      )
+        ? (row.count ?? row.gamesCount ?? row.gameCount ?? row.downloadCount)
         : null,
     };
   }
   function parse(data, url) {
     const rows = data?.downloads ?? data?.games ?? data;
-    if (!Array.isArray(rows) || !rows.length || rows.length > 5000)
-      invalid("Index attendu : 1 à 5 000 jeux.");
+    if (!Array.isArray(rows) || !rows.length || rows.length > 120000)
+      invalid("Index attendu : 1 à 120 000 jeux.");
     const meta = info(data, url),
       games = [],
       hosts = new Set();
@@ -196,7 +259,7 @@ function createSources({
     return Array.from(cache, ([url, s]) => ({
       ...s.meta,
       updated: s.updated,
-      error: allowed(url) ? s.error : "Origine désactivée",
+      error: allowed(url) || s.library ? s.error : "Origine désactivée",
     }));
   }
   let mergedCache;
@@ -204,10 +267,19 @@ function createSources({
     if (mergedCache) return mergedCache;
     const merged = new Map();
     for (const [url, s] of cache) {
-      if (!allowed(url)) continue;
+      if (!allowed(url) && !s.library) continue;
       for (const game of s.games) {
         const source = allowed(game.source?.url) ? game.source : null;
         const old = merged.get(game.id);
+        if (!old) {
+          merged.set(game.id, {
+            ...game,
+            source,
+            file: source ? game.file : "",
+            indexName: s.meta.name,
+          });
+          continue;
+        }
         const item = old?.source
           ? old
           : {
@@ -226,7 +298,106 @@ function createSources({
     }
     return (mergedCache = [...merged.values()]);
   }
+  let snapshot,
+    loading,
+    nextAttempt = 0;
+  const endpoint = "https://api.hydralibrary.com/sources";
+  const nonnegative = (value) =>
+    Number.isSafeInteger(value) && value >= 0 ? value : null;
+  async function loadLibrary() {
+    const items = new Map();
+    for (let page = 1; page <= 5; page++) {
+      const data = await read(endpoint + "?page=" + page + "&limit=100", true);
+      const rows = data?.sources ?? data?.data?.sources ?? data?.data ?? data;
+      if (!Array.isArray(rows)) invalid("Réponse Hydra Library non reconnue.");
+      const before = items.size;
+      for (const row of rows) {
+        if (
+          !row ||
+          typeof row.url !== "string" ||
+          row.url.length > 2048 ||
+          !URL.canParse(row.url)
+        )
+          continue;
+        const u = new URL(row.url);
+        if (u.protocol !== "https:" || u.username || u.password || u.hash)
+          continue;
+        const opts = row.topDownloadOption ?? row.topDownloadOptions ?? [];
+        const s = info(row, u.href);
+        items.set(u.href, {
+          ...s,
+          id: hash(u.href),
+          domain: u.hostname,
+          statuses: tags(row.status),
+          installs: nonnegative(
+            row.stats?.installs ??
+              row.installCount ??
+              row.installs ??
+              row.installations,
+          ),
+          copies: nonnegative(row.stats?.copies ?? row.copyCount ?? row.copies),
+          activity: nonnegative(row.stats?.recentActivity),
+          created: clean(row.addedDate ?? row.createdAt, 35),
+          hosts: Array.isArray(opts)
+            ? tags(
+                opts.map((x) =>
+                  typeof x === "string"
+                    ? x
+                    : x?.name +
+                      (Number.isInteger(x?.count) ? " · " + x.count : ""),
+                ),
+              )
+            : [],
+          enabled: !!allowed(u.href),
+        });
+      }
+      if (
+        before === items.size ||
+        page >= (data.totalPages ?? data.pagination?.totalPages ?? Infinity) ||
+        (rows.length < 100 &&
+          !(
+            data.totalPages > page ||
+            data.pagination?.totalPages > page ||
+            data.total > items.size
+          ))
+      )
+        break;
+    }
+    if (!items.size) invalid("Répertoire Hydra Library vide.");
+    snapshot = { directory: [...items.values()], updated: Date.now() };
+  }
+  async function library(publicView = false) {
+    if (Date.now() >= nextAttempt && !loading) {
+      loading = loadLibrary()
+        .then(
+          () => {
+            nextAttempt = Date.now() + 1800000;
+          },
+          () => {
+            nextAttempt = Date.now() + 30000;
+          },
+        )
+        .finally(() => {
+          loading = null;
+        });
+    }
+    await loading;
+    if (!snapshot)
+      invalid(
+        "Hydra Library indisponible. Réessaie dans 30 secondes ou utilise un index personnalisé.",
+      );
+    return {
+      updated: snapshot.updated,
+      stale: Date.now() - snapshot.updated >= 1800000,
+      directory: snapshot.directory.map(({ url, enabled, ...card }) => ({
+        ...card,
+        added: cache.has(url),
+        ...(publicView ? {} : { url, enabled }),
+      })),
+    };
+  }
   async function action({ op, url }) {
+    if (op === "hydra") return library();
     if (op === "list") return { sources: list() };
     if (op === "browse") {
       const data = await read(url);
@@ -259,22 +430,33 @@ function createSources({
       mergedCache = null;
       return { sources: list() };
     }
-    if (op !== "sync") invalid("Action inconnue.");
-    url = urlOf(url);
+    if (op !== "sync" && op !== "subscribe") invalid("Action inconnue.");
+    const listed =
+      op === "subscribe" && snapshot?.directory.some((s) => s.url === url);
+    if (op === "subscribe" && !listed)
+      invalid("Actualise le répertoire avant l’ajout.");
+    const external = !!(listed || cache.get(url)?.library);
+    if (!external) url = urlOf(url);
     if (pending.has(url) || pending.size >= 3)
       invalid("Synchronisation en cours.");
     pending.add(url);
     try {
-      const data = parse(await read(url), url);
+      const data = parse(
+        external && !allowed(url)
+          ? await readPublicIndex(url)
+          : await read(url),
+        url,
+      );
+      data.library = external;
       signal.throwIfAborted();
       if (busy()) invalid("Attends la fin des transferts.");
       const others = [...cache].filter(([key]) => key !== url);
       if (
         others.length >= 32 ||
         others.reduce((n, [, s]) => n + s.games.length, data.games.length) >
-          5000
+          150000
       )
-        invalid("Limite de 32 sources ou 5 000 entrées atteinte.");
+        invalid("Limite de 32 sources ou 150 000 entrées atteinte.");
       const updated = Date.now();
       db.prepare(
         "INSERT INTO ark_sources VALUES(?,?,?,NULL) ON CONFLICT(url) DO UPDATE SET snapshot=excluded.snapshot,updated=excluded.updated,error=NULL",
@@ -300,12 +482,12 @@ function createSources({
   const timer = setInterval(async () => {
     for (const [url, s] of cache) {
       if (signal.aborted || busy()) return;
-      if (allowed(url) && Date.now() - s.updated >= 6 * 3600000)
+      if ((allowed(url) || s.library) && Date.now() - s.updated >= 6 * 3600000)
         await action({ op: "sync", url }).catch(() => {});
     }
   }, 1800000);
   timer.unref();
   signal.addEventListener("abort", () => clearInterval(timer), { once: true });
-  return { entries, action };
+  return { entries, action, publicLibrary: () => library(true) };
 }
 module.exports = { createSources };

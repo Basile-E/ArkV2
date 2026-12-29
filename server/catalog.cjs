@@ -136,7 +136,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     db, allowOrigins, fetchImpl, signal:lifetime.signal, isPackage,
     busy:()=>!!db.prepare("SELECT 1 FROM catalog_jobs WHERE game_id LIKE 'idx-%' AND (state IN ('queued','preparing') OR transfer_state='sending') LIMIT 1").get()
   });
-  function entries() {
+  function entries({query="",selected="",limit=MAX_GAMES}={}) {
     const configured = parseManifest();
     const seen = new Set(configured.map(e => e.file.toLowerCase()));
     const ids = new Set(configured.map(e => e.id));
@@ -164,7 +164,13 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
         byTitle.set(entry.title.toLowerCase(),enriched);
       }else if(!ids.has(entry.id)&&!seen.has(entry.file.toLowerCase()))external.push(entry);
     }
-    return [...local,...external].slice(0, MAX_GAMES).sort((a, b) => a.title.localeCompare(b.title));
+    const all=[...local,...external];
+    const filtered=query?all.filter(g=>[g.title,g.file,g.platform,g.indexName,...(g.categories||[])].join(" ").toLowerCase().includes(query)):all;
+    const page=filtered.slice(0,limit);
+    const target=selected&&all.find(g=>g.id===selected);
+    if(target&&!page.includes(target))page.unshift(target);
+    page.total=filtered.length;
+    return page.sort((a,b)=>a.title.localeCompare(b.title));
   }
   function present(entry) {
     const file = entryFile(entry);
@@ -175,7 +181,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
   function list() { return entries().map(present); }
   function find(id) {
     if (!gameId.test(id || "")) throw fail(400, "Invalid game ID.");
-    const item = entries().find(entry => entry.id === id);
+    const item = entries({selected:id}).find(entry => entry.id === id);
     if (!item) throw fail(404, "Game not found in the server catalog.");
     return item;
   }
@@ -454,9 +460,16 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
   }
   async function handle({ req, res, route, requireUser, requireCatalogUser, body, json }) {
     const method = req.method;
+    if(route==="/ark/v1/catalog/search" && method==="POST"){
+      const input=await body(req,2048);
+      const query=String(input?.query||"").trim().toLowerCase().slice(0,200);
+      const page=entries({query,selected:String(input?.selected||""),limit:200});
+      json(res,200,{games:page.map(present),total:page.total});return true;
+    }
+    if(route==="/ark/v1/directory" && method==="GET") { json(res,200,await sources.publicLibrary()); return true; }
     if (route === "/ark/v1/catalog" && method === "GET") {
       await ensureScan();
-      json(res, 200, { games: list() }); return true;
+      const page=entries(); json(res, 200, { games: page.map(present), total:page.total }); return true;
     }
     if (route === "/ark/v1/jobs") {
       // Browsing without a device identity never exposes another device's history.

@@ -31,7 +31,7 @@ function SourceRow({ entry, index, count, disabled, onMove, onDragEnd }) {
   const controls = useDragControls();
   const Icon = iconOf(entry);
   const name = entry.official
-    ? t("localRefresh.ascendaraIndex") || "Ascendara Index"
+    ? t("localRefresh.ascendaraIndex") || "ArkV2 Server Index"
     : entry.source.name || entry.source.url;
 
   return (

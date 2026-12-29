@@ -1,8 +1,16 @@
-# ArkV2 0.2.0 — Sources
+# ArkV2 0.2.1 — Index du serveur et Hydra Library
+
+Depuis le serveur Windows, ouvrir Catalogue → Sources. Hydra Library charge le répertoire public automatiquement. Les compteurs, notes et statuts proviennent du répertoire. Ils ne constituent pas une vérification des fichiers. Le bouton + Ajouter autorise la synchronisation de cet index uniquement, sans autoriser les hébergeurs de jeux. Les index publics doivent être accessibles directement en HTTPS sur IPv4 publique. Pour une source privée, utiliser les origines configurées et l’import manuel.
+
+Sur Mac, ouvrir le catalogue du serveur puis Hydra Library pour consulter le répertoire en lecture seule. La gestion des abonnements reste réservée à l’administrateur local du serveur. L’index principal est disponible dans les paramètres. Les grandes listes sont consultables via le champ de recherche du catalogue serveur, avec 200 résultats à la fois.
+
+Le répertoire reste en mémoire pendant 30 minutes. Les index ajoutés sont stockés dans SQLite et restent disponibles hors ligne. Limites : 64 Mio par index, 120 000 entrées par source, 150 000 cumulées, 32 abonnements. Les index sans taille exacte, SHA-256 ou archive HTTPS autorisée restent consultables uniquement. Les liens magnet et les pages intermédiaires ne sont pas téléchargés.
+
+## Import manuel
 
 Dans Configuration du serveur, autoriser une origine HTTPS par ligne pour le répertoire, les index et les fichiers. Utiliser uniquement des domaines de confiance et des contenus autorisés. Toute personne pouvant joindre le serveur peut demander les imports du catalogue public. Les fichiers restent stockés sur le serveur.
 
-Dans Catalogue → Sources, coller l’URL d’un répertoire, cliquer sur Parcourir puis sur + Ajouter. Pour un index seul, utiliser Ajouter cet index. Un répertoire est un fichier JSON hébergé par l’opérateur. Aucun annuaire tiers n’est imposé.
+Dans Catalogue → Sources, coller l’URL d’un répertoire, cliquer sur Parcourir puis sur + Ajouter. Pour un index seul, utiliser Ajouter cet index. Un répertoire est un fichier JSON hébergé par l’opérateur. 
 
 ```json
 {"sources":[{"name":"Démo","url":"https://games.example/index.json","categories":["Puzzle"],"platforms":["Windows"],"count":1,"rating":{"average":4.2,"total":12},"status":["Trusted"]}]}
@@ -16,4 +24,4 @@ Les avis et badges sont déclaratifs. Remplacer les exemples par ses propres don
 
 Seul le premier lien direct compatible est utilisé. Sans taille exacte en octets, empreinte SHA-256 et nom de paquet compatible, la fiche reste consultable. Les sources ne déclenchent ni extraction ni exécution. Le serveur vérifie les octets et le SHA-256 avant publication. Le nom stocké dérive de l’empreinte.
 
-Les index sont conservés dans SQLite et actualisés après six heures, avec vérification toutes les 30 minutes. Une erreur conserve le dernier index valide. Retirer une source conserve les archives déjà téléchargées. Limites : 32 sources, 8 Mio par index, 5 000 entrées cumulées avant fusion et 5 000 résultats publics avec priorité aux jeux locaux. La fusion des index utilise titre, plateforme et version. Les liens ne sont pas publiés dans le catalogue client.
+Les index sont conservés dans SQLite et actualisés après six heures, avec vérification toutes les 30 minutes. Une erreur conserve le dernier index valide. Retirer une source conserve les archives déjà téléchargées. La fusion des index utilise titre, plateforme et version. Les liens ne sont pas publiés dans le catalogue client.
