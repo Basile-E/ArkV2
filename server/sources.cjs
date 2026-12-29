@@ -215,7 +215,7 @@ function createSources({
       }
       const platform = clean(row.platform, 50),
         version = clean(row.version, 60);
-      const steamAppId = Number(row.steamAppId || row.steamId);
+      const steamAppId = Number(row.steamAppId || row.steamId || row.steam_appid || row.steam_app_id || row.steamAppID || row.steamappid);
       const id =
         "idx-" +
         hash(
@@ -492,6 +492,24 @@ function createSources({
     return Array.from(cache,([url,s])=>({id:hash(url),name:s.meta.name,count:s.games.length,
       ready:s.meta.ready,updated:s.updated,active:!!(allowed(url)||s.library)}));
   }
-  return { entries, action, stats, publicLibrary: () => library(true) };
+  // Inspect each subscription before deduplication. Never expose download URLs.
+  function search(title,key,steam,titleKey){
+    const hits=[], related=[];
+    const query=title.toLowerCase();
+    for(const [url,s] of cache){
+      const active=!!(allowed(url)||s.library);
+      for(const row of s.games){
+        const byId=steam && row.steamAppId;
+        const match=byId ? steam===row.steamAppId : titleKey(row.title)===key;
+        if(!match && !row.title.toLowerCase().includes(query))continue;
+        const list=match?hits:related;
+        if(list.length>=30)continue;
+        list.push({name:s.meta.name,title:row.title,steamAppId:row.steamAppId,
+          status:!active?"inactive":!match?"related":allowed(row.source?.url)?"ready":"unsupported"});
+      }
+    }
+    return {results:hits.concat(related).slice(0,30)};
+  }
+  return { entries, action, stats, search, publicLibrary: () => library(true) };
 }
 module.exports = { createSources };

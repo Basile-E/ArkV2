@@ -90,7 +90,7 @@ async function signIn(value) {
   }
 }
 $("login-form").addEventListener("submit", e => { e.preventDefault(); signIn($("token").value); });
-$("logout").addEventListener("click", () => { clearInterval(timer); $("sources-dialog").close(); sourceList=[]; directoryList=[]; token = ""; if (uploadRequest) uploadRequest.abort(); closeEditor(true); catalog = []; $("games").replaceChildren(); $("jobs").replaceChildren(); $("dashboard").hidden = true; $("login").hidden = false; $("connection").textContent = "Non connecté"; });
+$("logout").addEventListener("click", () => { clearInterval(timer); $("lookup-result").replaceChildren(); $("sources-dialog").close(); sourceList=[]; directoryList=[]; token = ""; if (uploadRequest) uploadRequest.abort(); closeEditor(true); catalog = []; $("games").replaceChildren(); $("jobs").replaceChildren(); $("dashboard").hidden = true; $("login").hidden = false; $("connection").textContent = "Non connecté"; });
 $("refresh").addEventListener("click", refresh);
 $("filter").addEventListener("input", renderGames);
 
@@ -368,6 +368,30 @@ async function sourceAction(op,url){
   }catch(e){$("sources-message").textContent=e.message;}
   finally{sourceBusy=false;renderSources();}
 }
+$("lookup-form").onsubmit=async event=>{
+  event.preventDefault();
+  const output=$("lookup-result"), current=token;
+  const button=event.target.querySelector("button");
+  button.disabled=true;
+  output.textContent="Recherche dans les index…";
+  try{
+    const {results}=await request("/ark/v1/admin/sources","POST",{
+      op:"search",title:$("lookup-title").value,steamAppId:$("lookup-steam").value
+    });
+    if(current!==token)return;
+    const states={inactive:"Source désactivée",related:"Titre proche ou Steam ID différent, non sélectionné",
+      ready:"Importable",unsupported:"Référencé sans archive HTTPS autorisée avec taille et SHA-256"};
+    output.replaceChildren();
+    if(!results.length)output.textContent="Aucune entrée trouvée. Essaie un mot du titre ou actualise les sources.";
+    for(const r of results){
+      const line=document.createElement("p");
+      line.textContent=[r.name,r.title,r.steamAppId?"Steam "+r.steamAppId:"",states[r.status]].filter(Boolean).join(" · ");
+      output.append(line);
+    }
+    if(results.length===30)output.append("Affichage limité à 30 résultats.");
+  }catch(e){if(current===token)output.textContent=e.message;}
+  finally{button.disabled=false;}
+};
 $("browse-sources").onclick=async()=>{
   $("sources-dialog").showModal();
   $("directory-origins").textContent="Origines autorisées : "+(allowedOrigins.join(", ")||"aucune — ajoute une origine dans Configuration du serveur.");

@@ -45,6 +45,12 @@
       <p id="error" role="alert"></p>
       <section class="panel" id="source-summary">
         <div class="section-title"><h2>Sources de téléchargement</h2><button id="browse-sources">Ajouter ou gérer les sources</button></div>
+        <form id="lookup-form" class="actions">
+          <input id="lookup-title" required maxlength="200" placeholder="Titre du jeu" aria-label="Titre du jeu">
+          <input id="lookup-steam" type="number" min="1" placeholder="Steam ID facultatif" aria-label="Steam ID facultatif">
+          <button type="submit">Tester la recherche</button>
+        </form>
+        <div id="lookup-result" role="status"></div>
         <p id="index-totals" class="fine"></p>
         <table><thead><tr><th>Source</th><th>Jeux indexés</th><th>Importables</th><th>Dernière synchronisation</th></tr></thead><tbody id="index-rows"></tbody></table>
       </section>
