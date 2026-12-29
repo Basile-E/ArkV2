@@ -235,8 +235,8 @@ en.arkCatalog = {
   loading: "Loading catalog…", empty: "No matching games. Add games to your server folders.",
   fileSize: "Size", status: "Status", download: "Download from server", downloadHint: "Choose a destination. For a game folder, choose the same destination to resume.",
   transfers: "Server transfers", transferHint: "Transfers continue while you browse ArkV2. Server requests persist if you close the app.",
-  noTransfers: "No download requests yet.", cancel: "Cancel", reveal: "Show in folder", serverRequest: "Server request",
-  state: { available: "Available", onDemand: "On demand", missing: "Missing", queued: "Queued", preparing: "Preparing on server", ready: "Ready on server", downloading: "Downloading", complete: "Complete", failed: "Failed", cancelled: "Cancelled" }
+  noTransfers: "No download requests yet.", pause: "Pause", resume:"Resume", retry:"Retry", eta:"Remaining", cancel: "Cancel", reveal: "Show in folder", serverRequest: "Server request",
+  state: { available: "Available", onDemand: "On demand", missing: "Missing", queued: "Queued", preparing: "Preparing on server", ready: "Ready on server", downloading: "Downloading", paused:"Paused", pausing:"Pausing", resuming:"Resuming", complete: "Complete", failed: "Failed", cancelled: "Cancelled" }
 };
 fr.arkCatalog = {
   guest: "Accès sans compte", title: "Catalogue serveur", subtitle: "Jeux déjà présents sur ton serveur ArkV2.", open: "Ouvrir le catalogue serveur",
@@ -246,8 +246,8 @@ fr.arkCatalog = {
   loading: "Chargement du catalogue…", empty: "Aucun jeu correspondant. Ajoute des jeux dans les dossiers du serveur.",
   fileSize: "Taille", status: "État", download: "Télécharger depuis le serveur", downloadHint: "Choisis une destination. Pour reprendre un dossier de jeu interrompu, sélectionne la même destination.",
   transfers: "Transferts serveur", transferHint: "Les transferts continuent pendant la navigation. Les demandes serveur sont conservées si tu fermes l’app.",
-  noTransfers: "Aucune demande de téléchargement.", cancel: "Annuler", reveal: "Afficher dans le dossier", serverRequest: "Demande serveur",
-  state: { available: "Disponible", onDemand: "Sur demande", missing: "Absent", queued: "En attente", preparing: "Préparation serveur", ready: "Prêt sur le serveur", downloading: "Téléchargement", complete: "Terminé", failed: "Échec", cancelled: "Annulé" }
+  noTransfers: "Aucune demande de téléchargement.", pause: "Pause", resume:"Reprendre", retry:"Réessayer", eta:"Temps restant", cancel: "Annuler", reveal: "Afficher dans le dossier", serverRequest: "Demande serveur",
+  state: { available: "Disponible", onDemand: "Sur demande", missing: "Absent", queued: "En attente", preparing: "Préparation serveur", ready: "Prêt sur le serveur", downloading: "Téléchargement", paused:"En pause", pausing:"Mise en pause", resuming:"Reprise", complete: "Terminé", failed: "Échec", cancelled: "Annulé" }
 };
 
 

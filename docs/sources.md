@@ -35,8 +35,7 @@ Les index sont conservés dans SQLite et actualisés après six heures, avec vé
 Dans Sources, importe un export JSON IGDB autorisé (tableau ou objet `games`).
 Chaque fiche possède un identifiant IGDB (`id` ou `igdbId`), un `name` ou `title`,
 et facultativement `steamAppId`, `steamIds`, `aliases` ou les champs IGDB
-`external_games` et `alternative_names` développés. ArkV2 ne fournit pas de
-clés IGDB et ne récupère pas automatiquement la base distante.
+`external_games` et `alternative_names` développés. ArkV2 ne fournit pas de clés IGDB.
 
 Une référence d'un abonnement ne possède qu'un seul lien en SQLite. Un jeu peut
 regrouper plusieurs références. La liaison automatique donne priorité à l'ID
@@ -44,3 +43,24 @@ IGDB, puis à l'ID Steam, puis au titre/alias normalisé unique; les contradicti
 restent non liées. Dans Tester la recherche, un administrateur peut assigner
 ou corriger le lien en saisissant un ID IGDB importé, ou revenir en mode automatique.
 Ces liens n'autorisent ni l'import ni l'exécution d'une archive non vérifiée.
+
+
+## 0.2.5 — Connexion IGDB et transferts
+
+Crée une application confidentielle dans https://dev.twitch.tv/console/apps,
+génère son Client Secret et saisis les deux champs dans Sources du serveur.
+Le serveur conserve les identifiants dans sa base de données locale privée;
+le jeton OAuth reste en mémoire et est renouvelé automatiquement. Ne partage
+pas le dossier de données du serveur. Aucun secret n'est envoyé aux clients.
+La recherche IGDB permet d'importer une fiche choisie; le bouton de liaison
+par lots traite jusqu'à 25 références non liées à la fois. Seuls les résultats
+non ambigus sont utilisés. Les conflits restent à corriger manuellement.
+
+Dans le client 0.2.5, Téléchargements et Catalogue affichent la progression,
+le débit, le temps restant et les commandes Pause, Reprendre et Réessayer.
+Les archives sont reprises par HTTP Range avec vérification d'identité ETag;
+les dossiers conservent leurs blocs sur disque. Un import en cours sur le
+serveur n'est pas suspendu par une pause du transfert client. Les fichiers
+partiels sont conservés en cas d'interruption; après fermeture de l'application,
+relancer le téléchargement et choisir exactement la même destination.
+Les anciens serveurs ne proposent pas la reprise des archives.

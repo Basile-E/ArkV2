@@ -163,3 +163,40 @@ test("native transfer rejects corrupt bytes and leaves no final or partial file"
   await assert.rejects(() => downloadPackage({origin:f.origin(),job,token,directory:f.clientDir,fetchImpl:async()=>new Response(packageBytes,{headers:{"content-length":String(packageBytes.length),"x-arkv2-sha256":"0".repeat(64)}})}), /integrity/);
   assert.deepEqual(fs.readdirSync(f.clientDir),[]);
 });
+
+test("archive range resume keeps verified prefix and publishes the full file",async t=>{
+  const f=await fixture(t), token=await f.register("alice");
+  const payload=Buffer.alloc(2*1024*1024,57);
+  fs.writeFileSync(path.join(f.gamesDir,"Original Test.zip"),payload);
+  const game=(await f.call("/ark/v1/catalog",{token})).result.games[0];
+  const job=(await f.call("/ark/v1/jobs",{method:"POST",token,data:{gameId:game.id}})).result.job;
+  const {downloadResumablePackage}=require("../electron/modules/downloads/ark-catalog.cjs");
+  const abort=new AbortController();
+  await assert.rejects(downloadResumablePackage({origin:f.origin(),job,token,directory:f.clientDir,signal:abort.signal,onProgress:n=>{if(n>0&&n<payload.length)abort.abort();}}));
+  const partial=fs.readdirSync(f.clientDir).find(x=>x.endsWith(".part"));
+  assert.ok(partial);const offset=fs.statSync(path.join(f.clientDir,partial)).size;
+  assert.ok(offset>0&&offset<payload.length);
+  let range;
+  const final=await downloadResumablePackage({origin:f.origin(),job,token,directory:f.clientDir,signal:new AbortController().signal,fetchImpl:(url,opts)=>{if(opts.headers.Range)range=opts.headers.Range;return fetch(url,opts);}});
+  assert.equal(range,"bytes="+offset+"-");assert.deepEqual(fs.readFileSync(final),payload);
+  assert.deepEqual(fs.readdirSync(f.clientDir),["Original Test.zip"]);
+});
+
+test("transfer manager pause and resume keep the same queue item and owner",async t=>{
+  const token="1".repeat(64), id=crypto.randomUUID();
+  const job={id,gameId:"fixture",title:"Fixture",state:"ready",fileName:"fixture.zip",total:100};
+  let attempt=0;
+  const manager=createTransferManager({origin:"http://localhost",request:async()=>({job}),transfer:async({signal,onProgress})=>{
+    if(++attempt===1){onProgress(40,100);await new Promise((resolve,reject)=>signal.addEventListener("abort",()=>reject(signal.reason),{once:true}));}
+    onProgress(100,100);return "/tmp/fixture.zip";
+  }});
+  await manager.add("fixture",token,"/tmp");
+  await until(()=>manager.list(token)[0]?.bytes===40);
+  await assert.rejects(manager.pause(id,"2".repeat(64)));
+  await manager.pause(id,token);
+  await until(()=>manager.list(token)[0]?.state==="paused");
+  assert.equal(manager.list(token)[0].bytes,40);
+  await manager.resume(id,token);
+  await until(()=>manager.list(token)[0]?.state==="complete");
+  assert.equal(manager.list(token)[0].id,id);assert.equal(attempt,2);
+});

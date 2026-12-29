@@ -140,7 +140,7 @@ export default function ArkServerDownload({ game }) {
   const preparing = waiting(job?.state),
     sending =
       transfer &&
-      ["queued", "preparing", "downloading"].includes(transfer.state);
+      ["queued", "preparing", "downloading", "paused", "pausing", "resuming"].includes(transfer.state);
   const progress = preparing ? job : sending ? transfer : null;
   return (
     <section className="space-y-4 rounded-xl border bg-card p-5">
@@ -180,6 +180,7 @@ export default function ArkServerDownload({ game }) {
               ? "Télécharger sur cet appareil"
               : "Télécharger sur le serveur"}
       </Button>
+      {transfer && <Link className="block text-sm text-primary" to="/server-catalog?tab=transfers">Gérer le transfert</Link>}
       {transfer?.state === "complete" && (
         <p className="text-sm text-emerald-500">Transfert terminé.</p>
       )}

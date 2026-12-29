@@ -163,6 +163,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     return key.replace(/ ([ivx]+)$/u,(suffix,n)=>roman.has(n)?" "+roman.get(n):suffix);
   }
   const linker=require("./linker.cjs").createLinker({db,titleKey});
+  const igdb=require("./igdb.cjs").createIgdb({db,fetchImpl,signal:lifetime.signal});
   let links=new Map(), refs=[], remoteCanonical=new Map();
   let snapshot, remoteIds, remoteFiles, remoteTitles, remoteSteam, summary;
   function refreshSources(){
@@ -495,15 +496,25 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
         throw fail(409, "Package changed. Create a new download request.");
       if (entry.source && entry.source.bytes !== stat.size) throw fail(409, "Package no longer matches the operator manifest.");
       const hash = entry.source?.sha256 || entry.verifiedHash || null;
-      res.writeHead(200, {
-        "Content-Type": "application/octet-stream", "Content-Length": stat.size,
+      const etag='"'+digest(JSON.stringify([row.game_id,entry.file,stat.size,stat.mtimeMs,hash]))+'"';
+      if(req.headers["if-match"] && req.headers["if-match"]!==etag)throw fail(409,"Package changed. Create a new download request.");
+      let start=0,partial=false;
+      if(req.headers.range){
+        const range=/^bytes=(\d+)-$/.exec(req.headers.range);
+        if(!range||!Number.isSafeInteger(Number(range[1]))||Number(range[1])>=stat.size)throw fail(416,"Invalid offset.");
+        start=Number(range[1]);partial=true;
+      }
+      sent=start;
+      res.writeHead(partial?206:200, {
+        "Content-Type": "application/octet-stream", "Content-Length": stat.size-start,
+        "ETag":etag,"Accept-Ranges":"bytes",...(partial?{"Content-Range":"bytes "+start+"-"+(stat.size-1)+"/"+stat.size}:{}),
         "Content-Disposition": "attachment; filename*=UTF-8''" + encodeURIComponent(entry.file).replace(/['()*]/g, c => "%" + c.charCodeAt(0).toString(16)),
         "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
         ...(hash ? { "X-ArkV2-SHA256": hash } : {})
       });
       if (req.method === "HEAD") { res.end(); return; }
       transferStarted = true;
-      db.prepare("UPDATE catalog_jobs SET transfer_state='sending',transferred_bytes=0,updated=? WHERE id=?").run(now(), row.id);
+      db.prepare("UPDATE catalog_jobs SET transfer_state='sending',transferred_bytes=?,updated=? WHERE id=?").run(start,now(), row.id);
       let last = 0;
       const progress = new Transform({ transform(chunk, _, cb) {
         sent += chunk.length;
@@ -513,7 +524,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
         }
         cb(null, chunk);
       } });
-      await pipeline(handle.createReadStream({ autoClose: false }), progress, res);
+      await pipeline(handle.createReadStream({ start, autoClose: false }), progress, res);
       db.prepare("UPDATE catalog_jobs SET transfer_state='sent',transferred_bytes=?,updated=? WHERE id=?").run(sent, now(), row.id);
     } catch (error) {
       if (transferStarted) db.prepare("UPDATE catalog_jobs SET transfer_state='interrupted',transferred_bytes=?,updated=? WHERE id=?").run(sent, now(), row.id);
@@ -634,6 +645,18 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
         } finally { await handle.close(); }
       } finally { activeTransfers.delete(row.id); }
     }
+    const report=/^\/ark\/v1\/jobs\/([a-f0-9-]{36})\/transfer-status$/.exec(route);
+    if(report&&method==="POST"){
+      const row=job(report[1],requireCatalogUser(req).id);
+      const data=await body(req,1024);
+      if(!["paused","interrupted","sent"].includes(data.state)||row.state!=="ready")throw fail(400,"Invalid transfer status.");
+      if(activeTransfers.has(row.id))throw fail(409,"Transfer still active.");
+      const bytes=Number(data.bytes);
+      if(!Number.isSafeInteger(bytes)||bytes<0||row.total!=null&&bytes>row.total)throw fail(400,"Invalid byte count.");
+      if(data.state==="sent"&&bytes!==row.total)throw fail(400,"Incomplete transfer.");
+      db.prepare("UPDATE catalog_jobs SET transfer_state=?,transferred_bytes=?,updated=? WHERE id=?").run(data.state,bytes,now(),row.id);
+      json(res,200,{job:jobView(job(row.id,row.user_id))});return true;
+    }
     const match = /^\/ark\/v1\/jobs\/([a-f0-9-]{36})(\/file)?$/.exec(route);
     if (match) {
       const row = job(match[1], requireCatalogUser(req).id);
@@ -644,6 +667,29 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     if (route === "/ark/v1/admin/sources" && method === "POST") {
       requireAdmin(req);
       const data=await body(req,1024*1024);
+      if(data?.op==="igdbStatus"){json(res,200,igdb.status());return true;}
+      if(data?.op==="igdbSave"){json(res,200,await igdb.save(data.clientId,data.clientSecret));return true;}
+      if(data?.op==="igdbClear"){json(res,200,igdb.clear());return true;}
+      if(data?.op==="igdbSearch"){json(res,200,await igdb.search(data.title));return true;}
+      if(data?.op==="igdbAuto"){
+        refreshSources();
+        // One lookup per request, bounded by IGDB rate limits, no unbounded background crawler.
+        // Cursor is a reference key, not an external query or URL.
+        const cursor=typeof data.cursor==="string"?data.cursor:"";
+        const pending=refs.filter(r=>!links.has(r.ref)&&r.ref>cursor).sort((a,b)=>a.ref.localeCompare(b.ref));
+        const row=pending[0];
+        if(!row){json(res,200,{done:true,...summary.linker});return true;}
+        const response=await igdb.search(titleKey(row.title)||row.title);
+        const exact=response.games.filter(g=>{
+          const aliases=(Array.isArray(g.alternative_names)?g.alternative_names:[]).map(a=>a?.name);
+          return [g.name,...aliases].some(name=>titleKey(name)===titleKey(row.title));
+        });
+        const steamMatches=response.games.filter(g=>row.steamAppId&&Array.isArray(g.external_games)&&g.external_games.some(x=>(x.category===1||x.external_game_source===1||String(x.external_game_source?.name||"").toLowerCase()==="steam")&&Number(x.uid)===row.steamAppId));
+        const candidate=row.igdbId?response.games.find(g=>Number(g.id)===row.igdbId):steamMatches.length===1?steamMatches[0]:steamMatches.length===0&&exact.length===1?exact[0]:null;
+        let linked=false;
+        if(candidate){linker.importGames([candidate]);snapshot=null;refreshSources();linked=links.has(row.ref);}
+        json(res,200,{done:false,cursor:row.ref,title:row.title,matched:linked,...summary.linker});return true;
+      }
       if(data?.op==="linkerImport"){
         const result=linker.importGames(data.games);snapshot=null;refreshSources();
         json(res,200,{...result,...summary.linker});return true;

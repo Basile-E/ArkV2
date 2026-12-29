@@ -45,6 +45,18 @@
       <p id="error" role="alert"></p>
       <section class="panel" id="source-summary">
         <div class="section-title"><h2>Sources de téléchargement</h2><button id="browse-sources">Ajouter ou gérer les sources</button></div>
+        <form id="igdb-form" class="actions">
+          <label>IGDB / Twitch Client ID <input id="igdb-client-id" autocomplete="off" required></label>
+          <label>Client Secret <input id="igdb-secret" type="password" autocomplete="new-password" required></label>
+          <button type="submit">Tester et connecter</button><button type="button" id="igdb-clear">Déconnecter</button>
+          <span id="igdb-status" role="status"></span>
+        </form>
+        <form id="igdb-search-form" class="actions">
+          <input id="igdb-query" placeholder="Rechercher dans IGDB" required maxlength="200">
+          <button type="submit">Rechercher et importer</button>
+          <button type="button" id="igdb-autolink">Lier les références (lot de 25)</button>
+        </form>
+        <div id="igdb-results"></div>
         <div class="actions">
           <label>Base de jeux IGDB (export JSON) <input type="file" id="linker-file" accept=".json,application/json"></label>
           <button type="button" id="linker-import">Importer les fiches</button>

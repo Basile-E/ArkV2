@@ -149,11 +149,63 @@ async function downloadPackage({ origin, job, token, directory, signal, onProgre
   } finally { clearTimeout(timer); idle.abort(); await fsp.unlink(temp).catch(() => {}); }
 }
 
-function createTransferManager({ origin, request = api, transfer = downloadPackage, pollMs = 1200 }) {
+// A stable staging file is keyed by the server, release identity and ETag.
+// Old servers keep the former verified one-shot path; new ones support HTTP ranges.
+async function downloadResumablePackage({origin,job,token,directory,signal,onProgress=()=>{},fetchImpl=globalThis.fetch}) {
+  tokenCheck(token);
+  if(!ID.test(job.id)||!GAME_ID.test(job.gameId)||!validFilename(job.fileName)||!Number.isSafeInteger(job.total)||job.total<=0)throw Error("Invalid file metadata.");
+  const root=await fsp.realpath(directory), final=path.join(root,job.fileName);
+  const stat=async p=>fsp.lstat(p).catch(e=>{if(e.code!=="ENOENT")throw e;return null;});
+  if(await stat(final))throw Error("Destination already exists. Choose another folder.");
+  const url=origin+"/ark/v1/jobs/"+job.id+"/file", headers={Authorization:"Bearer "+token,"Accept-Encoding":"identity"};
+  const head=await fetchImpl(url,{method:"HEAD",headers,redirect:"error",signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])});
+  if(!head.ok)throw Error("Server HTTP "+head.status);
+  const etag=head.headers.get("etag"), sha=head.headers.get("x-arkv2-sha256");
+  if(!etag||head.headers.get("accept-ranges")!=="bytes")return downloadPackage({origin,job,token,directory,signal,onProgress,fetchImpl});
+  if(!/^"[a-f0-9]{64}"$/.test(etag)||Number(head.headers.get("content-length"))!==job.total||sha&&!/^[a-f0-9]{64}$/i.test(sha))throw Error("Invalid package metadata.");
+  const stage=path.join(root,".ark-transfer-"+key(JSON.stringify([origin,job.gameId,job.fileName,etag]))+".part");
+  const existing=await stat(stage);
+  if(existing&&(!existing.isFile()||existing.nlink!==1||existing.size>job.total))throw Error("Unsafe partial file.");
+  const fh=await fsp.open(stage,fs.constants.O_WRONLY|fs.constants.O_APPEND|(fs.constants.O_NOFOLLOW||0)|(existing?0:fs.constants.O_CREAT|fs.constants.O_EXCL),0o600);
+  let bytes=existing?.size||0, timer, corrupt=false;
+  const idle=new AbortController(), combined=AbortSignal.any([signal,idle.signal]);
+  const reset=()=>{clearTimeout(timer);timer=setTimeout(()=>idle.abort(),60000);};
+  try{
+    onProgress(bytes,job.total);
+    if(bytes<job.total){
+      reset();
+      const response=await fetchImpl(url,{headers:{...headers,"If-Match":etag,...(bytes?{Range:"bytes="+bytes+"-"}:{})},redirect:"error",signal:combined});
+      const length=job.total-bytes;
+      if(response.status!==(bytes?206:200)||response.headers.get("etag")!==etag||
+          Number(response.headers.get("content-length"))!==length||
+          bytes&&response.headers.get("content-range")!=="bytes "+bytes+"-"+(job.total-1)+"/"+job.total||!response.body){
+        await response.body?.cancel().catch(()=>{});throw Error("Server rejected resume (HTTP "+response.status+").");
+      }
+      for await(const chunk of response.body){
+        combined.throwIfAborted();reset();
+        if(bytes+chunk.length>job.total){corrupt=true;throw Error("Package exceeded expected size.");}
+        await fh.writeFile(chunk);bytes+=chunk.length;onProgress(bytes,job.total);
+      }
+    }
+    if(bytes!==job.total)throw Error("Transfer interrupted. Resume to continue.");
+    combined.throwIfAborted();
+    if(sha){
+      const hash=crypto.createHash("sha256");
+      for await(const chunk of fs.createReadStream(stage,{signal:combined}))hash.update(chunk);
+      if(hash.digest("hex")!==sha.toLowerCase()){corrupt=true;throw Error("Package integrity check failed. Retry from the beginning.");}
+    }
+    await fh.close();
+    signal.throwIfAborted();
+    await fsp.link(stage,final);
+    await fsp.unlink(stage);onProgress(bytes,job.total);return final;
+  }finally{clearTimeout(timer);idle.abort();await fh.close().catch(()=>{});if(corrupt)await fsp.unlink(stage).catch(()=>{});}
+}
+
+function createTransferManager({ origin, request = api, transfer = downloadResumablePackage, pollMs = 1200 }) {
   const jobs = new Map();
   let active = false;
   function snapshot(item) {
-    const { token, owner, controller, ...view } = item;
+    const { token, owner, controller, intent, sample, ...view } = item;
     return view;
   }
   function list(token) {
@@ -166,6 +218,8 @@ function createTransferManager({ origin, request = api, transfer = downloadPacka
     if (!GAME_ID.test(gameId)) throw Error("Invalid game ID.");
     if ([...jobs.values()].filter(j => ["queued","preparing","downloading"].includes(j.state)).length >= 30)
       throw Error("Client transfer queue is full.");
+    const duplicate=[...jobs.values()].find(j=>j.owner===key(token)&&j.gameId===gameId&&["queued","preparing","downloading","pausing","paused","resuming"].includes(j.state));
+    if(duplicate)return snapshot(duplicate);
     const started=Date.now();
     let job;
     try {
@@ -179,10 +233,21 @@ function createTransferManager({ origin, request = api, transfer = downloadPacka
     if (!job || !ID.test(job.id)) throw Error("Invalid server response.");
     const existing = jobs.get(job.id);
     if (existing && ["queued","preparing","downloading"].includes(existing.state)) return snapshot(existing);
-    for (const [id, item] of jobs) if (jobs.size >= 200 && !["queued","preparing","downloading"].includes(item.state)) jobs.delete(id);
-    const item = { id: job.id, direct: job.direct, gameId, title: job.title, directory, state: "queued", bytes: 0, total: job.total, owner: key(token), token, controller: new AbortController() };
+    for (const [id, item] of jobs) if (jobs.size >= 200 && !["queued","preparing","downloading","paused","pausing"].includes(item.state)) jobs.delete(id);
+    const item = { id: job.id, direct: job.direct, gameId, title: job.title, directory, state: "queued", bytes: 0, speed:0, eta:null, total: job.total, serverId:job.id, owner: key(token), token, controller: new AbortController() };
     jobs.set(item.id, item); run().catch(() => {});
     return snapshot(item);
+  }
+  function progress(item,bytes,total){
+    const time=Date.now(), previous=item.sample;
+    if(!previous||bytes<previous.bytes){item.sample={time,bytes};item.speed=0;}
+    else if(time-previous.time>=500){
+      const rate=(bytes-previous.bytes)*1000/(time-previous.time);
+      item.speed=item.speed?item.speed*.65+rate*.35:rate;
+      item.sample={time,bytes};
+    }
+    item.bytes=bytes;item.total=total;
+    item.eta=item.speed>0&&total>bytes?Math.ceil((total-bytes)/item.speed):null;
   }
   async function run() {
     if (active) return;
@@ -197,7 +262,7 @@ function createTransferManager({ origin, request = api, transfer = downloadPacka
           let job, retries=0;
           for (;;) {
             try {
-              ({ job } = await request(origin, "/ark/v1/jobs/" + item.id, item.token, { signal }));
+              ({ job } = await request(origin, "/ark/v1/jobs/" + item.serverId, item.token, { signal }));
               retries=0;
             } catch (error) {
               if (signal.aborted || ++retries>3 || !/timeout|timed out|fetch failed/i.test(error.name+" "+error.message)) throw error;
@@ -207,29 +272,58 @@ function createTransferManager({ origin, request = api, transfer = downloadPacka
             if (job.state === "ready") break;
             if (!["queued","preparing"].includes(job.state)) throw Error(job.error || "Server preparation stopped.");
             item.preparationBytes = job.bytes;
-            item.total = job.total;
+            progress(item,job.bytes,job.total);
             await delay(pollMs, undefined, { signal });
           }
-          item.state = "downloading"; item.total = job.total; item.bytes = 0;
+          item.state = "downloading"; item.total = job.total; item.bytes=0; item.sample=null; item.speed=0; item.eta=null;
           item.filePath = await (job.direct ? downloadFolder : transfer)({ origin, job, token: item.token, directory: item.directory, signal,
-            onProgress: (bytes, total) => { item.bytes = bytes; item.total = total; } });
+            onProgress: (bytes, total) => progress(item,bytes,total) });
           item.state = "complete";
         } catch (error) {
-          item.state = signal.aborted ? "cancelled" : "failed";
+          item.state = signal.aborted ? item.intent==="pause"?"paused":"cancelled" : "failed";
           item.error = signal.aborted ? null : error.message;
-        } finally { item.token = null; }
+        } finally {
+          item.speed=0;item.eta=null;item.sample=null;
+          const state=item.state==="complete"?"sent":item.state==="paused"?"paused":"interrupted";
+          const reportToken=item.token, reportId=item.serverId, reportBytes=item.bytes||0;
+          item.token = null;
+          Promise.resolve().then(()=>request(origin,"/ark/v1/jobs/"+reportId+"/transfer-status",reportToken,{method:"POST",data:{state,bytes:reportBytes}})).catch(()=>{});
+        }
       }
     } finally { active = false; }
+  }
+  function own(id,token){tokenCheck(token);const item=jobs.get(id);if(!item||item.owner!==key(token))throw Error("Transfer not found.");return item;}
+  async function pause(id,token){
+    const item=own(id,token);
+    if(!["queued","preparing","downloading"].includes(item.state))throw Error("Transfer not active.");
+    const queued=item.state==="queued";item.intent="pause";item.state=queued?"paused":"pausing";item.controller.abort();
+    if(queued)item.token=null;
+    return snapshot(item);
+  }
+  async function resume(id,token){
+    const item=own(id,token);
+    if(!["paused","failed","cancelled"].includes(item.state))throw Error("Transfer cannot resume.");
+    const previous=item.state;item.state="resuming";
+    let job;
+    try{
+    try{({job}=await request(origin,"/ark/v1/jobs/"+item.serverId,token));}catch{}
+    if(!job||["failed","cancelled"].includes(job.state)){
+      ({job}=await request(origin,"/ark/v1/jobs",token,{method:"POST",data:{gameId:item.gameId}}));
+    }
+    if(!job||!ID.test(job.id))throw Error("Invalid server response.");
+    item.serverId=job.id;item.direct=job.direct;item.controller=new AbortController();item.token=token;item.intent=null;item.error=null;item.state="queued";
+    run().catch(()=>{});return snapshot(item);
+    }catch(error){item.state=previous;item.error=error.message;throw error;}
   }
   async function cancel(id, token) {
     tokenCheck(token);
     const item = jobs.get(id);
-    if (!item || item.owner !== key(token) || !["queued","preparing","downloading"].includes(item.state)) throw Error("Transfer not active.");
-    const queued = item.state === "queued";
-    item.controller.abort();
+    if (!item || item.owner !== key(token) || !["queued","preparing","downloading","paused","pausing"].includes(item.state)) throw Error("Transfer not active.");
+    const queued = ["queued","paused"].includes(item.state);
+    item.intent="cancel"; item.controller.abort();
     if (queued) { item.state = "cancelled"; item.token = null; }
     // A package already ready is kept on the server for other downloads.
-    await request(origin, "/ark/v1/jobs/" + id, token, { method: "DELETE" }).catch(() => {});
+    await request(origin, "/ark/v1/jobs/" + item.serverId, token, { method: "DELETE" }).catch(() => {});
     return snapshot(item);
   }
   function completedPath(id, token) {
@@ -238,7 +332,7 @@ function createTransferManager({ origin, request = api, transfer = downloadPacka
     if (!item || item.owner !== key(token) || item.state !== "complete") return null;
     return item.filePath;
   }
-  return { add, list, cancel, completedPath, hasActive: () => [...jobs.values()].some(j => ["queued","preparing","downloading"].includes(j.state)) };
+  return { add, list, cancel, pause, resume, completedPath, hasActive: () => [...jobs.values()].some(j => ["queued","preparing","downloading","pausing","paused","resuming"].includes(j.state)) };
 }
 
 function registerArkCatalogHandlers() {
@@ -288,6 +382,8 @@ function registerArkCatalogHandlers() {
     } finally { choosingDestination--; }
   });
   ipcMain.handle("ark-catalog-transfers", (_, token) => manager.list(token));
+  ipcMain.handle("ark-catalog-pause", (_, id, token) => manager.pause(id, token));
+  ipcMain.handle("ark-catalog-resume", (_, id, token) => manager.resume(id, token));
   ipcMain.handle("ark-catalog-cancel", (_, id, token) => manager.cancel(id, token));
   ipcMain.handle("ark-catalog-reveal", (_, id, token) => {
     const file = manager.completedPath(id, token);
@@ -295,4 +391,4 @@ function registerArkCatalogHandlers() {
     shell.showItemInFolder(file); return true;
   });
 }
-module.exports = { downloadFolder, createTransferManager, downloadPackage, validFilename, registerArkCatalogHandlers };
+module.exports = { downloadResumablePackage, downloadFolder, createTransferManager, downloadPackage, validFilename, registerArkCatalogHandlers };

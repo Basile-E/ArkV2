@@ -1,7 +1,8 @@
+import ArkTransferRow, { pendingArkStates } from "@/components/ArkTransferRow";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Download, FolderOpen, Gamepad2, RefreshCw, Search, Server, X } from "lucide-react";
+import { Download, Gamepad2, RefreshCw, Search, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ProtonDbCard from "@/components/download/ProtonDbCard";
 import { API_URL } from "@/config/api";
@@ -13,7 +14,7 @@ function size(value) {
   const index = value ? Math.min(units.length - 1, Math.max(0, Math.floor(Math.log(value) / Math.log(1024)))) : 0;
   return (value / 1024 ** index).toLocaleString(undefined, { maximumFractionDigits: 1 }) + " " + units[index];
 }
-const activeStates = new Set(["queued", "preparing", "downloading"]);
+const activeStates = pendingArkStates;
 export default function ArkServerCatalog() {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
@@ -93,10 +94,6 @@ export default function ArkServerCatalog() {
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
-  async function cancel(id) {
-    try { await window.electron.arkCatalog.cancel(id, token); setTransfers(await window.electron.arkCatalog.transfers(token)); await reload(); }
-    catch (e) { setError(e.message); }
-  }
   const status = state => t("arkCatalog.state." + state);
   const setSearch = value => { const next = new URLSearchParams(params); if (value) next.set("q", value); else next.delete("q"); next.delete("game"); setParams(next, { replace: true }); };
   const setSelected = id => { const next = new URLSearchParams(params); next.set("game", id); setParams(next, { replace: true }); };
@@ -104,7 +101,7 @@ export default function ArkServerCatalog() {
   useEffect(() => {
     if (transferTab && token) document.getElementById("ark-server-transfers")?.scrollIntoView();
   }, [transferTab, token]);
-  const currentTransfers = new Set(transfers.map(item => item.id));
+  const currentTransfers = new Set(transfers.flatMap(item => [item.id,item.serverId]));
   const history = jobs.filter(item => !currentTransfers.has(item.id));
   return (
     <main className="mx-auto max-w-7xl space-y-5 p-6 text-foreground" data-arkv2-screen="server-catalog">
@@ -158,18 +155,8 @@ export default function ArkServerCatalog() {
             <p className="mb-4 text-xs text-muted-foreground">{t("arkCatalog.transferHint")}</p>
             {!transfers.length && !history.length && <p className="py-4 text-sm text-muted-foreground">{t("arkCatalog.noTransfers")}</p>}
             <div className="divide-y">
-              {transfers.map(item => {
-                const done = item.state === "preparing" ? item.preparationBytes || 0 : item.bytes;
-                return <div key={item.id} className="flex flex-wrap items-center gap-3 py-4">
-                  <div className="min-w-0 flex-1"><h3 className="truncate font-medium">{item.title}</h3><div className="flex gap-2 text-xs text-muted-foreground">{status(item.state)} · {size(done)} / {size(item.total)}</div>
-                    {activeStates.has(item.state) && <progress className="mt-2 h-2 w-full accent-primary" value={Math.min(done, item.total || 1)} max={item.total || 1} />}
-                    {item.error && <p className="text-xs text-red-500">{item.error}</p>}
-                  </div>
-                  {activeStates.has(item.state) && <Button variant="outline" size="sm" onClick={() => cancel(item.id)}><X className="mr-1 h-4 w-4" />{t("arkCatalog.cancel")}</Button>}
-                  {item.state === "complete" && <Button variant="outline" size="sm" onClick={() => window.electron.arkCatalog.reveal(item.id, token)}><FolderOpen className="mr-1 h-4 w-4" />{t("arkCatalog.reveal")}</Button>}
-                </div>;
-              })}
-              {history.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0"><div className="font-medium">{item.title}</div><p className="text-xs text-muted-foreground">{t("arkCatalog.serverRequest")} · {status(item.state)} · {size(item.total)}</p>{item.error && <p className="text-xs text-red-500">{item.error}</p>}</div>{games.some(g => g.id === item.gameId && g.state !== "missing") && <Button size="sm" variant="outline" disabled={busy || transfers.some(x => x.gameId === item.gameId && activeStates.has(x.state))} onClick={() => start(games.find(g => g.id === item.gameId))}>{t("arkCatalog.download")}</Button>}</div>)}
+              {transfers.map(item => <ArkTransferRow key={item.id} item={item} token={token} onChange={async()=>setTransfers(await window.electron.arkCatalog.transfers(token))} />)}
+              {history.map(item => <ArkTransferRow key={item.id} item={item} token={token} onDownload={games.some(g=>g.id===item.gameId)&&!transfers.some(x=>x.gameId===item.gameId&&activeStates.has(x.state))?()=>start(games.find(g=>g.id===item.gameId)):undefined} />)}
             </div>
           </section>
       </>

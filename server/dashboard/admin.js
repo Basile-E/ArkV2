@@ -88,10 +88,11 @@ async function signIn(value) {
   if (token) {
     clearInterval(timer); timer = setInterval(refresh, 3000);
     await loadSettings();
+    await igdbStatus();
   }
 }
 $("login-form").addEventListener("submit", e => { e.preventDefault(); signIn($("token").value); });
-$("logout").addEventListener("click", () => { clearInterval(timer); $("lookup-result").replaceChildren(); $("sources-dialog").close(); sourceList=[]; directoryList=[]; token = ""; if (uploadRequest) uploadRequest.abort(); closeEditor(true); catalog = []; $("games").replaceChildren(); $("jobs").replaceChildren(); $("dashboard").hidden = true; $("login").hidden = false; $("connection").textContent = "Non connecté"; });
+$("logout").addEventListener("click", () => { clearInterval(timer); $("lookup-result").replaceChildren(); $("igdb-form").reset(); $("igdb-results").replaceChildren(); $("sources-dialog").close(); sourceList=[]; directoryList=[]; token = ""; if (uploadRequest) uploadRequest.abort(); closeEditor(true); catalog = []; $("games").replaceChildren(); $("jobs").replaceChildren(); $("dashboard").hidden = true; $("login").hidden = false; $("connection").textContent = "Non connecté"; });
 $("refresh").addEventListener("click", refresh);
 $("filter").addEventListener("input", renderGames);
 
@@ -369,6 +370,44 @@ async function sourceAction(op,url){
   }catch(e){$("sources-message").textContent=e.message;}
   finally{sourceBusy=false;renderSources();}
 }
+async function igdbStatus(){
+  try{const r=await request("/ark/v1/admin/sources","POST",{op:"igdbStatus"});$("igdb-status").textContent=r.configured?"IGDB configuré":"IGDB non connecté";}catch(e){$("igdb-status").textContent=e.message;}
+}
+$("igdb-form").onsubmit=async e=>{
+  e.preventDefault();const button=e.target.querySelector("button");button.disabled=true;
+  try{await request("/ark/v1/admin/sources","POST",{op:"igdbSave",clientId:$("igdb-client-id").value,clientSecret:$("igdb-secret").value});$("igdb-form").reset();$("igdb-status").textContent="Connexion vérifiée";}
+  catch(error){$("igdb-status").textContent=error.message;}finally{button.disabled=false;}
+};
+$("igdb-clear").onclick=async()=>{try{await request("/ark/v1/admin/sources","POST",{op:"igdbClear"});await igdbStatus();$("igdb-results").replaceChildren();}catch(e){$("igdb-status").textContent=e.message;}};
+let igdbCursor="";
+$("igdb-autolink").onclick=async()=>{
+  const button=$("igdb-autolink"),output=$("igdb-results"),session=token;
+  button.disabled=true;let matched=0;
+  try{
+    for(let i=0;i<25&&session===token;i++){
+      const r=await request("/ark/v1/admin/sources","POST",{op:"igdbAuto",cursor:igdbCursor});
+      if(session!==token)return;
+      if(r.done){igdbCursor="";output.textContent="Fin du parcours · "+r.linked+"/"+r.references+" références liées.";break;}
+      igdbCursor=r.cursor;if(r.matched)matched++;
+      output.textContent=(i+1)+"/25 traitées · "+matched+" liées · "+r.linked+"/"+r.references+" au total · "+r.title;
+    }
+    if(session===token)await refresh();
+  }catch(e){if(session===token)output.textContent=e.message;}finally{button.disabled=false;}
+};
+$("igdb-search-form").onsubmit=async e=>{
+  e.preventDefault();const out=$("igdb-results"),button=e.target.querySelector("button");button.disabled=true;out.textContent="Recherche…";
+  try{
+    const {games}=await request("/ark/v1/admin/sources","POST",{op:"igdbSearch",title:$("igdb-query").value});
+    out.replaceChildren();
+    if(!games.length)out.textContent="Aucun jeu trouvé.";
+    for(const g of games){
+      const line=document.createElement("p");line.textContent=g.name+" · IGDB "+g.id+" ";
+      const add=document.createElement("button");add.textContent="Importer la fiche";
+      add.onclick=async()=>{add.disabled=true;try{const r=await request("/ark/v1/admin/sources","POST",{op:"linkerImport",games:[g]});add.textContent="Importée";$("linker-status").textContent=r.linked+"/"+r.references+" références liées";await refresh();}catch(e){add.disabled=false;out.append(document.createTextNode(e.message));}};
+      line.append(add);out.append(line);
+    }
+  }catch(e){out.textContent=e.message;}finally{button.disabled=false;}
+};
 $("linker-import").onclick=async()=>{
   const file=$("linker-file").files[0], msg=$("linker-status"), button=$("linker-import");
   if(!file||file.size>32*1024*1024){msg.textContent="Sélectionne un export JSON de 32 Mio maximum.";return;}

@@ -24,7 +24,7 @@ function createLinker({db, titleKey}) {
       const id=valid(row?.igdbId??row?.id), title=String(row?.name??row?.title??"").trim().slice(0,200);
       if(!id||!title)throw Object.assign(Error("Une fiche doit contenir un ID IGDB et un titre."),{status:400});
       const ext=Array.isArray(row.external_games)?row.external_games:[];
-      const steamIds=[...new Set([row.steamAppId,row.steam_id,...(Array.isArray(row.steamIds)?row.steamIds:[]),...ext.filter(x=>x&&(x.category===1||x.external_game_source===1)).map(x=>x.uid)].map(valid).filter(Boolean))].slice(0,32);
+      const steamIds=[...new Set([row.steamAppId,row.steam_id,...(Array.isArray(row.steamIds)?row.steamIds:[]),...ext.filter(x=>x&&(x.category===1||x.external_game_source===1||String(x.external_game_source?.name||"").toLowerCase()==="steam")).map(x=>x.uid)].map(valid).filter(Boolean))].slice(0,32);
       const aliases=[...new Set([...(Array.isArray(row.aliases)?row.aliases:[]),...(Array.isArray(row.alternative_names)?row.alternative_names:[])].map(x=>typeof x==="string"?x:x?.name).filter(x=>typeof x==="string").map(x=>x.trim().slice(0,200)).filter(Boolean))].slice(0,40);
       return {id,title,steamIds,aliases};
     });

@@ -1,3 +1,4 @@
+import ArkTransferRow from "@/components/ArkTransferRow";
 import { getCatalogToken, arkRequest } from "@/services/app/arkAccountService";
 import React, { useState, useEffect, useRef, memo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
@@ -1229,7 +1230,7 @@ const Downloads = () => {
       try {
         const local = await window.electron?.arkCatalog?.transfers(token) || [];
         if (!alive) return;
-        const merge = () => setArkItems([...local, ...history.filter(job => !local.some(i=>i.id===job.id))]);
+        const merge = () => setArkItems([...local, ...history.filter(job => !local.some(i=>i.id===job.id||i.serverId===job.id))]);
         merge();
         if (Date.now() >= nextHistory) {
           nextHistory=Date.now()+10000;
@@ -1300,21 +1301,7 @@ const Downloads = () => {
           <span className="text-sm font-medium text-primary">{t("arkCatalog.open")}</span>
         </button>
         {arkItems.length > 0 && <section className="mt-4 divide-y rounded-xl border bg-card px-4">
-          {arkItems.map(item=>{
-            const done=item.state==="preparing" ? item.preparationBytes ?? item.bytes : item.bytes;
-            const active=["queued","preparing","downloading"].includes(item.state);
-            const percent=item.total ? Math.min(100,Math.floor(100*(done||0)/item.total)) : null;
-            return <div key={item.id} className="py-3">
-              <div className="flex items-center justify-between gap-4">
-                <span className="truncate font-medium">{item.title}</span>
-                <span className="shrink-0 text-sm">{t("arkCatalog.state."+item.state)} {active && percent!==null && percent+"%"}</span>
-              </div>
-              {active && <progress className="mt-2 h-2 w-full accent-primary" max={100} value={percent ?? undefined}/>}
-              {item.error && <p className="text-sm text-red-500">{item.error}</p>}
-              {item.state==="complete" && <button className="text-sm text-primary" onClick={()=>window.electron.arkCatalog.reveal(item.id,getCatalogToken())}>{t("arkCatalog.reveal")}</button>}
-              {["ready","failed"].includes(item.state) && <button className="text-sm text-primary" onClick={()=>navigate("/server-catalog?game="+encodeURIComponent(item.gameId))}>{t("arkCatalog.download")}</button>}
-            </div>;
-          })}
+          {arkItems.map(item=><ArkTransferRow key={item.id} item={item} token={getCatalogToken()} onDownload={()=>navigate("/server-catalog?game="+encodeURIComponent(item.gameId))} />)}
         </section>}
         {view === "idle" && nothingLeft && cloud.items.length > 0 ? (
           <div className="mt-6">

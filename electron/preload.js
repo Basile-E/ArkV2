@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld("electron", {
     start: (id, token) => ipcRenderer.invoke("ark-catalog-start", id, token),
     transfers: token => ipcRenderer.invoke("ark-catalog-transfers", token),
     cancel: (id, token) => ipcRenderer.invoke("ark-catalog-cancel", id, token),
+    pause: (id, token) => ipcRenderer.invoke("ark-catalog-pause", id, token),
+    resume: (id, token) => ipcRenderer.invoke("ark-catalog-resume", id, token),
     reveal: (id, token) => ipcRenderer.invoke("ark-catalog-reveal", id, token),
   },
   notifyStartupReady: () => ipcRenderer.send("arkv2-startup-ready"),
