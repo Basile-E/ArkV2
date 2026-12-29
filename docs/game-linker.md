@@ -1,4 +1,4 @@
-# Ark Game Linker (base 0.2.10)
+# Ark Game Linker — ArkV2 0.2.11 (base 0.2.10)
 
 Module original et indépendant des fournisseurs. Il compare uniquement des
 métadonnées et les jeux locaux ou les catalogues dont l'opérateur dispose
@@ -55,5 +55,5 @@ de précision. Le module n'introduit aucun nouvel indexeur ni téléchargement.
 Le runtime est inclus dans la mise en paquet serveur Windows et Docker.
 L'ancien client peut utiliser les nouvelles décisions serveur sans modification
 de protocole; pour bénéficier de la normalisation unifiée dans son propre
-catalogue, il faut reconstruire le client. Le numéro de version n'est pas
-incrémenté ici : la publication est une décision de release séparée.
+catalogue, il faut reconstruire le client. La version 0.2.11 intègre ce moteur. Le workflow de publication ne construit
+que le serveur Windows x64, après ses tests.

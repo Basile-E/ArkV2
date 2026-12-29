@@ -10,6 +10,9 @@ on:
       - 'scripts/package-server-win.cjs'
       - 'scripts/arkv2-version.cjs'
       - 'tests/arkPackaging.test.cjs'
+      - 'tests/gameLinker.test.cjs'
+      - 'packages/game-linker/**'
+      - 'scripts/build-game-linker.cjs'
       - 'branding/ark-icon.ico'
 permissions:
   contents: write
@@ -30,7 +33,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Validate staged server and dependencies
-        run: node --test tests/arkPackaging.test.cjs tests/arkIgdbIndexer.test.cjs tests/arkIgdb.test.cjs tests/arkLinker.test.cjs tests/arkLinkerDebug.test.cjs tests/arkSourceDownloads.test.cjs
+        run: node --test tests/gameLinker.test.cjs tests/arkPackaging.test.cjs tests/arkIgdbIndexer.test.cjs tests/arkIgdb.test.cjs tests/arkLinker.test.cjs tests/arkLinkerDebug.test.cjs tests/arkSourceDownloads.test.cjs
       - name: Assemble Windows server ZIP
         run: python scripts/pack-portable.py --target win32-x64
       - name: Test the actual extracted Windows executable
@@ -70,5 +73,5 @@ jobs:
           $zip = Join-Path "dist/portable/$tag" "ArkV2-Server-$tag-Windows-x64.zip"
           $hash = (Get-Content "$zip.sha256" -Raw).Trim().Split(' ')[0]
           if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $hash) { throw 'ZIP checksum mismatch' }
-          gh release create $tag $zip "$zip.sha256" --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --prerelease --latest=false --title "ArkV2 Server $tag — Windows x64" --notes "Diagnostic des archives liées à IGDB, sources HTTPS autorisées, approbation individuelle des archives légitimes sans empreinte publiée et vérification de transfert. ZIP extrait et démarrage natif Windows vérifié avant publication. Extraire tous les fichiers puis lancer ArkV2 Server.exe. Serveur Windows x64 uniquement, non signé. Utiliser sur un réseau de confiance."
+          gh release create $tag $zip "$zip.sha256" --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --prerelease --latest=false --title "ArkV2 Server $tag — Windows x64" --notes "Ark Game Linker : moteur commun TypeScript, alias et identifiants IGDB/Steam/GOG, détection des suites et éditions, scores explicables, indexation des dossiers locaux, conservation des associations manuelles. Les protections HTTPS et les vérifications de transfert sont inchangées. ZIP extrait et démarrage natif Windows vérifié avant publication. Extraire tous les fichiers puis lancer ArkV2 Server.exe. Serveur Windows x64 uniquement, non signé. Utiliser sur un réseau de confiance."
           if ($LASTEXITCODE -ne 0) { throw 'GitHub release failed' }
