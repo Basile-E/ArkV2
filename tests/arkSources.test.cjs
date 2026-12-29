@@ -135,6 +135,10 @@ test("Directory, Hydra and Ascendara snapshots, verified server download and off
   assert.equal((await lookup("Orbit 2 DLC")).reason, "not_found");
   assert.equal((await lookup("Localized name",456)).reason, "unsupported");
   assert.equal((await lookup("Orbit 2",789)).reason, "unsupported");
+  await call({op:"linkerImport",games:[{id:321,name:"Schedule I",steamAppId:3164500,aliases:["Schedule 1"]}]});
+  const linked=await lookup("Schedule I",3164500);
+  assert.equal(linked.game.igdbId,321);
+  assert.equal((await call({op:"search",title:"Schedule I"})).results[0].link.id,321);
   docs["/hydra"] = original;
   await call({op:"sync",url});
   docs["/hydra"] = { games: [] };

@@ -15,13 +15,14 @@ export default function ArkServerDownload({ game }) {
   const [transfer, setTransfer] = useState(null);
   const title = game.game || game.name;
   const steamAppId = game.steamAppId || game.steam_appid || game.appid;
+  const igdbId = game.igdbId || game.igdb_id || game.igdb?.id;
   const resolve = useCallback(
     () =>
       arkRequest("/ark/v1/games/resolve", {
         method: "POST",
-        data: { title, steamAppId },
+        data: { title, steamAppId, igdbId },
       }),
-    [title, steamAppId],
+    [title, steamAppId, igdbId],
   );
   useEffect(() => {
     let live = true;
@@ -83,9 +84,11 @@ export default function ArkServerDownload({ game }) {
       setMatch(current);
       if (!current.game) {
         setError(
-          current.reason === "unsupported"
-            ? "Jeu référencé, mais aucune archive compatible et vérifiable n’est disponible."
-            : "Aucune source du serveur ne propose ce jeu.",
+          current.reason === "ambiguous"
+            ? "Plusieurs jeux correspondent : vérifie la liaison dans le serveur."
+            : current.reason === "unsupported"
+              ? "Jeu référencé, mais aucune archive compatible et vérifiable n’est disponible."
+              : "Aucune source du serveur ne propose ce jeu.",
         );
         return;
       }

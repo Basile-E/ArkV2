@@ -45,6 +45,11 @@
       <p id="error" role="alert"></p>
       <section class="panel" id="source-summary">
         <div class="section-title"><h2>Sources de téléchargement</h2><button id="browse-sources">Ajouter ou gérer les sources</button></div>
+        <div class="actions">
+          <label>Base de jeux IGDB (export JSON) <input type="file" id="linker-file" accept=".json,application/json"></label>
+          <button type="button" id="linker-import">Importer les fiches</button>
+          <span id="linker-status" role="status"></span>
+        </div>
         <form id="lookup-form" class="actions">
           <input id="lookup-title" required maxlength="200" placeholder="Titre du jeu" aria-label="Titre du jeu">
           <input id="lookup-steam" type="number" min="1" placeholder="Steam ID facultatif" aria-label="Steam ID facultatif">

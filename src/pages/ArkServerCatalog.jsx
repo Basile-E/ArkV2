@@ -19,6 +19,7 @@ export default function ArkServerCatalog() {
   const [params, setParams] = useSearchParams();
   const token = getCatalogToken();
   const [total,setTotal]=useState(0);
+  const [legacySearch,setLegacySearch]=useState(false);
   const [games, setGames] = useState([]);
   const [jobs, setJobs] = useState([]);
   const [transfers, setTransfers] = useState([]);
@@ -27,14 +28,14 @@ export default function ArkServerCatalog() {
   const [busy, setBusy] = useState(false);
   const search = params.get("q") || "";
   const selection = params.get("game");
-  const visible = useMemo(() => games.filter(game => ([game.title,game.fileName,game.indexName,game.platform,...(game.categories||[])].join(" ")).toLocaleLowerCase().includes(search.toLocaleLowerCase().trim())), [games, search]);
+  const visible = useMemo(() => !legacySearch ? games : games.filter(game => ([game.title,game.fileName,game.indexName,game.platform,...(game.categories||[])].join(" ")).toLocaleLowerCase().includes(search.toLocaleLowerCase().trim())), [games, search, legacySearch]);
   const selected = games.find(game => game.id === selection) || visible[0];
   const refresh = useCallback(async () => {
     if (!token) return;
     setLoading(true); setError("");
     try {
-      try {return await arkRequest("/ark/v1/catalog/search",{method:"POST",data:{query:search,selected:selection}});}
-      catch(error){if(!/not found|404|invalid arkv2 api/i.test(error.message))throw error;return arkRequest("/ark/v1/catalog");}
+      try {const result=await arkRequest("/ark/v1/catalog/search",{method:"POST",data:{query:search,selected:selection}});setLegacySearch(false);return result;}
+      catch(error){if(!/not found|404|invalid arkv2 api/i.test(error.message))throw error;setLegacySearch(true);return arkRequest("/ark/v1/catalog");}
     } finally { setLoading(false); }
   }, [token,search,selection]);
   useEffect(() => {

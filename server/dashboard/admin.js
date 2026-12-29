@@ -67,9 +67,10 @@ async function refresh() {
     const activeSources=stats.sources.filter(s=>s.active);
     const count=activeSources.reduce((n,s)=>n+s.count,0);
     $("index-totals").textContent=activeSources.length+" sources actives · "+count.toLocaleString("fr-FR")+" entrées · "+stats.total.toLocaleString("fr-FR")+" jeux après regroupement par titre";
+    if(stats.linker)$("linker-status").textContent=stats.linker.games+" fiches IGDB · "+stats.linker.linked+"/"+stats.linker.references+" références liées";
     for(const s of stats.sources){
       const row=rows.insertRow();
-      cell(row,s.name);cell(row,s.count.toLocaleString("fr-FR"));cell(row,s.active?s.ready:"Désactivée");cell(row,new Date(s.updated).toLocaleString("fr-FR"));
+      cell(row,s.name+(s.error?" · "+s.error:""));cell(row,s.count.toLocaleString("fr-FR")+(s.skipped?" · "+s.skipped+" ignorées":""));cell(row,s.active?s.ready:"Désactivée");cell(row,new Date(s.updated).toLocaleString("fr-FR"));
     }
     if(!stats.sources.length)empty(rows,4,"Aucune source ajoutée.");
     $("active").textContent = data.jobs.filter(j => ["queued","preparing"].includes(j.state) || j.transferState === "sending").length;
@@ -368,6 +369,23 @@ async function sourceAction(op,url){
   }catch(e){$("sources-message").textContent=e.message;}
   finally{sourceBusy=false;renderSources();}
 }
+$("linker-import").onclick=async()=>{
+  const file=$("linker-file").files[0], msg=$("linker-status"), button=$("linker-import");
+  if(!file||file.size>32*1024*1024){msg.textContent="Sélectionne un export JSON de 32 Mio maximum.";return;}
+  button.disabled=true;
+  let imported=0;
+  try{
+    const doc=JSON.parse(await file.text()), rows=Array.isArray(doc)?doc:doc.games;
+    if(!Array.isArray(rows)||!rows.length)throw Error("Liste de jeux JSON attendue.");
+    for(let i=0;i<rows.length;i+=100){
+      const result=await request("/ark/v1/admin/sources","POST",{op:"linkerImport",games:rows.slice(i,i+100)});
+      imported+=result.imported;
+      msg.textContent=imported+" fiches importées · "+result.linked+"/"+result.references+" références liées";
+    }
+    await refresh();
+  }catch(e){msg.textContent=imported+" fiches importées · "+e.message;}
+  finally{button.disabled=false;}
+};
 $("lookup-form").onsubmit=async event=>{
   event.preventDefault();
   const output=$("lookup-result"), current=token;
@@ -386,6 +404,20 @@ $("lookup-form").onsubmit=async event=>{
     for(const r of results){
       const line=document.createElement("p");
       line.textContent=[r.name,r.title,r.steamAppId?"Steam "+r.steamAppId:"",states[r.status]].filter(Boolean).join(" · ");
+      const link=document.createElement("span");
+      link.textContent=r.link?" · IGDB "+r.link.id+" : "+r.link.title+" ("+r.link.method+")":" · Non lié";
+      line.append(link);
+      const edit=document.createElement("button"); edit.type="button";edit.textContent="Lier / corriger";
+      edit.onclick=async()=>{
+        const id=prompt("ID IGDB présent dans la base :",r.link?.id||"");if(!id)return;
+        try{await request("/ark/v1/admin/sources","POST",{op:"linkerLink",ref:r.ref,igdbId:Number(id)});$("lookup-form").requestSubmit();}
+        catch(e){output.append(document.createTextNode(e.message));}
+      };line.append(" ",edit);
+      if(r.link?.method==="manual"){
+        const reset=document.createElement("button");reset.type="button";reset.textContent="Auto";
+        reset.onclick=async()=>{try{await request("/ark/v1/admin/sources","POST",{op:"linkerClear",ref:r.ref});$("lookup-form").requestSubmit();}catch(e){output.append(document.createTextNode(e.message));}};
+        line.append(" ",reset);
+      }
       output.append(line);
     }
     if(results.length===30)output.append("Affichage limité à 30 résultats.");

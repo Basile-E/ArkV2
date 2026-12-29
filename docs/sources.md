@@ -29,3 +29,18 @@ Les avis et badges sont déclaratifs. Remplacer les exemples par ses propres don
 Seul le premier lien direct compatible est utilisé. Sans taille exacte en octets, empreinte SHA-256 et nom de paquet compatible, la fiche reste consultable. Les sources ne déclenchent ni extraction ni exécution. Le serveur vérifie les octets et le SHA-256 avant publication. Le nom stocké dérive de l’empreinte.
 
 Les index sont conservés dans SQLite et actualisés après six heures, avec vérification toutes les 30 minutes. Une erreur conserve le dernier index valide. Retirer une source conserve les archives déjà téléchargées. La fusion des index utilise titre, plateforme et version. Les liens ne sont pas publiés dans le catalogue client.
+
+## 0.2.4 — Liaison des références à la base de jeux
+
+Dans Sources, importe un export JSON IGDB autorisé (tableau ou objet `games`).
+Chaque fiche possède un identifiant IGDB (`id` ou `igdbId`), un `name` ou `title`,
+et facultativement `steamAppId`, `steamIds`, `aliases` ou les champs IGDB
+`external_games` et `alternative_names` développés. ArkV2 ne fournit pas de
+clés IGDB et ne récupère pas automatiquement la base distante.
+
+Une référence d'un abonnement ne possède qu'un seul lien en SQLite. Un jeu peut
+regrouper plusieurs références. La liaison automatique donne priorité à l'ID
+IGDB, puis à l'ID Steam, puis au titre/alias normalisé unique; les contradictions
+restent non liées. Dans Tester la recherche, un administrateur peut assigner
+ou corriger le lien en saisissant un ID IGDB importé, ou revenir en mode automatique.
+Ces liens n'autorisent ni l'import ni l'exécution d'une archive non vérifiée.

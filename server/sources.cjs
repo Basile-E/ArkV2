@@ -162,15 +162,16 @@ function createSources({
     const meta = info(data, url),
       games = [],
       hosts = new Set();
+    let skipped = 0;
     for (const row of rows) {
       const title = clean(row?.game || row?.title || row?.name, 200);
-      if (!title) invalid("Titre de jeu absent.");
+      if (!title) { skipped++; continue; }
       const links = [
         row.source?.url,
         row.url,
         ...(Array.isArray(row.uris) ? row.uris : []),
         ...Object.values(row.download_links || {}).flat(),
-      ].filter(Boolean);
+      ].filter(x => typeof x === "string" && x.length <= 2048);
       const bytes = row.source?.bytes ?? row.bytes ?? row.sizeBytes;
       const sha = clean(row.source?.sha256 ?? row.sha256, 65).toLowerCase();
       const link = links
@@ -192,6 +193,7 @@ function createSources({
           const u = new URL(value);
           if (u.protocol === "https:" && hosts.size < 12) hosts.add(u.hostname);
         } catch {}
+      const reason = !links.length ? "no_link" : !link ? "no_authorized_archive" : !Number.isSafeInteger(bytes) || bytes <= 0 || bytes > 1024 ** 4 ? "invalid_size" : !/^[a-f0-9]{64}$/.test(sha) ? "missing_hash" : "invalid_filename";
       let source = null,
         file = "";
       if (
@@ -216,6 +218,7 @@ function createSources({
       const platform = clean(row.platform, 50),
         version = clean(row.version, 60);
       const steamAppId = Number(row.steamAppId || row.steamId || row.steam_appid || row.steam_app_id || row.steamAppID || row.steamappid);
+      const igdbId = Number(row.igdbId || row.igdb_id || row.igdb?.id);
       const id =
         "idx-" +
         hash(
@@ -229,6 +232,8 @@ function createSources({
         id,
         title,
         source,
+        unavailableReason: source ? null : reason,
+        igdbId: Number.isSafeInteger(igdbId) && igdbId > 0 ? igdbId : null,
         file,
         platform,
         version,
@@ -240,6 +245,7 @@ function createSources({
             : null,
       });
     }
+    if (!games.length) invalid("Aucun titre valide dans cet index.");
     meta.categories = tags([
       ...meta.categories,
       ...games.flatMap((g) => g.categories),
@@ -250,6 +256,7 @@ function createSources({
         ...meta,
         hosts: [...hosts],
         count: games.length,
+        skipped,
         ready: games.filter((g) => g.source).length,
       },
       games,
@@ -262,6 +269,14 @@ function createSources({
       error: allowed(url) || s.library ? s.error : "Origine désactivée",
     }));
   }
+  function references() {
+    const out=[];
+    for (const [url,s] of cache) {
+      if (!allowed(url) && !s.library) continue;
+      for (const g of s.games) out.push({...g, source:allowed(g.source?.url)?g.source:null,ref: hash(JSON.stringify([url,g.id,g.steamAppId||null,g.igdbId||null])), indexName:s.meta.name});
+    }
+    return out;
+  }
   let mergedCache;
   function entries() {
     if (mergedCache) return mergedCache;
@@ -270,10 +285,14 @@ function createSources({
       if (!allowed(url) && !s.library) continue;
       for (const game of s.games) {
         const source = allowed(game.source?.url) ? game.source : null;
-        const old = merged.get(game.id);
+        const ref = hash(JSON.stringify([url,game.id,game.steamAppId||null,game.igdbId||null]));
+        let id = game.id;
+        const conflicting = old => old && ((old.steamAppId && game.steamAppId && old.steamAppId !== game.steamAppId) || (old.igdbId && game.igdbId && old.igdbId !== game.igdbId));
+        if (conflicting(merged.get(id))) id = game.id+"-"+hash(JSON.stringify([game.steamAppId,game.igdbId])).slice(0,12);
+        const old = merged.get(id);
         if (!old) {
-          merged.set(game.id, {
-            ...game,
+          merged.set(id, {
+            ...game, id, sourceRefs:[ref],
             source,
             file: source ? game.file : "",
             indexName: s.meta.name,
@@ -283,13 +302,15 @@ function createSources({
         const item = old?.source
           ? old
           : {
-              ...game,
+              ...game, id,
               source,
               file: source ? game.file : "",
               indexName: s.meta.name,
             };
-        merged.set(game.id, {
+        merged.set(id, {
           ...item,
+          sourceRefs:[...new Set([...(old.sourceRefs||[]),ref])],
+          igdbId: item.igdbId || old?.igdbId || game.igdbId,
           description: item.description || old?.description || game.description,
           steamAppId: item.steamAppId || old?.steamAppId || game.steamAppId,
           categories: tags([...(old?.categories || []), ...game.categories]),
@@ -490,7 +511,7 @@ function createSources({
   signal.addEventListener("abort", () => clearInterval(timer), { once: true });
   function stats(){
     return Array.from(cache,([url,s])=>({id:hash(url),name:s.meta.name,count:s.games.length,
-      ready:s.meta.ready,updated:s.updated,active:!!(allowed(url)||s.library)}));
+      ready:s.games.filter(g=>allowed(g.source?.url)).length,skipped:s.meta.skipped||0,error:s.error||null,updated:s.updated,active:!!(allowed(url)||s.library)}));
   }
   // Inspect each subscription before deduplication. Never expose download URLs.
   function search(title,key,steam,titleKey){
@@ -505,11 +526,11 @@ function createSources({
         const list=match?hits:related;
         if(list.length>=30)continue;
         list.push({name:s.meta.name,title:row.title,steamAppId:row.steamAppId,
-          status:!active?"inactive":!match?"related":allowed(row.source?.url)?"ready":"unsupported"});
+          ref:hash(JSON.stringify([url,row.id,row.steamAppId||null,row.igdbId||null])), reason:allowed(row.source?.url)?null:row.unavailableReason||"no_authorized_archive", status:!active?"inactive":!match?"related":allowed(row.source?.url)?"ready":"unsupported"});
       }
     }
     return {results:hits.concat(related).slice(0,30)};
   }
-  return { entries, action, stats, search, publicLibrary: () => library(true) };
+  return { entries, references, action, stats, search, publicLibrary: () => library(true) };
 }
 module.exports = { createSources };

@@ -59,7 +59,7 @@ async function body(req, limit = MAX_BODY) {
 }
 
 function createServer({ dataDir, publicDir, allowRegistration = false,
-  version = "12.4.2", gamesDir = path.join(dataDir, "games"),
+  version = require("./version.json").version, gamesDir = path.join(dataDir, "games"),
   additionalGamesDirs = [], adminToken = "", importOrigins = [], fetchImpl, updateRegistration, releaseTag = "dev", lanMode = false }) {
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   fs.mkdirSync(publicDir, { recursive: true });
@@ -283,7 +283,7 @@ if (require.main === module) {
     dataDir: process.env.ARKV2_DATA_DIR || path.join(__dirname, "data"),
     publicDir: process.env.ARKV2_PUBLIC_DIR || path.join(__dirname, "public"),
     allowRegistration: process.env.ARKV2_ALLOW_REGISTRATION === "1",
-    version: process.env.ARKV2_APP_VERSION || "12.4.2",
+    version: process.env.ARKV2_APP_VERSION || require("./version.json").version,
     releaseTag: process.env.ARKV2_RELEASE_TAG || require("./version.json").version,
     gamesDir: process.env.ARKV2_GAMES_DIR || path.join(__dirname, "games"),
     additionalGamesDirs: JSON.parse(process.env.ARKV2_ADDITIONAL_GAMES_DIRS || "[]"),

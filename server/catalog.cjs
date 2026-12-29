@@ -162,11 +162,16 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     const key = words(value) || original;
     return key.replace(/ ([ivx]+)$/u,(suffix,n)=>roman.has(n)?" "+roman.get(n):suffix);
   }
+  const linker=require("./linker.cjs").createLinker({db,titleKey});
+  let links=new Map(), refs=[], remoteCanonical=new Map();
   let snapshot, remoteIds, remoteFiles, remoteTitles, remoteSteam, summary;
   function refreshSources(){
     const indexed=sources.entries();
     if(snapshot===indexed)return;
     snapshot=indexed;
+    refs=sources.references();
+    links=linker.rebuild(refs);
+    remoteCanonical=new Map();
     remoteIds=new Map();remoteFiles=new Map();remoteTitles=new Map();remoteSteam=new Map();
     const keys=new Set();
     function add(map,key,g){
@@ -180,16 +185,24 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       remoteIds.set(g.id,g);
       if(g.file)remoteFiles.set(g.file.toLowerCase(),g);
       add(remoteTitles,key,g);add(remoteSteam,g.steamAppId,g);
+
     }
-    summary={total:keys.size,entries:indexed.length};
+    for(const row of refs){
+      const linked=links.get(row.ref);if(!linked)continue;
+      const {ref,...data}=row;
+      const g={...data,id:"idx-"+ref,igdbId:linked.id};
+      remoteIds.set(g.id,g);add(remoteCanonical,linked.id,g);
+      if(g.file&&g.source)remoteFiles.set(g.file.toLowerCase(),g);
+    }
+    summary={total:keys.size,entries:indexed.length,linker:{games:linker.count(),linked:links.size,references:new Set(refs.map(r=>r.ref)).size}};
   }
   function sourceStats(){
     refreshSources();
     return {...summary,sources:sources.stats()};
   }
   function remember(g){
-    const {id,file,title,description,platform,steamAppId,version,categories}=g;
-    db.prepare("INSERT OR REPLACE INTO imported_packages VALUES (?,?)").run(file,JSON.stringify({id,file,title,description,platform,steamAppId,version,categories,verifiedHash:g.source?.sha256}));
+    const {id,file,title,description,platform,steamAppId,igdbId,version,categories}=g;
+    db.prepare("INSERT OR REPLACE INTO imported_packages VALUES (?,?)").run(file,JSON.stringify({id,file,title,description,platform,steamAppId,igdbId,version,categories,verifiedHash:g.source?.sha256}));
   }
   function entries({query="",selected="",limit=MAX_GAMES,localOnly=false}={}) {
     const configured = parseManifest();
@@ -217,7 +230,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     } finally { directory.closeSync(); }
     const local=[...configured,...discovered.filter(e=>!ids.has(e.id))];
     const all=localOnly?local.filter(g=>present(g).state==="available"):local;
-    const filtered=query?all.filter(g=>[g.title,g.file,g.platform,g.indexName,...(g.categories||[])].join(" ").toLowerCase().includes(query)):all;
+    const filtered=query?all.filter(g=>[g.title,g.file,g.platform,g.indexName,...(g.categories||[])].join(" ").toLowerCase().includes(query)||titleKey(g.title).includes(titleKey(query))&&!!titleKey(query)):all;
     const page=filtered.slice(0,limit);
     const target=selected&&all.find(g=>g.id===selected);
     if(target&&!page.includes(target))page.unshift(target);
@@ -227,7 +240,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
   function present(entry) {
     const file = entryFile(entry);
     return { categories:entry.categories,version:entry.version,indexName:entry.indexName,id: entry.id, title: entry.title, fileName: entry.file, description: entry.description,
-      platform: entry.platform, steamAppId: entry.steamAppId, bytes: file?.stat.size ?? entry.source?.bytes ?? null,
+      platform: entry.platform, steamAppId: entry.steamAppId, ...(entry.igdbId?{igdbId:entry.igdbId}:{}), bytes: file?.stat.size ?? entry.source?.bytes ?? null,
       state: entry.folder ? "available" : file ? (entry.source && file.stat.size !== entry.source.bytes ? "missing" : "available") : (entry.source || entry.folder) ? "onDemand" : "missing", ...(entry.imported?{imported:true}:{}), ...(entry.discovered ? { discovered: true } : {}) };
   }
   function list() { return entries({localOnly:true}).map(present); }
@@ -430,10 +443,15 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       const info = localFile(entry.file);
       if(entry.indexName)remember(entry);
       markReady(row.id, entry, info);
-    } catch {
+    } catch (error) {
       controller.abort();
+      const reason = error.code === "ENOSPC" ? "Insufficient server storage." :
+        error.code === "EACCES" || error.code === "EPERM" ? "Server storage permission denied." :
+        /integrity|size|exceeded/i.test(error.message) ? "Source size or SHA-256 verification failed." :
+        /return a file|unavailable/i.test(error.message) ? "Source unavailable or did not return an archive." :
+        "Preparation failed. Check source connectivity and server storage.";
       if (!stopped) db.prepare("UPDATE catalog_jobs SET state='failed',error=?,updated=? WHERE id=? AND state='preparing'")
-        .run("Preparation failed. Check source, checksum, server storage and permissions.", now(), row.id);
+        .run(reason, now(), row.id);
     } finally {
       clearTimeout(timeout);
       await fsp.unlink(temp).catch(() => {});
@@ -525,18 +543,28 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       await ensureScan();
       const local=entries({limit:Infinity});
       const match=g=>steam&&g.steamAppId?steam===Number(g.steamAppId):!!key&&titleKey(g.title)===key;
-      const candidates=[...new Set([...local.filter(match),...(remoteSteam.get(steam)||[]),...(remoteTitles.get(key)||[]).filter(match)])];
+      let candidates=[...new Set([...local.filter(match),...(remoteSteam.get(steam)||[]),...(remoteTitles.get(key)||[]).filter(match)])];
+      const canonical=linker.match({title,steamAppId:steam,igdbId:input?.igdbId});
+      if(canonical){
+        const localMatches=local.filter(g=>linker.match(g)?.id===canonical.id);
+        candidates=[...new Set([...localMatches,...(remoteCanonical.get(canonical.id)||[])])];
+      }
+      if (steam && candidates.some(g=>Number(g.steamAppId)===steam)) candidates=candidates.filter(g=>Number(g.steamAppId)===steam);
+      if (!steam && new Set(candidates.map(g=>g.steamAppId).filter(Boolean)).size>1) {
+        json(res,200,{game:null,reason:"ambiguous"});return true;
+      }
       const exact=words(plainTitle(title));
       const rank=g=>(steam && steam===g.steamAppId ? 2 : 0)+(words(plainTitle(g.title))===exact ? 1 : 0);
       candidates.sort((a,b)=>rank(b)-rank(a));
       const ready=candidates.find(g=>present(g).state==="available");
       const choice=ready||candidates.find(g=>g.source&&present(g).state==="onDemand");
-      json(res,200,{game:choice?present(choice):null,reason:choice?null:candidates.length?"unsupported":"not_found"});
+      json(res,200,{game:choice?{...present(choice),...(canonical?{igdbId:canonical.id}: {})}:null,reason:choice?null:candidates.length?"unsupported":"not_found",...(!choice&&candidates.length?{details:[...new Set(candidates.map(g=>g.unavailableReason||"not_available"))]}:{})});
       return true;
     }
     if(route==="/ark/v1/catalog/search" && method==="POST"){
       const input=await body(req,2048);
       const query=String(input?.query||"").trim().toLowerCase().slice(0,200);
+      await ensureScan();
       const page=entries({query,selected:String(input?.selected||""),limit:200,localOnly:true});
       json(res,200,{games:page.map(present),total:page.total});return true;
     }
@@ -615,13 +643,25 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     }
     if (route === "/ark/v1/admin/sources" && method === "POST") {
       requireAdmin(req);
-      const data=await body(req,8192);
+      const data=await body(req,1024*1024);
+      if(data?.op==="linkerImport"){
+        const result=linker.importGames(data.games);snapshot=null;refreshSources();
+        json(res,200,{...result,...summary.linker});return true;
+      }
+      if(data?.op==="linkerLink"||data?.op==="linkerClear"){
+        refreshSources();
+        if(data.op==="linkerLink")linker.manual(data.ref,data.igdbId,refs);else linker.clear(data.ref);
+        snapshot=null;refreshSources();json(res,200,summary.linker);return true;
+      }
       if(data?.op==="search"){
         const title=String(data.title||"").trim().slice(0,200);
         const key=titleKey(title);
         if(!key)throw fail(400,"Saisis un titre de jeu.");
         const steam=validAppId(data.steamAppId)?Number(data.steamAppId):null;
-        json(res,200,sources.search(title,key,steam,titleKey));
+        refreshSources();
+        const result=sources.search(title,key,steam,titleKey);
+        for(const row of result.results){const link=links.get(row.ref);if(link)row.link={...link,title:linker.game(link.id)?.title};}
+        json(res,200,result);
         return true;
       }
       json(res,200,await sources.action(data||{}));
