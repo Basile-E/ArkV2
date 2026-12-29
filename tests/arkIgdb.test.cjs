@@ -36,3 +36,17 @@ test("IGDB direct ID lookup and rate limit retry-after are enforced",async()=>{
   await assert.rejects(igdb.lookup({igdbId:42},"Exact"),e=>e.retryAfterMs===2000);
   assert.ok(times[1]-times[0]>=340);db.close();
 });
+test("IGDB search pagination and overlapping background/interactive calls are serialized",async()=>{
+  const db=new DatabaseSync(":memory:");const signal=new AbortController().signal;
+  let active=0,peak=0;const offsets=[];
+  const igdb=createIgdb({db,signal,fetchImpl:async(url,options)=>{
+    if(url.includes("oauth2"))return Response.json({access_token:"test-token",expires_in:3600});
+    active++;peak=Math.max(active,peak);
+    const offset=Number(/offset (\d+)/.exec(options.body)?.[1]||0);offsets.push(offset);
+    await new Promise(r=>setTimeout(r,20));active--;
+    return Response.json(Array.from({length:offset===0?51:3},(_,i)=>({id:offset+i+1,name:"Fixture "+(offset+i+1)})));
+  }});
+  await igdb.save("testclientid","testsecret123");
+  const [first,second]=await Promise.all([igdb.searchPage("Fixture",0),igdb.searchPage("Fixture",50)]);
+  assert.equal(first.games.length,50);assert.equal(first.hasMore,true);assert.equal(second.games[0].id,51);assert.equal(second.hasMore,false);assert.equal(peak,1);assert.deepEqual(offsets,[0,50]);db.close();
+});

@@ -25,7 +25,26 @@
       <p id="login-error" role="alert"></p>
     </section>
     <section id="dashboard" hidden>
-      <div class="heading"><div><h1>Gestion des jeux</h1><p>Catalogue et transferts du serveur.</p></div><div class="actions"><button id="refresh" class="secondary">Actualiser</button><button id="logout" class="secondary">Déconnexion</button></div></div>
+      <aside class="sidebar">
+        <nav aria-label="Navigation du serveur">
+          <button data-view="overview" class="nav-item active"><span class="nav-icon">⌂</span> Vue d’ensemble</button>
+          <button data-view="catalogue" class="nav-item"><span class="nav-icon">▤</span> Catalogue</button>
+          <button data-view="sources" class="nav-item"><span class="nav-icon">☷</span> Sources</button>
+          <button data-view="linker" class="nav-item"><span class="nav-icon">↔</span> Linker IGDB</button>
+          <button data-view="transfers" class="nav-item"><span class="nav-icon">⇅</span> Transferts</button>
+          <button data-view="settings" class="nav-item"><span class="nav-icon">⚙</span> Paramètres</button>
+        </nav>
+        <div class="sidebar-footer"><button id="refresh" class="secondary">Actualiser</button><button id="logout" class="secondary">Déconnexion</button></div>
+      </aside>
+      <div class="workspace">
+        <div class="workspace-heading"><h1 id="page-title">Vue d’ensemble</h1><p id="page-description">État de ton serveur et de ta bibliothèque.</p></div>
+        <p id="error" role="alert"></p>
+        <div data-page="overview">
+      <div class="stats">
+        <div class="panel"><span>Jeux disponibles</span><strong id="available">—</strong></div>
+        <div class="panel"><span>Jeux indexés uniques</span><strong id="ondemand">—</strong></div>
+        <div class="panel"><span>Demandes actives</span><strong id="active">—</strong></div>
+      </div>
       <section id="client-connection" class="panel connection-panel" hidden>
         <div class="section-title"><h2>Connexion des clients</h2><span id="lan-state" class="status"></span></div>
         <p id="lan-description"></p>
@@ -37,25 +56,29 @@
         <p class="fine">HTTP non chiffré : réseau privé de confiance uniquement. Si Windows le demande, autorise l’accès sur les réseaux privés. Ne redirige pas le port 8787 sur Internet.</p>
         <p id="lan-message" class="fine" role="status"></p>
       </section>
-      <div class="stats">
-        <div class="panel"><span>Jeux disponibles</span><strong id="available">—</strong></div>
-        <div class="panel"><span>Jeux indexés uniques</span><strong id="ondemand">—</strong></div>
-        <div class="panel"><span>Demandes actives</span><strong id="active">—</strong></div>
-      </div>
-      <p id="error" role="alert"></p>
-      <section class="panel" id="source-summary">
-        <div class="section-title"><h2>Sources de téléchargement</h2><button id="browse-sources">Ajouter ou gérer les sources</button></div>
-        <form id="igdb-form" class="actions">
-          <label>IGDB / Twitch Client ID <input id="igdb-client-id" autocomplete="off" required></label>
-          <label>Client Secret <input id="igdb-secret" type="password" autocomplete="new-password" required></label>
-          <button type="submit">Tester et connecter</button><button type="button" id="igdb-clear">Déconnecter</button>
-          <span id="igdb-status" role="status"></span>
-        </form>
-        <form id="igdb-search-form" class="actions">
-          <input id="igdb-query" placeholder="Rechercher dans IGDB" required maxlength="200">
-          <button type="submit">Rechercher et importer</button>
-        </form>
-        <div id="igdb-results"></div>
+          <div class="overview-grid">
+            <section class="panel overview-action"><h2>Associations IGDB</h2><p id="overview-linker">Chargement…</p><button class="secondary" data-go="linker">Ouvrir le linker</button></section>
+            <section class="panel overview-action"><h2>Catalogue</h2><p>Archives locales et jeux des sources actives.</p><button class="secondary" data-go="catalogue">Gérer les jeux</button></section>
+            <section class="panel overview-action"><h2>Sources</h2><p>Importer et synchroniser tes index de jeux.</p><button class="secondary" data-go="sources">Gérer les sources</button></section>
+          </div>
+        </div>
+        <div data-page="catalogue" hidden>
+      <section class="panel">
+        <div class="section-title"><h2>Catalogue local</h2><div class="actions"><input id="filter" type="search" placeholder="Rechercher un jeu…" aria-label="Rechercher un jeu"><button id="add-game">Ajouter un jeu</button></div></div>
+        <p>Les jeux sont détectés automatiquement dans les dossiers configurés. Tu peux aussi importer une archive.</p>
+        <div class="table-wrap"><table><thead><tr><th>Jeu / fichier</th><th>Taille</th><th>Steam ID</th><th>État</th><th>Action</th></tr></thead><tbody id="games"></tbody></table></div>
+      </section>
+        </div>
+        <div data-page="sources" hidden>
+          <section class="panel" id="source-summary">
+            <div class="section-title"><h2>Sources actives</h2><button id="browse-sources">Ajouter ou gérer les sources</button></div>
+        <p id="index-totals" class="fine"></p>
+        <table><thead><tr><th>Source</th><th>Jeux indexés</th><th>Importables</th><th>Dernière synchronisation</th></tr></thead><tbody id="index-rows"></tbody></table>
+          </section>
+        </div>
+        <div data-page="linker" hidden>
+          <section class="panel index-panel">
+            <div class="section-title"><h2>Indexation globale</h2><span id="linker-status" class="fine"></span></div>
         <div class="actions">
           <button type="button" id="igdb-autolink">Indexer toutes les références</button>
           <button type="button" id="igdb-pause">Mettre en pause</button>
@@ -63,27 +86,62 @@
         </div>
         <progress id="igdb-index-progress" value="0" max="1" aria-label="Progression de l’indexation IGDB"></progress>
         <p id="igdb-index-status" role="status"></p>
+          </section>
+          <section class="panel linker-panel">
+            <div class="section-title"><h2>Diagnostic par jeu</h2></div>
+            <form id="igdb-search-form" class="search-bar">
+              <input id="igdb-query" type="search" placeholder="Rechercher un jeu, ex. Schedule I" aria-label="Recherche IGDB" required maxlength="200">
+              <select id="igdb-search-mode" aria-label="Base de recherche"><option value="online">IGDB en ligne</option><option value="local">Fiches locales</option></select>
+              <button type="submit">Rechercher</button>
+            </form>
+            <p id="debug-message" role="status" class="notice"></p>
+            <div class="diagnostic-grid">
+              <div class="diagnostic-game">
+                <h3>Fiche IGDB</h3>
+                <div id="debug-selected" class="selected-game">Sélectionne un jeu dans les résultats.</div>
+                <h3>Résultats de recherche</h3>
+                <div id="igdb-results" class="search-results"></div>
+                <div class="pager"><button type="button" id="igdb-search-prev" class="secondary" disabled>‹</button><span id="igdb-search-page">—</span><button type="button" id="igdb-search-next" class="secondary" disabled>›</button></div>
+              </div>
+              <div class="diagnostic-sources">
+                <div class="section-title"><h3>Références des sources</h3><span id="debug-count" class="fine"></span></div>
+                <div id="debug-tools" hidden>
+                  <div class="actions left"><button type="button" id="debug-run">Lancer le linker sur ce jeu</button><button type="button" id="debug-refresh" class="secondary">Actualiser</button></div>
+                  <form id="debug-source-form" class="search-bar"><input id="debug-source-query" type="search" placeholder="Chercher une autre référence ou source…" maxlength="200" aria-label="Recherche dans les sources"><button class="secondary" type="submit">Filtrer</button><button class="secondary" type="button" id="debug-source-reset">Tout afficher</button></form>
+                </div>
+                <div id="debug-results" class="debug-results"><p class="empty-state">Choisis une fiche pour analyser les correspondances dans toutes tes sources actives.</p></div>
+                <div class="pager" id="debug-pager" hidden><button type="button" id="debug-prev" class="secondary">‹ Précédent</button><span id="debug-page"></span><button type="button" id="debug-next" class="secondary">Suivant ›</button></div>
+              </div>
+            </div>
+          </section>
+          <details class="panel"><summary>Associations ambiguës ou sans résultat</summary>
         <div class="actions"><button type="button" id="igdb-review">Vérifier les associations</button><button type="button" id="igdb-prev" hidden>Précédent</button><button type="button" id="igdb-next" hidden>Suivant</button></div>
         <div id="igdb-review-results"></div>
+          </details>
+          <details class="panel"><summary>Sauvegarde et restauration JSON</summary>
         <div class="actions">
           <label>Sauvegarde IGDB (JSON) <input type="file" id="linker-file" accept=".json,application/json"></label>
           <button type="button" id="linker-import">Importer le JSON</button><button type="button" id="linker-export">Exporter les associations</button>
-          <span id="linker-status" role="status"></span>
+          <span id="backup-status" role="status"></span>
         </div>
-        <form id="lookup-form" class="actions">
-          <input id="lookup-title" required maxlength="200" placeholder="Titre du jeu" aria-label="Titre du jeu">
-          <input id="lookup-steam" type="number" min="1" placeholder="Steam ID facultatif" aria-label="Steam ID facultatif">
-          <button type="submit">Tester la recherche</button>
-        </form>
-        <div id="lookup-result" role="status"></div>
-        <p id="index-totals" class="fine"></p>
-        <table><thead><tr><th>Source</th><th>Jeux indexés</th><th>Importables</th><th>Dernière synchronisation</th></tr></thead><tbody id="index-rows"></tbody></table>
-      </section>
+          </details>
+        </div>
+        <div data-page="transfers" hidden>
       <section class="panel">
-        <div class="section-title"><h2>Catalogue local</h2><div class="actions"><input id="filter" type="search" placeholder="Rechercher un jeu…" aria-label="Rechercher un jeu"><button id="add-game">Ajouter un jeu</button></div></div>
-        <p>Les jeux sont détectés automatiquement dans les dossiers configurés. Tu peux aussi importer une archive.</p>
-        <div class="table-wrap"><table><thead><tr><th>Jeu / fichier</th><th>Taille</th><th>Steam ID</th><th>État</th><th>Action</th></tr></thead><tbody id="games"></tbody></table></div>
+        <h2>Demandes des clients</h2>
+        <p>Transfert direct des jeux vers les clients.</p>
+        <div class="table-wrap"><table><thead><tr><th>Jeu</th><th>Compte</th><th>État</th><th>Progression</th><th>Action</th></tr></thead><tbody id="jobs"></tbody></table></div>
       </section>
+        </div>
+        <div data-page="settings" hidden>
+          <section class="panel"><h2>Connexion IGDB</h2><p>Les identifiants sont conservés sur ce serveur.</p>
+        <form id="igdb-form" class="actions">
+          <label>IGDB / Twitch Client ID <input id="igdb-client-id" autocomplete="off" required></label>
+          <label>Client Secret <input id="igdb-secret" type="password" autocomplete="new-password" required></label>
+          <button type="submit">Tester et connecter</button><button type="button" id="igdb-clear">Déconnecter</button>
+          <span id="igdb-status" role="status"></span>
+        </form>
+          </section>
       <section class="panel" id="server-settings" hidden>
         <h2>Configuration du serveur</h2>
         <p id="desktop-info"></p>
@@ -107,11 +165,8 @@
         </div>
         <p id="settings-message" role="status"></p>
       </section>
-      <section class="panel">
-        <h2>Demandes des clients</h2>
-        <p>Transfert direct des jeux vers les clients.</p>
-        <div class="table-wrap"><table><thead><tr><th>Jeu</th><th>Compte</th><th>État</th><th>Progression</th><th>Action</th></tr></thead><tbody id="jobs"></tbody></table></div>
-      </section>
+        </div>
+      </div>
     </section>
   </main>
   <dialog id="sources-dialog" aria-labelledby="sources-title">

@@ -21,12 +21,12 @@ function createIgdbIndexer({db,igdb,linker,titleKey,getRefs,onChange,signal,inte
   }
   function status(){
     sync();
-    const st=state(),manual=new Set(linker.protectedRefs()),counts={total:0,processed:0,linked:0,ambiguous:0,unmatched:0,pending:0,unique:groups.length};
+    const st=state(),manual=new Set(linker.protectedRefs()),excluded=new Set(linker.excludedRefs()),counts={total:0,processed:0,linked:0,ambiguous:0,unmatched:0,excluded:0,pending:0,unique:groups.length};
     for(const group of groups){
       const result=results.get(group.key);
       for(const ref of group.refs){
         counts.total++;
-        const kind=manual.has(ref)?"linked":result?.status||"pending";
+        const kind=excluded.has(ref)?"excluded":manual.has(ref)?"linked":result?.status||"pending";
         counts[kind]++;
         if(kind!=="pending")counts.processed++;
       }
@@ -54,7 +54,7 @@ function createIgdbIndexer({db,igdb,linker,titleKey,getRefs,onChange,signal,inte
     if(closed||running||signal.aborted)return;
     const st=state();if(!st.enabled||!igdb.status().configured||st.retry_at>Date.now())return;
     sync();
-    const protectedRefs=new Set(linker.protectedRefs());
+    const protectedRefs=new Set([...linker.protectedRefs(),...linker.excludedRefs()]);
     let group;
     while(cursor<groups.length){const g=groups[cursor++];if(!results.has(g.key)&&[...g.refs].some(ref=>!protectedRefs.has(ref))){group=g;break;}}
     if(!group)return;
@@ -89,7 +89,7 @@ function createIgdbIndexer({db,igdb,linker,titleKey,getRefs,onChange,signal,inte
   }
   function review(offset=0){
     sync();const skip=Math.max(0,Number.isSafeInteger(offset)?offset:0),out=[];
-    const protectedRefs=new Set(linker.protectedRefs());
+    const protectedRefs=new Set([...linker.protectedRefs(),...linker.excludedRefs()]);
     let count=0;
     for(const group of groups){
       const result=results.get(group.key);

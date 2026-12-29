@@ -2,6 +2,15 @@
 const $ = id => document.getElementById(id);
 let token = "", catalog = [], allowedOrigins = [], timer, busy = false, editor = null, saving = false, uploadRequest = null, desktop = null;
 const labels = { available: "Disponible", onDemand: "Import distant", missing: "Absent", queued: "En attente", preparing: "Préparation", ready: "Prêt", failed: "Échec", cancelled: "Annulé", sending: "Envoi au client", sent: "Envoyé", interrupted: "Envoi interrompu" };
+const pages={overview:["Vue d’ensemble","État de ton serveur et de ta bibliothèque."],catalogue:["Catalogue","Jeux locaux et archives disponibles."],sources:["Sources","Gère les index et leur synchronisation."],linker:["Linker IGDB","Examine les correspondances jeu par jeu, puis confirme ou corrige les associations."],transfers:["Transferts","Suivi des demandes et téléchargements des clients."],settings:["Paramètres","Connexion IGDB, stockage et configuration du serveur."]};
+function showPage(name){
+  if(!pages[name])return;
+  for(const node of document.querySelectorAll("[data-page]"))node.hidden=node.dataset.page!==name;
+  for(const node of document.querySelectorAll("[data-view]")){const active=node.dataset.view===name;node.classList.toggle("active",active);if(active)node.setAttribute("aria-current","page");else node.removeAttribute("aria-current");}
+  [$("page-title").textContent,$("page-description").textContent]=pages[name];
+  window.scrollTo(0,0);
+}
+for(const node of document.querySelectorAll("[data-view],[data-go]"))node.addEventListener("click",()=>showPage(node.dataset.view||node.dataset.go));
 function size(bytes) { if (bytes == null) return "—"; if (bytes < 1024) return bytes + " o"; const i = Math.min(4, Math.floor(Math.log(bytes) / Math.log(1024))); return (bytes / 1024 ** i).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " " + ["o","Kio","Mio","Gio","Tio"][i]; }
 async function request(path, method = "GET", data) {
   const response = await fetch(path, { method, headers: { Authorization: "Bearer " + token, ...(data === undefined ? {} : { "Content-Type": "application/json" }) }, body: data === undefined ? undefined : JSON.stringify(data), cache: "no-store", redirect: "error", signal: AbortSignal.timeout(path.endsWith("/sources")?60000:15000) });
@@ -67,7 +76,7 @@ async function refresh() {
     const activeSources=stats.sources.filter(s=>s.active);
     const count=activeSources.reduce((n,s)=>n+s.count,0);
     $("index-totals").textContent=activeSources.length+" sources actives · "+count.toLocaleString("fr-FR")+" entrées · "+stats.total.toLocaleString("fr-FR")+" jeux après regroupement par titre";
-    if(stats.linker)$("linker-status").textContent=stats.linker.games+" fiches IGDB · "+stats.linker.linked+"/"+stats.linker.references+" références liées";
+    if(stats.linker){const status=stats.linker.games+" fiches IGDB · "+stats.linker.linked+"/"+stats.linker.references+" références liées";$("linker-status").textContent=status;$("overview-linker").textContent=status;}
     for(const s of stats.sources){
       const row=rows.insertRow();
       cell(row,s.name+(s.error?" · "+s.error:""));cell(row,s.count.toLocaleString("fr-FR")+(s.skipped?" · "+s.skipped+" ignorées":""));cell(row,s.active?s.ready:"Désactivée");cell(row,new Date(s.updated).toLocaleString("fr-FR"));
@@ -93,7 +102,7 @@ async function signIn(value) {
   }
 }
 $("login-form").addEventListener("submit", e => { e.preventDefault(); signIn($("token").value); });
-$("logout").addEventListener("click", () => { clearInterval(timer); $("lookup-result").replaceChildren(); $("igdb-form").reset(); $("igdb-results").replaceChildren(); $("sources-dialog").close(); sourceList=[]; directoryList=[]; token = ""; if (uploadRequest) uploadRequest.abort(); closeEditor(true); catalog = []; $("games").replaceChildren(); $("jobs").replaceChildren(); $("dashboard").hidden = true; $("login").hidden = false; $("connection").textContent = "Non connecté"; });
+$("logout").addEventListener("click", () => { clearInterval(timer); resetDiagnostic();showPage("overview"); $("igdb-form").reset(); $("igdb-results").replaceChildren(); $("sources-dialog").close(); sourceList=[]; directoryList=[]; token = ""; if (uploadRequest) uploadRequest.abort(); closeEditor(true); catalog = []; $("games").replaceChildren(); $("jobs").replaceChildren(); $("dashboard").hidden = true; $("login").hidden = false; $("connection").textContent = "Non connecté"; });
 $("refresh").addEventListener("click", refresh);
 $("filter").addEventListener("input", renderGames);
 
@@ -372,14 +381,14 @@ async function sourceAction(op,url){
   finally{sourceBusy=false;renderSources();}
 }
 async function igdbStatus(){
-  try{const r=await request("/ark/v1/admin/sources","POST",{op:"igdbStatus"});$("igdb-status").textContent=r.configured?"IGDB configuré":"IGDB non connecté";}catch(e){$("igdb-status").textContent=e.message;}
+  try{const r=await request("/ark/v1/admin/sources","POST",{op:"igdbStatus"});$("igdb-status").textContent=r.configured?"IGDB configuré":"IGDB non connecté";$("igdb-search-mode").value=r.configured?"online":"local";}catch(e){$("igdb-status").textContent=e.message;}
 }
 $("igdb-form").onsubmit=async e=>{
   e.preventDefault();const button=e.target.querySelector("button");button.disabled=true;
-  try{await request("/ark/v1/admin/sources","POST",{op:"igdbSave",clientId:$("igdb-client-id").value,clientSecret:$("igdb-secret").value});$("igdb-form").reset();$("igdb-status").textContent="Connexion vérifiée";}
+  try{await request("/ark/v1/admin/sources","POST",{op:"igdbSave",clientId:$("igdb-client-id").value,clientSecret:$("igdb-secret").value});$("igdb-form").reset();$("igdb-status").textContent="Connexion vérifiée";$("igdb-search-mode").value="online";}
   catch(error){$("igdb-status").textContent=error.message;}finally{button.disabled=false;}
 };
-$("igdb-clear").onclick=async()=>{try{await request("/ark/v1/admin/sources","POST",{op:"igdbClear"});await igdbStatus();$("igdb-results").replaceChildren();}catch(e){$("igdb-status").textContent=e.message;}};
+$("igdb-clear").onclick=async()=>{try{await request("/ark/v1/admin/sources","POST",{op:"igdbClear"});await igdbStatus();resetDiagnostic();}catch(e){$("igdb-status").textContent=e.message;}};
 let indexStatus=null, indexActionBusy=false, reviewOffset=0, reviewVisible=false;
 const sourceApi=(op,extra={})=>request("/ark/v1/admin/sources","POST",{op,...extra});
 function renderIndex(r){
@@ -387,7 +396,7 @@ function renderIndex(r){
   $("igdb-index-progress").max=Math.max(1,r.total);
   $("igdb-index-progress").value=r.processed;
   const phases={paused:"En pause",disconnected:"IGDB non connecté",retrying:"Reprise automatique",running:"Indexation en arrière-plan",complete:"Indexation terminée · surveillance des nouvelles références"};
-  $("igdb-index-status").textContent=phases[r.phase]+" · "+r.processed+"/"+r.total+" références traitées · "+r.linked+" liées · "+r.ambiguous+" ambiguës · "+r.unmatched+" sans résultat · "+r.pending+" en attente"+(r.currentTitle?" · "+r.currentTitle:"")+(r.phase==="retrying"?" · "+new Date(r.retryAt).toLocaleTimeString("fr-FR"):"");
+  $("igdb-index-status").textContent=phases[r.phase]+" · "+r.processed+"/"+r.total+" références traitées · "+r.linked+" liées · "+r.ambiguous+" ambiguës · "+r.unmatched+" sans résultat · "+(r.excluded||0)+" exclues · "+r.pending+" en attente"+(r.currentTitle?" · "+r.currentTitle:"")+(r.phase==="retrying"?" · "+new Date(r.retryAt).toLocaleTimeString("fr-FR"):"");
   $("igdb-autolink").disabled=indexActionBusy||r.enabled;
   $("igdb-pause").disabled=indexActionBusy||!r.enabled;
   $("igdb-retry").disabled=indexActionBusy||!(r.ambiguous+r.unmatched);
@@ -419,7 +428,7 @@ async function loadReview(offset){
       const button=document.createElement("button");button.textContent="Confirmer";button.disabled=true;select.onchange=()=>button.disabled=!select.value;
       button.onclick=async()=>{button.disabled=true;try{await sourceApi("linkerLink",{ref:item.ref,igdbId:Number(select.value)});await loadReview(reviewOffset);await refreshIndex();}catch(e){label.textContent=e.message;button.disabled=false;}};
       if(item.candidates.length)line.append(select,button);
-      const manual=document.createElement("button");manual.textContent="Recherche manuelle";manual.onclick=()=>{$("igdb-query").value=item.title;$("lookup-title").value=item.title;$("igdb-search-form").requestSubmit();$("lookup-form").requestSubmit();};line.append(" ",manual);out.append(line);
+      const manual=document.createElement("button");manual.textContent="Recherche manuelle";manual.onclick=()=>{showPage("linker");$("igdb-query").value=item.title;reviewSourceQuery=item.title;$("igdb-search-form").requestSubmit();};line.append(" ",manual);out.append(line);
     }
   }catch(e){out.textContent=e.message;}
 }
@@ -431,22 +440,107 @@ $("linker-export").onclick=async()=>{
   try{const data=await sourceApi("linkerExport"),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="igdb-mappings.json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   catch(e){$("igdb-index-status").textContent=e.message;}finally{button.disabled=false;}
 };
-$("igdb-search-form").onsubmit=async e=>{
-  e.preventDefault();const out=$("igdb-results"),button=e.target.querySelector("button");button.disabled=true;out.textContent="Recherche…";
+let selectedGame=null, searchGeneration=0, searchOffset=0, searchTerms="", searchMode="online", debugOffset=0, diagnosticBusy=false, diagnosticGeneration=0, reviewSourceQuery="";
+function resetDiagnostic(){
+  searchGeneration++;diagnosticGeneration++;selectedGame=null;diagnosticBusy=false;searchOffset=0;debugOffset=0;reviewSourceQuery="";
+  $("igdb-results").replaceChildren();$("debug-selected").textContent="Sélectionne un jeu dans les résultats.";
+  $("debug-results").textContent="Choisis une fiche pour analyser les correspondances."; $("debug-tools").hidden=true;$("debug-pager").hidden=true;
+  $("debug-count").textContent="";$("debug-message").textContent="";$("debug-source-query").value="";$("igdb-search-page").textContent="—";
+  $("igdb-search-prev").disabled=$("igdb-search-next").disabled=true;$("igdb-search-form").querySelector("button").disabled=false;
+}
+function debugNotice(message){$("debug-message").textContent=message;}
+function makeButton(label,action,secondary=true){
+  const button=document.createElement("button");button.type="button";button.textContent=label;if(secondary)button.className="secondary";button.onclick=action;return button;
+}
+function renderSelected(game,linked,recommended){
+  const box=$("debug-selected");box.replaceChildren();
+  const heading=document.createElement("strong");heading.textContent=game.title||game.name;box.append(heading);
+  const meta=document.createElement("small");meta.textContent="IGDB #"+game.id+(game.releaseDate?" · "+new Date(game.releaseDate*1000).getUTCFullYear():"")+(game.steamIds?.length?" · Steam "+game.steamIds.join(", "):"");box.append(meta);
+  if(game.aliases?.length){const aliases=document.createElement("small");aliases.textContent="Alias : "+game.aliases.join(", ");box.append(aliases);}
+  if(linked!==undefined){const count=document.createElement("div");count.className="game-count";count.textContent=linked+" liée(s) · "+recommended+" nouvelle(s) suggérée(s)";box.append(count);}
+}
+async function searchGames(offset){
+  const generation=++searchGeneration,session=token;
+  const out=$("igdb-results"),button=$("igdb-search-form").querySelector("button");
+  button.disabled=true;$("igdb-search-prev").disabled=$("igdb-search-next").disabled=true;out.textContent="Recherche…";
   try{
-    const {games}=await request("/ark/v1/admin/sources","POST",{op:"igdbSearch",title:$("igdb-query").value});
-    out.replaceChildren();
-    if(!games.length)out.textContent="Aucun jeu trouvé.";
-    for(const g of games){
-      const line=document.createElement("p");line.textContent=g.name+" · IGDB "+g.id+" ";
-      const add=document.createElement("button");add.textContent="Importer la fiche";
-      add.onclick=async()=>{add.disabled=true;try{const r=await request("/ark/v1/admin/sources","POST",{op:"linkerImport",games:[g]});add.textContent="Importée";$("linker-status").textContent=r.linked+"/"+r.references+" références liées";await refresh();}catch(e){add.disabled=false;out.append(document.createTextNode(e.message));}};
-      line.append(add);out.append(line);
+    const r=await sourceApi("igdbSearch",{title:searchTerms,offset,local:searchMode==="local"});
+    if(generation!==searchGeneration||session!==token)return;
+    searchOffset=r.offset??offset;out.replaceChildren();
+    if(!r.games.length)out.textContent="Aucune fiche trouvée.";
+    for(const g of r.games){
+      const entry=makeButton(g.name||g.title,()=>selectDebugGame(g),false);entry.className="game-result";
+      entry.dataset.gameId=g.id;entry.classList.toggle("selected",selectedGame?.id===g.id);
+      const meta=document.createElement("small");meta.textContent="IGDB #"+g.id+(g.releaseDate?" · "+new Date(g.releaseDate*1000).getUTCFullYear():"")+(g.steamIds?.length?" · Steam "+g.steamIds.join(", "):"");entry.append(meta);out.append(entry);
     }
-  }catch(e){out.textContent=e.message;}finally{button.disabled=false;}
-};
+    $("igdb-search-page").textContent=r.games.length?(searchOffset+1)+"–"+(searchOffset+r.games.length):"0 résultat";
+    $("igdb-search-prev").disabled=searchOffset===0;$("igdb-search-next").disabled=!r.hasMore;
+  }catch(e){if(generation===searchGeneration){out.textContent=e.message;$("igdb-search-prev").disabled=offset===0;}}
+  finally{if(generation===searchGeneration)button.disabled=false;}
+}
+$("igdb-search-form").onsubmit=e=>{e.preventDefault();searchTerms=$("igdb-query").value.trim();searchMode=$("igdb-search-mode").value;if(searchTerms)searchGames(0);};
+$("igdb-search-prev").onclick=()=>searchGames(Math.max(0,searchOffset-50));
+$("igdb-search-next").onclick=()=>searchGames(searchOffset+50);
+async function selectDebugGame(game){
+  if(diagnosticBusy)return;
+  selectedGame=game;debugOffset=0;$("debug-source-query").value=reviewSourceQuery;reviewSourceQuery="";
+  for(const node of $("igdb-results").querySelectorAll(".game-result"))node.classList.toggle("selected",Number(node.dataset.gameId)===Number(game.id));
+  renderSelected(game);$("debug-tools").hidden=false;
+  await runDiagnostic("inspect",0);
+}
+function renderDiagnostic(r){
+  selectedGame=r.game;debugOffset=r.offset;
+  renderSelected(r.game,r.linked,r.recommended);
+  $("debug-count").textContent=r.total+" référence(s) trouvée(s)";
+  const out=$("debug-results");out.replaceChildren();
+  const labels={linked:"Liée",recommended:"Correspondance exacte",conflict:"Conflit",candidate:"À vérifier",excluded:"Exclue"};
+  for(const item of r.items){
+    const row=document.createElement("article");row.className="reference-row";
+    const info=document.createElement("div"),state=document.createElement("span");state.className="status "+item.state;state.textContent=labels[item.state];info.append(state);
+    const title=document.createElement("strong");title.textContent=item.title;info.append(title);
+    for(const line of [item.sourceName+" · "+(item.importable?"Archive autorisée":"Fiche seule"),[item.steamAppId?"Steam "+item.steamAppId:"",item.igdbId?"IGDB source "+item.igdbId:"",item.reason].filter(Boolean).join(" · "),item.link?"Liée à : "+item.link.title+" (#"+item.link.id+") · "+item.link.method:""]){
+      if(line){const small=document.createElement("small");small.textContent=line;info.append(small);}
+    }
+    const actions=document.createElement("div");actions.className="reference-actions";
+    if(item.state==="linked"){
+      if(!["manual","imported"].includes(item.link?.method))actions.append(makeButton("Verrouiller",()=>runDiagnostic("assign",debugOffset,item)));
+      const unlink=makeButton("Délier",()=>{unlink.textContent="Confirmer";unlink.onclick=()=>runDiagnostic("unlink",debugOffset,item);});unlink.classList.add("danger");actions.append(unlink);
+    }else{
+      const assign=makeButton(item.link?"Réassocier":"Associer",()=>{
+        if(item.state==="conflict"||item.state==="candidate"||item.state==="excluded"){assign.textContent="Confirmer l’association";assign.onclick=()=>runDiagnostic("assign",debugOffset,item);}
+        else runDiagnostic("assign",debugOffset,item);
+      },false);actions.append(assign);
+    }
+    if(item.state==="excluded"||item.link?.method==="manual"||item.link?.method==="imported")actions.append(makeButton("Retour auto",()=>runDiagnostic("reset",debugOffset,item)));
+    row.append(info,actions);out.append(row);
+  }
+  if(!r.items.length){const p=document.createElement("p");p.className="empty-state";p.textContent="Aucune référence avec ce filtre. Essaie un titre alternatif ou un nom de source.";out.append(p);}
+  $("debug-pager").hidden=r.total<=50;
+  $("debug-page").textContent=r.total?(r.offset+1)+"–"+Math.min(r.offset+50,r.total)+" / "+r.total:"0";
+  $("debug-prev").disabled=r.offset===0;$("debug-next").disabled=r.offset+50>=r.total;
+}
+async function runDiagnostic(action,offset=0,item=null){
+  if(diagnosticBusy||!selectedGame)return;
+  diagnosticBusy=true;const generation=++diagnosticGeneration, session=token;
+  const buttons=[...$("debug-tools").querySelectorAll("button"),...$("debug-results").querySelectorAll("button"),$("debug-prev"),$("debug-next")];buttons.forEach(b=>b.disabled=true);
+  debugNotice(action==="run"?"Analyse et association des références exactes…":"Analyse des sources…");
+  try{
+    const r=await sourceApi("linkerDebug",{action,game:selectedGame,query:$("debug-source-query").value.trim(),offset,...(item?{ref:item.ref,expectedId:item.link?.id??null}:{})});
+    if(generation!==diagnosticGeneration||session!==token)return;
+    renderDiagnostic(r);
+    debugNotice(action==="inspect"?"Diagnostic actualisé. Aucune association modifiée.":action==="run"?r.applied+" nouvelle(s) association(s) enregistrée(s). Les conflits restent à vérifier.":"Association enregistrée.");
+    if(action!=="inspect"){refreshIndex();refresh();}
+  }catch(e){if(generation===diagnosticGeneration)debugNotice(e.message);}
+  finally{if(generation===diagnosticGeneration){diagnosticBusy=false;buttons.forEach(b=>b.disabled=false);$("debug-prev").disabled=debugOffset===0;$("debug-next").disabled=debugOffset+50>=Number($("debug-count").textContent.split(" ")[0]||0);}}
+}
+$("debug-run").onclick=()=>runDiagnostic("run",0);
+$("debug-refresh").onclick=()=>runDiagnostic("inspect",debugOffset);
+$("debug-source-form").onsubmit=e=>{e.preventDefault();runDiagnostic("inspect",0);};
+$("debug-source-reset").onclick=()=>{$("debug-source-query").value="";runDiagnostic("inspect",0);};
+$("debug-prev").onclick=()=>runDiagnostic("inspect",Math.max(0,debugOffset-50));
+$("debug-next").onclick=()=>runDiagnostic("inspect",debugOffset+50);
 $("linker-import").onclick=async()=>{
-  const file=$("linker-file").files[0], msg=$("igdb-index-status"), button=$("linker-import");
+  const file=$("linker-file").files[0], msg=$("backup-status"), button=$("linker-import");
   if(!file||file.size>128*1024*1024){msg.textContent="Sélectionne un export JSON de 128 Mio maximum.";return;}
   button.disabled=true;let imported=0;
   try{
@@ -465,47 +559,9 @@ $("linker-import").onclick=async()=>{
       if(!Array.isArray(rows)||!rows.length)throw Error("Liste de jeux JSON attendue.");
       for(let i=0;i<rows.length;i+=50){const r=await sourceApi("linkerImport",{games:rows.slice(i,i+50)});imported+=r.imported;}
     }
-    await refresh();$("linker-status").textContent=imported+" entrées importées.";
+    await refresh();$("backup-status").textContent=imported+" entrées importées.";
     if(reviewVisible)await loadReview(0);
-  }catch(e){$("linker-status").textContent=imported+" entrées importées · "+e.message;}
-  finally{button.disabled=false;}
-};
-$("lookup-form").onsubmit=async event=>{
-  event.preventDefault();
-  const output=$("lookup-result"), current=token;
-  const button=event.target.querySelector("button");
-  button.disabled=true;
-  output.textContent="Recherche dans les index…";
-  try{
-    const {results}=await request("/ark/v1/admin/sources","POST",{
-      op:"search",title:$("lookup-title").value,steamAppId:$("lookup-steam").value
-    });
-    if(current!==token)return;
-    const states={inactive:"Source désactivée",related:"Titre proche ou Steam ID différent, non sélectionné",
-      ready:"Importable",unsupported:"Référencé sans archive HTTPS autorisée avec taille et SHA-256"};
-    output.replaceChildren();
-    if(!results.length)output.textContent="Aucune entrée trouvée. Essaie un mot du titre ou actualise les sources.";
-    for(const r of results){
-      const line=document.createElement("p");
-      line.textContent=[r.name,r.title,r.steamAppId?"Steam "+r.steamAppId:"",states[r.status]].filter(Boolean).join(" · ");
-      const link=document.createElement("span");
-      link.textContent=r.link?" · IGDB "+r.link.id+" : "+r.link.title+" ("+r.link.method+")":" · Non lié";
-      line.append(link);
-      const edit=document.createElement("button"); edit.type="button";edit.textContent="Lier / corriger";
-      edit.onclick=async()=>{
-        const id=prompt("ID IGDB présent dans la base :",r.link?.id||"");if(!id)return;
-        try{await request("/ark/v1/admin/sources","POST",{op:"linkerLink",ref:r.ref,igdbId:Number(id)});$("lookup-form").requestSubmit();}
-        catch(e){output.append(document.createTextNode(e.message));}
-      };line.append(" ",edit);
-      if(["manual","imported"].includes(r.link?.method)){
-        const reset=document.createElement("button");reset.type="button";reset.textContent="Auto";
-        reset.onclick=async()=>{try{await request("/ark/v1/admin/sources","POST",{op:"linkerClear",ref:r.ref});$("lookup-form").requestSubmit();}catch(e){output.append(document.createTextNode(e.message));}};
-        line.append(" ",reset);
-      }
-      output.append(line);
-    }
-    if(results.length===30)output.append("Affichage limité à 30 résultats.");
-  }catch(e){if(current===token)output.textContent=e.message;}
+  }catch(e){$("backup-status").textContent=imported+" entrées importées · "+e.message;}
   finally{button.disabled=false;}
 };
 $("browse-sources").onclick=async()=>{

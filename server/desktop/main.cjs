@@ -7,8 +7,8 @@ const { lanAddresses } = require("../network.cjs");
 const { loadConfig, saveConfig, normalizeOrigins } = require("./config.cjs");
 const version = require("../version.json");
 const smoke = process.argv.includes("--ark-server-smoke");
-const root = smoke && process.env.ARKV2_SERVER_SMOKE_PROFILE
-  ? path.resolve(process.env.ARKV2_SERVER_SMOKE_PROFILE)
+const root = smoke
+  ? (process.env.ARKV2_SERVER_SMOKE_PROFILE ? path.resolve(process.env.ARKV2_SERVER_SMOKE_PROFILE) : fs.mkdtempSync(path.join(require("node:os").tmpdir(),"ark-server-smoke-")))
   : path.join(app.getPath("appData"), "ArkV2 Server");
 fs.mkdirSync(root, { recursive: true, mode: 0o700 });
 app.setName("ArkV2 Server");
@@ -120,11 +120,15 @@ function restart() {
 }
 async function start() {
   config = loadConfig(root);
-  if (smoke) config = { ...config, lanEnabled: true };
+  if (smoke) config = { ...config, lanEnabled: true, importOrigins:["https://ark-smoke.invalid"] };
   server = createServer({
     dataDir: path.join(root, "data"), publicDir: path.join(root, "public"), gamesDir: config.gamesDir, additionalGamesDirs: config.additionalGamesDirs,
     adminToken: config.adminToken, allowRegistration: config.registrationEnabled, importOrigins: config.importOrigins,
     releaseTag: version.tag || "v" + version.version, lanMode: config.lanEnabled,
+    ...(smoke?{fetchImpl:async(url)=>{
+      if(url!=="https://ark-smoke.invalid/index")throw Error("Unexpected smoke network request");
+      return Response.json({name:"Synthetic source",downloads:[{title:"Synthetic packaging test v1.2",uris:["magnet:?xt=fixture"]},{title:"Alternate fixture",uris:["magnet:?xt=fixture2"]}]});
+    }}:{}),
     updateRegistration: enabled => {
       const next = { ...config, registrationEnabled: enabled };
       saveConfig(root, next); config = next;
@@ -168,6 +172,8 @@ async function smokeTest() {
     const wait = async predicate => { for(let i=0;i<200;i++){if(predicate()) return true; await new Promise(r=>setTimeout(r,100))} return false; };
     if (!(await wait(() => !document.getElementById('dashboard').hidden))) return false;
     if (!(await wait(() => !document.getElementById('client-connection').hidden && document.getElementById('lan-state').textContent.includes('Activé')))) return false;
+    document.querySelector('[data-view=catalogue]').click();
+    if(document.querySelector('[data-page=catalogue]').hidden)return false;
     document.getElementById('add-game').click();
     const file = new File(['ArkV2 synthetic smoke test data'], 'Smoke Test.zip', {type:'application/zip'});
     const dt = new DataTransfer(); dt.items.add(file);
@@ -195,13 +201,34 @@ async function smokeTest() {
   if((await sourceAction({op:"igdbStatus"})).configured!==false)throw Error("Unexpected IGDB configuration in test profile.");
   if((await sourceAction({op:"linkerImport",games:[{id:987654,name:"Synthetic packaging test"}]})).imported!==1)
     throw Error("Packaged linker import failed.");
+  await sourceAction({op:"sync",url:"https://ark-smoke.invalid/index"});
+  const diagnostic=await win.webContents.executeJavaScript(`(async()=>{
+    const wait=async predicate=>{for(let i=0;i<200;i++){if(predicate())return true;await new Promise(r=>setTimeout(r,100));}return false;};
+    document.querySelector('[data-view=linker]').click();
+    document.getElementById('igdb-search-mode').value='local';
+    document.getElementById('igdb-query').value='Synthetic packaging';
+    document.getElementById('igdb-search-form').requestSubmit();
+    if(!await wait(()=>document.querySelector('.game-result')))return false;
+    document.querySelector('.game-result').click();
+    if(!await wait(()=>document.querySelector('.reference-row')&&document.getElementById('debug-message').textContent.includes('actualisé')))return false;
+    document.getElementById('debug-source-query').value='Alternate fixture';
+    document.getElementById('debug-source-form').requestSubmit();
+    if(!await wait(()=>document.querySelector('.reference-row strong')?.textContent==='Alternate fixture'))return false;
+    const assign=[...document.querySelectorAll('.reference-actions button')].find(b=>b.textContent==='Associer');
+    if(!assign)return false;assign.click();assign.click();
+    if(!await wait(()=>document.querySelector('.reference-row .status')?.textContent==='Liée'))return false;
+    const unlink=[...document.querySelectorAll('.reference-actions button')].find(b=>b.textContent==='Délier');
+    if(!unlink)return false;unlink.click();unlink.click();
+    return wait(()=>document.querySelector('.reference-row .status')?.textContent==='Exclue');
+  })()`);
+  if(!diagnostic)throw Error("Packaged linker diagnostic UI failed.");
   const stats=await fetch(origin+"/ark/v1/sources/stats").then(res=>res.json());
   if(stats.linker?.games!==1)throw Error("Packaged linker database failed.");
   if((await sourceAction({op:"igdbIndexStart"})).phase!=="disconnected")throw Error("Packaged indexer did not start.");
   if((await sourceAction({op:"igdbIndexPause"})).enabled!==false)throw Error("Packaged indexer did not pause.");
   const backup=await sourceAction({op:"linkerExport"});
   if(backup.format!=="arkv2-igdb-mappings"||backup.games[0]?.id!==987654||Object.keys(backup).length!==5)throw Error("Packaged export failed.");
-  finishSmoke(true, "native Windows server, LAN mode, admin login, upload, edit, IGDB indexer, pause and JSON backup");
+  finishSmoke(true, "native Windows server, LAN mode, admin login, upload, edit, IGDB diagnostic UI, manual link, unlink, indexer and backup");
 }
 function finishSmoke(ok, message) {
   fs.mkdirSync(root, { recursive: true });

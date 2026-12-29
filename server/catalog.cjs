@@ -205,6 +205,10 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     }
     summary={total:keys.size,entries:indexed.length,linker:{games:linker.count(),linked:links.size,references:new Set(refs.map(r=>r.ref)).size}};
   }
+  const linkerDebug=require("./linker-debug.cjs").createLinkerDebug({
+    linker,titleKey,getRefs:getIndexRefs,getLinks:()=>{refreshSources();return links;},
+    outcomeFor:row=>indexer.outcome(row),changed:()=>{indexer.wake();snapshot=null;refreshSources();}
+  });
   function sourceStats(){
     refreshSources();
     return {...summary,sources:sources.stats()};
@@ -677,8 +681,13 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       const data=await body(req,1024*1024);
       if(data?.op==="igdbStatus"){json(res,200,igdb.status());return true;}
       if(data?.op==="igdbSave"){json(res,200,await igdb.save(data.clientId,data.clientSecret));return true;}
-      if(data?.op==="igdbClear"){indexer.pause();json(res,200,igdb.clear());return true;}
-      if(data?.op==="igdbSearch"){json(res,200,await igdb.search(data.title));return true;}
+      if(data?.op==="igdbClear"){indexer.pause();json(res,200,await igdb.disconnect());return true;}
+      if(data?.op==="igdbSearch"){
+        const offset=Number(data.offset??0);if(!Number.isSafeInteger(offset)||offset<0||offset>100000)throw fail(400,"Page invalide.");
+        const result=data.local?linker.searchGames(String(data.title||"").trim().slice(0,200),offset):await igdb.searchPage(data.title,offset);
+        json(res,200,{...result,games:result.games.map(linker.normalizeGame)});return true;
+      }
+      if(data?.op==="linkerDebug"){json(res,200,linkerDebug.execute(data));return true;}
       if(data?.op==="igdbIndexStart"||data?.op==="igdbAuto"){json(res,200,indexer.start());return true;}
       if(data?.op==="igdbIndexPause"){json(res,200,indexer.pause());return true;}
       if(data?.op==="igdbIndexRetry"){json(res,200,indexer.retry());return true;}

@@ -74,3 +74,12 @@ Le serveur parcourt toutes les références des sources actives (pas l’intégr
 La progression, les résultats et les corrections sont enregistrés dans arkv2.sqlite. Après redémarrage, le traitement reprend si activé ; les nouvelles références sont traitées sans refaire les recherches enregistrées. Les résultats ambigus et sans résultat sont conservés ; la revue permet de confirmer une fiche ou de faire une recherche manuelle. « Retenter les non-résolues » relance seulement ces recherches. Les corrections manuelles sont prioritaires.
 
 **Exporter les associations** produit igdb-mappings.json : fiches, références hachées, associations et résultats. Aucun identifiant Twitch, secret, token, réglage ou URL source n’est exporté. Réimporte ce fichier pour fusionner la sauvegarde avec la base locale, sans écraser les corrections manuelles existantes. Les associations restaurées sont protégées ; le bouton Auto de la recherche permet de les déverrouiller. Les identifiants IGDB/Twitch restent dans la SQLite existante : inutile de les ressaisir lors d’une mise à jour normale.
+
+
+## 0.2.8 — Diagnostic du linker et interface serveur
+
+Dans **Linker IGDB**, recherche une fiche du catalogue IGDB en ligne (ou des fiches locales déjà sauvegardées). La recherche est paginée par 50 et peut coexister avec l’indexation de fond. Sélectionne une fiche pour afficher ses métadonnées et inspecter les références de toutes les sources actives. Les résultats distinguent les liens existants, les correspondances exactes, les conflits, les titres proches et les exclusions. Le filtre sur les références permet de retrouver un titre ou une source différente.
+
+**Lancer le linker sur ce jeu** enregistre uniquement les correspondances exactes sans conflit ; les associations ambiguës ou contradictoires restent à confirmer. Les références déjà liées à une autre fiche ne sont jamais réaffectées par ce bouton. **Associer / Réassocier** confirme une référence, même si le titre diffère. **Délier** conserve une exclusion persistante (y compris dans le JSON) pour empêcher une nouvelle association automatique. **Retour auto** retire l’exclusion ou le verrou manuel. Le diagnostic ne télécharge aucun fichier et ne révèle aucun lien de téléchargement.
+
+L’interface est organisée en Vue d’ensemble, Catalogue, Sources, Linker IGDB, Transferts et Paramètres. Les fiches et liens 0.2.7 restent dans la SQLite existante. Les sauvegardes JSON 0.2.7 restent importables ; les exclusions ajoutées en 0.2.8 nécessitent cette version ou une version ultérieure.
