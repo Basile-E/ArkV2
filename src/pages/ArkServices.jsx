@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { API_URL } from "@/config/api";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   Cloud,
@@ -29,6 +31,37 @@ const icons = {
   puzzle: Puzzle,
   zap: Zap,
 };
+function TorrentService() {
+  const [status,setStatus]=useState("Vérification…");
+  useEffect(()=>{
+    const controller=new AbortController();
+    async function check(){
+      try{
+        const res=await fetch(API_URL+"/ark/v1/services/qbittorrent",{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(20000)]),cache:"no-store"});
+        if(!res.ok)throw Error();
+        const data=await res.json();
+        if(!controller.signal.aborted)setStatus(({disabled:"Non configuré",connected:"Connecté",incompatible:"Version incompatible",unavailable:"Connexion qBittorrent impossible"})[data.status]||"État inconnu");
+      }catch{if(!controller.signal.aborted)setStatus("État indisponible sur ce serveur");}
+    }
+    check();const timer=setInterval(check,30000);
+    return ()=>{clearInterval(timer);controller.abort();};
+  },[]);
+  return <details className="self-start rounded-xl border border-border bg-card p-4">
+    <summary className="cursor-pointer list-none">
+      <span className="flex items-center justify-between gap-2"><Server className="h-6 w-6 text-primary"/>
+        <span role="status" className="rounded-full bg-muted px-2 py-1 text-xs">{status}</span>
+      </span>
+      <span className="mt-3 block font-semibold">qBittorrent</span>
+      <span className="mt-2 block text-sm text-primary">Guide de configuration ▾</span>
+    </summary>
+    <ol className="mt-3 list-decimal space-y-2 pl-4 text-sm">
+      <li>Sur le PC serveur, installe une instance dédiée de qBittorrent 5.x.</li>
+      <li>Dans Options → Interface Web, active l’accès sur 127.0.0.1. Note le port et définis un identifiant et un mot de passe. Garde l’authentification locale activée.</li>
+      <li>Dans les variables d’environnement Windows du compte serveur, renseigne <code>ARKV2_QBIT_PORT</code>, <code>ARKV2_QBIT_USERNAME</code> et <code>ARKV2_QBIT_PASSWORD</code>.</li>
+      <li>Quitte entièrement ArkV2 Server puis relance-le. Vérifie ici la connexion, puis ouvre Transferts sur le serveur pour importer une archive autorisée.</li>
+    </ol>
+  </details>;
+}
 export default function ArkServices() {
   const { t } = useTranslation();
   const [params] = useSearchParams();
@@ -68,6 +101,7 @@ export default function ArkServices() {
         <ArkAccount />
       </section>
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <TorrentService />
         {ARK_SERVICES.map(service => {
           const Icon = icons[service.icon];
           const chosen = selected === service.id;
@@ -118,3 +152,4 @@ export default function ArkServices() {
     </main>
   );
 }
+

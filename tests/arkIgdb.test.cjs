@@ -61,8 +61,11 @@ test("IGDB replaces filename separator dots for interactive and background queri
   await igdb.searchPage("Original...demo.  title",0);
   await igdb.search("Original.demo.2.5");
   await igdb.lookup({igdbId:42},"Original.demo");
+  await igdb.search("resident.evil.4.vrackfix-EMPRESS");
+  assert.match(bodies[3],/search "resident evil 4";/);
   assert.match(bodies[0],/search "Original demo title";/);
   assert.match(bodies[1],/search "Original demo 2.5";/);
   assert.match(bodies[2],/where id = 42;/);
   db.close();
 });
+

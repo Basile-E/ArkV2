@@ -14,6 +14,7 @@ test("linked legal HTTPS archives: approval, missing metadata, real client trans
     {title:"Free demo",steamAppId:123,uris:["magnet:?xt=fixture"]},
     {title:"Free demo v1.2",uris:[upstream+"/demo-"+version+".zip"]},
     {title:"Original.Fixture.Identifier",uris:[upstream+"/manual.zip"],sha256:sha},
+    {title:"Torrent fixture",uris:["magnet:?xt=urn:btih:"+"a".repeat(40)]},
     {title:"Verified demo",uris:[upstream+"/verified.zip"],sha256:sha},
     {title:"Broken checksum demo",uris:[upstream+"/wrong.zip"],sha256:"f".repeat(64),bytes:bytes.length},
     {title:"Bad metadata",uris:[upstream+"/bad.zip"],sha256:"not-a-hash"},
@@ -44,6 +45,7 @@ test("linked legal HTTPS archives: approval, missing metadata, real client trans
   const approve=async(item,enabled=true)=>action({op:"sourceApproval",ref:item.ref,fingerprint:item.download.fingerprint,enabled});
   await action({op:"sync",url:upstream+"/index"});
   await action({op:"linkerImport",games:[{id:1,title:"Free demo",steamIds:[123]}]});
+  assert.deepEqual((await resolve("Torrent fixture")).details,["torrent_import_required"]);
   let diag=await inspect("Free demo");
   let candidate=diag.find(x=>x.title.includes("v1.2"));assert.equal(candidate.download.reason,"approval_required");assert.equal(candidate.importable,false);
   const denied=await resolve("Free demo",123);
@@ -98,3 +100,4 @@ test("linked legal HTTPS archives: approval, missing metadata, real client trans
   candidate=(await inspect("Free demo")).find(x=>x.title.includes("v1.2"));assert.equal(candidate.download.reason,"approval_required");assert.equal(candidate.download.approved,false);
   assert(requests.every(x=>x.startsWith(upstream+"/")));
 });
+

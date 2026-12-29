@@ -50,6 +50,24 @@ function createTorrentManager({db,root,isPackage,remember,canPublish=()=>true,en
     if(!info)throw fail(409,"Torrent absent de qBittorrent.");
     await api("torrents/"+op,new URLSearchParams({hashes:info.hash}),cookie);
   }
+  let lastCheck=0,status="unavailable",checking;
+  async function health(){
+    if(!enabled)return "disabled";
+    if(checking)return checking;
+    if(Date.now()-lastCheck<30000)return status;
+    checking=(async()=>{
+      try{
+        const cookie=await login();
+        try{
+          const version=await (await api("app/version",null,cookie)).text();
+          status=/^v?5[.]/.test(version)?"connected":"incompatible";
+        }finally{await api("auth/logout",new URLSearchParams(),cookie).catch(()=>{});}
+      }catch{status="unavailable";}
+      finally{lastCheck=Date.now();checking=null;}
+      return status;
+    })();
+    return checking;
+  }
   async function act(data){
     if(data.op==="list"&&!enabled)return {enabled:false,jobs:[]};
     if(busy)throw fail(409,"Une opération BitTorrent est en cours.");
@@ -124,6 +142,6 @@ function createTorrentManager({db,root,isPackage,remember,canPublish=()=>true,en
       return {ok:true};
     }finally{busy=false;}
   }
-  return {act};
+  return {act,health};
 }
 module.exports={createTorrentManager};
