@@ -50,3 +50,19 @@ test("IGDB search pagination and overlapping background/interactive calls are se
   const [first,second]=await Promise.all([igdb.searchPage("Fixture",0),igdb.searchPage("Fixture",50)]);
   assert.equal(first.games.length,50);assert.equal(first.hasMore,true);assert.equal(second.games[0].id,51);assert.equal(second.hasMore,false);assert.equal(peak,1);assert.deepEqual(offsets,[0,50]);db.close();
 });
+
+test("IGDB replaces filename separator dots for interactive and background queries",async()=>{
+  const db=new DatabaseSync(":memory:");const bodies=[];
+  const igdb=createIgdb({db,signal:new AbortController().signal,fetchImpl:async(url,options)=>{
+    if(url.includes("oauth2"))return Response.json({access_token:"test-token",expires_in:3600});
+    bodies.push(options.body);return Response.json([{id:1,name:"Original demo"}]);
+  }});
+  await igdb.save("testclientid","testsecret123");
+  await igdb.searchPage("Original...demo.  title",0);
+  await igdb.search("Original.demo.2.5");
+  await igdb.lookup({igdbId:42},"Original.demo");
+  assert.match(bodies[0],/search "Original demo title";/);
+  assert.match(bodies[1],/search "Original demo 2.5";/);
+  assert.match(bodies[2],/where id = 42;/);
+  db.close();
+});

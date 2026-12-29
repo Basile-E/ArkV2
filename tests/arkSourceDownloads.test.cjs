@@ -3,7 +3,7 @@ const test=require("node:test"),assert=require("node:assert/strict");
 const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),crypto=require("node:crypto");
 const {setTimeout:wait}=require("node:timers/promises");
 const {createServer}=require("../server/server.cjs");
-const {downloadPackage}=require("../electron/modules/downloads/ark-catalog.cjs");
+const {downloadPackage,createTransferManager}=require("../electron/modules/downloads/ark-catalog.cjs");
 test("linked legal HTTPS archives: approval, missing metadata, real client transfer, precise rejection and restart",async t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),"ark-source-downloads-"));
   const upstream="https://packages.example.invalid",admin="test-admin-token-for-archive-approval",guest="guest-"+"a".repeat(64);
@@ -13,6 +13,7 @@ test("linked legal HTTPS archives: approval, missing metadata, real client trans
   const rows=()=>[
     {title:"Free demo",steamAppId:123,uris:["magnet:?xt=fixture"]},
     {title:"Free demo v1.2",uris:[upstream+"/demo-"+version+".zip"]},
+    {title:"Original.Fixture.Identifier",uris:[upstream+"/manual.zip"],sha256:sha},
     {title:"Verified demo",uris:[upstream+"/verified.zip"],sha256:sha},
     {title:"Broken checksum demo",uris:[upstream+"/wrong.zip"],sha256:"f".repeat(64),bytes:bytes.length},
     {title:"Bad metadata",uris:[upstream+"/bad.zip"],sha256:"not-a-hash"},
@@ -45,7 +46,11 @@ test("linked legal HTTPS archives: approval, missing metadata, real client trans
   await action({op:"linkerImport",games:[{id:1,title:"Free demo",steamIds:[123]}]});
   let diag=await inspect("Free demo");
   let candidate=diag.find(x=>x.title.includes("v1.2"));assert.equal(candidate.download.reason,"approval_required");assert.equal(candidate.importable,false);
-  assert.equal((await resolve("Free demo",123)).reason,"unsupported");
+  const denied=await resolve("Free demo",123);
+  assert.equal(denied.reason,"unsupported");assert.equal(denied.linked,true);
+  assert(denied.diagnostics.some(x=>x.code==="approval_required"));
+  assert(denied.diagnostics.some(x=>x.code==="unsupported_protocol"));
+  assert(!JSON.stringify(denied).includes(upstream));
   assert.equal((await call("/ark/v1/admin/sources",{op:"sourceApproval",ref:candidate.ref,fingerprint:candidate.download.fingerprint,enabled:true})).status,401);
   assert.equal((await call("/ark/v1/admin/sources",{op:"sourceApproval",ref:candidate.ref,fingerprint:"wrong",enabled:true},admin)).status,400);
   assert.equal((await inspect("Untrusted demo",2))[0].download.reason,"origin_not_allowed");
@@ -61,6 +66,25 @@ test("linked legal HTTPS archives: approval, missing metadata, real client trans
     for(let i=0;i<200;i++){const {result}=await call("/ark/v1/jobs/"+created.result.job.id);if(["ready","failed"].includes(result.job.state))return result.job;await wait(15);}
     throw Error("Transfer timed out");
   }
+  // Exact manual source-title association, despite an unrelated canonical title.
+  const canonical={id:99,title:"Catalog authorized fixture",steamIds:[]};
+  const item=(await action({op:"linkerDebug",game:canonical,query:"Original.Fixture.Identifier"})).items[0];
+  assert(item);await action({op:"linkerDebug",action:"assign",game:canonical,ref:item.ref,expectedId:null});
+  const matched=await resolve("Original Fixture Identifier");
+  assert(matched.game,JSON.stringify(matched));assert.equal(matched.game.igdbId,99);assert.equal(matched.game.state,"onDemand");
+  assert.equal((await resolve("Catalog authorized fixture")).game.id,matched.game.id);
+  // One native client action prepares the remote archive, then transfers it.
+  const nativeDir=path.join(root,"native-client");fs.mkdirSync(nativeDir);
+  const manager=createTransferManager({origin:base(),pollMs:10});
+  const transfer=await manager.add(matched.game.id,guest,nativeDir);
+  let completed;
+  for(let i=0;i<200;i++){
+    completed=manager.list(guest).find(x=>x.id===transfer.id);
+    if(["complete","failed"].includes(completed.state))break;
+    await wait(15);
+  }
+  assert.equal(completed.state,"complete",JSON.stringify(completed));
+  assert.deepEqual(fs.readFileSync(manager.completedPath(transfer.id,guest)),bytes);
   let job=await jobFor("Free demo",123);assert.equal(job.state,"ready");
   const client=path.join(root,"client");fs.mkdirSync(client);
   const downloaded=await downloadPackage({origin:base(),job,token:guest,directory:client});
