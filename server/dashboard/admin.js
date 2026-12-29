@@ -424,7 +424,7 @@ async function loadReview(offset){
     for(const item of r.items){
       const line=document.createElement("p");line.textContent=item.title+" · "+item.ref.slice(0,8)+" · "+(item.status==="ambiguous"?"Ambiguë":"Sans résultat")+" ";
       const select=document.createElement("select");select.setAttribute("aria-label","Choisir une fiche IGDB");select.add(new Option("Sélectionner un jeu",""));
-      for(const c of item.candidates)select.add(new Option(c.title+" · "+c.id,c.id));
+      for(const c of item.candidates)select.add(new Option(c.title+" · "+c.id+(Number.isFinite(c.score)?" · "+c.score+"/100":""),c.id));
       const button=document.createElement("button");button.textContent="Confirmer";button.disabled=true;select.onchange=()=>button.disabled=!select.value;
       button.onclick=async()=>{button.disabled=true;try{await sourceApi("linkerLink",{ref:item.ref,igdbId:Number(select.value)});await loadReview(reviewOffset);await refreshIndex();}catch(e){label.textContent=e.message;button.disabled=false;}};
       if(item.candidates.length)line.append(select,button);
@@ -490,6 +490,7 @@ async function selectDebugGame(game){
 }
 const downloadReasons={no_link:"Aucun lien fourni",unsupported_protocol:"Lien non HTTPS ou indirect (non pris en charge)",origin_not_allowed:"Origine HTTPS non autorisée : configure uniquement un hébergeur de confiance",unsupported_file:"Aucun nom d’archive compatible",invalid_size:"Taille invalide ou supérieure à 1 Tio",invalid_hash:"SHA-256 fourni mais invalide",missing_hash:"SHA-256 absent : synchronise la source pour analyser la référence",approval_required:"SHA-256 absent : approbation explicite requise",unsupported_unsigned_format:"Format non admis sans SHA-256",no_authorized_archive:"Ancienne référence : synchronise la source pour obtenir le diagnostic détaillé",invalid_filename:"Nom d’archive invalide",resync_required:"Synchronise la source pour obtenir le diagnostic détaillé"};
 function downloadDescription(item){
+  if(item.local)return "Jeu local détecté";
   const d=item.download||{};
   if(item.importable)return d.hashProvided?"Archive autorisée · SHA-256 fourni":"Archive approuvée · intégrité du transfert uniquement";
   return downloadReasons[d.reason]||"Archive indisponible : actualise la source";
@@ -504,7 +505,7 @@ function renderDiagnostic(r){
     const row=document.createElement("article");row.className="reference-row";
     const info=document.createElement("div"),state=document.createElement("span");state.className="status "+item.state;state.textContent=labels[item.state];info.append(state);
     const title=document.createElement("strong");title.textContent=item.title;info.append(title);
-    for(const line of [item.sourceName+" · "+downloadDescription(item),[item.download?.host,item.download?.bytes!=null?size(item.download.bytes):"Taille à confirmer par le serveur HTTP"].filter(Boolean).join(" · "),[item.steamAppId?"Steam "+item.steamAppId:"",item.igdbId?"IGDB source "+item.igdbId:"",item.reason].filter(Boolean).join(" · "),item.link?"Liée à : "+item.link.title+" (#"+item.link.id+") · "+item.link.method:""]){
+    for(const line of [item.sourceName+" · "+downloadDescription(item),[item.download?.host,item.download?.bytes!=null?size(item.download.bytes):item.local?"":"Taille à confirmer par le serveur HTTP"].filter(Boolean).join(" · "),[item.steamAppId?"Steam "+item.steamAppId:"",item.igdbId?"IGDB source "+item.igdbId:"",item.reason].filter(Boolean).join(" · "),Number.isFinite(item.confidence)?"Confiance : "+item.confidence+"/100":"",(item.matchEvidence||[]).join(" · "),(item.matchConflicts||[]).join(" · "),item.link?"Liée à : "+item.link.title+" (#"+item.link.id+") · "+item.link.method:""]){
       if(line){const small=document.createElement("small");small.textContent=line;info.append(small);}
     }
     const actions=document.createElement("div");actions.className="reference-actions";

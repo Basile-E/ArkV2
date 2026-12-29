@@ -22,7 +22,7 @@ function validateStage(staging) {
   const root = path.resolve(staging);
   const required = ["package.json", "server/version.json", "server/server.cjs",
     "server/catalog.cjs", "server/sources.cjs", "server/discovery.cjs", "server/network.cjs",
-    "server/linker.cjs", "server/igdb.cjs", "server/igdb-indexer.cjs", "server/linker-debug.cjs", "server/desktop/main.cjs",
+    "server/linker.cjs", "server/game-linker.mjs", "server/igdb.cjs", "server/igdb-indexer.cjs", "server/linker-debug.cjs", "server/desktop/main.cjs",
     "server/desktop/config.cjs", "server/desktop/preload.cjs", "server/desktop/icon.ico",
     "server/dashboard/admin.html", "server/dashboard/admin.js",
     "server/dashboard/admin.css", "server/dashboard/admin-icon.png"];
@@ -59,7 +59,7 @@ function prepareStage(release, staging = path.join(ROOT, ".cache", "arkv2-server
   const dir = path.join(staging, "server");
   fs.mkdirSync(dir, { recursive: true });
   for (const entry of fs.readdirSync(path.join(ROOT,"server"),{withFileTypes:true})) {
-    if(entry.isFile() && entry.name.endsWith(".cjs"))
+    if(entry.isFile() && /\.(?:cjs|mjs)$/.test(entry.name))
       fs.copyFileSync(path.join(ROOT,"server",entry.name), path.join(dir,entry.name));
   }
   for (const folder of ["dashboard","desktop"])

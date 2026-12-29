@@ -1,6 +1,6 @@
 {
   "name": "ascendara",
-  "version": "0.2.10",
+  "version": "0.2.11",
   "main": "electron/app.js",
   "description": "Skip extracting files, navigating setup processes, or any unnecessary hassles.",
   "repository": {
@@ -31,6 +31,8 @@
   ],
   "scripts": {
     "test": "node --test tests/*.test.cjs",
+    "linker:build": "node scripts/build-game-linker.cjs",
+    "linker:check": "node scripts/build-game-linker.cjs --check",
     "plugins:index": "node scripts/build-plugin-index.cjs",
     "audit:code": "node scripts/audit-code.cjs",
     "lint": "eslint src electron binaries/AscendaraAchievementWatcher/src scripts/*.cjs tests/*.cjs",

@@ -138,49 +138,36 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
   });
   // Persist the identity of imported archives independently of subscriptions.
   db.exec("CREATE TABLE IF NOT EXISTS imported_packages(file TEXT PRIMARY KEY, metadata TEXT NOT NULL)");
-  // Match known release metadata only. Keep sequel numbers, years and DLC names.
-  const roman = new Map("i ii iii iv v vi vii viii ix x xi xii xiii xiv xv xvi xvii xviii xix xx".split(" ").map((n,i)=>[n,String(i+1)]));
-  const plainTitle = title => String(title || "").replace(/[™®©]/gu,"")
-    .normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/gu,"")
-    .replace(/['’]/gu,"").replace(/&/gu," and ");
-  const words = text => text.replace(/[^\p{L}\p{N}]+/gu," ").trim();
-  function titleKey(title) {
-    let value = plainTitle(title).trim();
-    const original = words(value);
-    value = value.replace(/^\[(?:fitgirl|dodi|repack|multi\d+)[^\]]*\]\s*/u,"");
-    let previous;
-    do {
-      previous = value;
-      value = value
-        .replace(/\s*(?:\[(?:\d+\.\d+|v\.?\s*\d|build\s*\d|multi\d|repack|fitgirl|dodi|steamrip|gog|early access|portable|dlcs?\b|\d+\s*dlc)[^\]]*\]|\((?:\d+\.\d+|v\.?\s*\d|build\s*\d|multi\d|repack|fitgirl|dodi|gog|early access|portable|dlcs?\b|\d+\s*dlc)[^)]*\))$/u,"")
-        .replace(/[-–—](?:tenoke|rune|codex|skidrow|flt|plaza|razor1911|goldberg|p2p)$/u,"")
-        .replace(/\s+\+\s*(?:all\s+|\d+\s*)?(?:dlcs?|extras|bonus content|soundtrack|online(?: fix)?|multiplayer)\b[^)\]]*$/u,"")
-        .replace(/[\s._–—-]+(?:(?:build|patch|version|update|hotfix)[ ._#:-]*\d+|v[ .]*\d+|\d+\.\d+)(?:[._-]\d+)*(?:[a-z]\d*)?(?:[ ._-]+(?:beta|alpha|early access))?$/u,"")
-        .replace(/[\s._–—:-]+(?:(?:digital[ ._]+)?(?:deluxe|ultimate|standard|gold|complete|goty|game of the year)[ ._]+edition|multi\d+|early[ ._]+access|(?:fitgirl|dodi)[ ._-]+repack)$/u,"")
-        .replace(/[\s:–—-]+$/u,"");
-    } while (previous !== value);
-    const key = words(value) || original;
-    return key.replace(/ ([ivx]+)$/u,(suffix,n)=>roman.has(n)?" "+roman.get(n):suffix);
-  }
+  const {legacyCatalogKey:titleKey,normalizeTitle,parseTitle,localIdentity}=require("./game-linker.mjs");
   let indexer;
   const linker=require("./linker.cjs").createLinker({db,titleKey,outcomeFor:row=>indexer?.outcome(row)});
   const igdb=require("./igdb.cjs").createIgdb({db,fetchImpl,signal:lifetime.signal});
-  let links=new Map(), refs=[], remoteCanonical=new Map();
+  let links=new Map(), refs=[], remoteCanonical=new Map(), localLinks=new Map();
   let snapshot, remoteIds, remoteFiles, remoteTitles, remoteSteam, summary;
-  let indexSourceIdentity,indexRefs=[];
+  let indexSourceIdentity,indexDiscoveryIdentity,indexRefs=[];
   function getIndexRefs(){
     const identity=sources.entries();
-    if(indexSourceIdentity!==identity){indexSourceIdentity=identity;indexRefs=sources.references();}
+    if(indexSourceIdentity!==identity||indexDiscoveryIdentity!==discovered){
+      indexSourceIdentity=identity;indexDiscoveryIdentity=discovered;
+      // Only metadata from the already completed safe discovery scan enters
+      // the linker. No paths, executable contents or archive bytes leave it.
+      const local=discovered.map(g=>({
+        ref:digest("local-discovery:"+g.id).slice(0,32),
+        localGameId:g.id,indexName:"Bibliothèque locale",source:null,
+        steamAppId:g.steamAppId||null,igdbId:g.igdbId||null,...localIdentity(g.title)
+      }));
+      indexRefs=[...sources.references(),...local];
+    }
     return indexRefs;
   }
-  indexer=require("./igdb-indexer.cjs").createIgdbIndexer({db,igdb,linker,titleKey,getRefs:getIndexRefs,onChange:()=>{snapshot=null;},signal:lifetime.signal});
+  indexer=require("./igdb-indexer.cjs").createIgdbIndexer({db,igdb,linker,getRefs:getIndexRefs,onChange:()=>{snapshot=null;},signal:lifetime.signal});
   function refreshSources(){
-    const indexed=sources.entries();
-    if(snapshot===indexed)return;
-    snapshot=indexed;
-    refs=getIndexRefs();
+    const indexed=sources.entries(),currentRefs=getIndexRefs();
+    if(snapshot===currentRefs)return;
+    snapshot=currentRefs;
+    refs=currentRefs;
     links=linker.rebuild(refs);
-    remoteCanonical=new Map();
+    remoteCanonical=new Map();localLinks=new Map();
     remoteIds=new Map();remoteFiles=new Map();remoteTitles=new Map();remoteSteam=new Map();
     const keys=new Set();
     function add(map,key,g){
@@ -197,7 +184,9 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
 
     }
     for(const row of refs){
-      const linked=links.get(row.ref);if(!linked)continue;
+      const linked=links.get(row.ref);
+      if(row.localGameId){localLinks.set(row.localGameId,linked?.id||null);continue;}
+      if(!linked)continue;
       const {ref,...data}=row;
       const g={...data,id:"idx-"+ref,igdbId:linked.id};
       remoteIds.set(g.id,g);add(remoteCanonical,linked.id,g);
@@ -274,10 +263,16 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     page.total=filtered.length;
     return page.sort((a,b)=>a.title.localeCompare(b.title));
   }
+  function canonicalId(entry) {
+    // Explicit, reviewed links to discovered items take precedence; preserve
+    // exclusions and unresolved results rather than silently re-linking.
+    if(localLinks.has(entry.id))return localLinks.get(entry.id);
+    return linker.match(entry)?.id||entry.igdbId||null;
+  }
   function present(entry) {
-    const file = entryFile(entry);
+    const file = entryFile(entry),igdbId=canonicalId(entry);
     return { categories:entry.categories,version:entry.version,indexName:entry.indexName,id: entry.id, title: entry.title, fileName: entry.file, description: entry.description,
-      platform: entry.platform, steamAppId: entry.steamAppId, ...(entry.igdbId?{igdbId:entry.igdbId}:{}), bytes: file?.stat.size ?? entry.source?.bytes ?? null,
+      platform: entry.platform, steamAppId: entry.steamAppId, ...(igdbId?{igdbId}:{}), bytes: file?.stat.size ?? entry.source?.bytes ?? null,
       state: entry.folder ? "available" : file ? (matchesFile(entry,file) ? "available" : "missing") : (entry.source || entry.folder) ? "onDemand" : "missing", ...(entry.imported?{imported:true}:{}), ...(entry.discovered ? { discovered: true } : {}) };
   }
   function list() { return entries({localOnly:true}).map(present); }
@@ -598,11 +593,17 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       if(!key&&!steam)throw fail(400,"Titre ou identifiant Steam requis.");
       await ensureScan();
       const local=entries({limit:Infinity});
-      const match=g=>steam&&g.steamAppId?steam===Number(g.steamAppId):!!key&&titleKey(g.title)===key;
-      let candidates=[...new Set([...local.filter(match),...(remoteSteam.get(steam)||[]),...(remoteTitles.get(key)||[]).filter(match)])];
+      const match=g=>{
+        if(input?.igdbId&&g.igdbId&&Number(input.igdbId)!==Number(g.igdbId))return false;
+        if(steam&&g.steamAppId)return steam===Number(g.steamAppId);
+        if(!key||titleKey(g.title)!==key)return false;
+        const requested=parseTitle(title),candidate=parseTitle(g.title);
+        return requested.year===(g.year??candidate.year);
+      };
+      let candidates=[...new Set([...local.filter(match),...(remoteSteam.get(steam)||[]).filter(match),...(remoteTitles.get(key)||[]).filter(match)])];
       const canonical=linker.match({title,steamAppId:steam,igdbId:input?.igdbId});
       if(canonical){
-        const localMatches=local.filter(g=>linker.match(g)?.id===canonical.id);
+        const localMatches=local.filter(g=>canonicalId(g)===canonical.id);
         candidates=[...new Set([...localMatches,...(remoteCanonical.get(canonical.id)||[])])];
       }
       if(steam&&canonical)candidates=candidates.filter(g=>!g.steamAppId||Number(g.steamAppId)===steam);
@@ -610,8 +611,8 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       if (!steam && new Set(candidates.map(g=>g.steamAppId).filter(Boolean)).size>1) {
         json(res,200,{game:null,reason:"ambiguous"});return true;
       }
-      const exact=words(plainTitle(title));
-      const rank=g=>(g.source?.sha256?4:0)+(steam && steam===g.steamAppId ? 2 : 0)+(words(plainTitle(g.title))===exact ? 1 : 0);
+      const exact=normalizeTitle(title);
+      const rank=g=>(g.source?.sha256?4:0)+(steam && steam===g.steamAppId ? 2 : 0)+(normalizeTitle(g.title)===exact ? 1 : 0);
       candidates.sort((a,b)=>rank(b)-rank(a));
       const ready=candidates.find(g=>present(g).state==="available");
       const choice=ready||candidates.find(g=>g.source&&present(g).state==="onDemand");

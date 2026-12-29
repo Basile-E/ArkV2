@@ -1,3 +1,4 @@
+import { normalizeTitle as normalizeIdentityTitle } from "../../server/game-linker.mjs";
 // Matches torrent index names ("Name: Deluxe Edition, v1.0 + 5 DLCs") to
 // Steam by cleaning off repack, version, edition and bundle tags, and accepts
 // only an exact name match. Pure: callers pass the lookup, so tests run it too.
@@ -92,14 +93,7 @@ export function cleanGameTitle(title) {
 
 // Comparison form: case, accents, punctuation and "&" vs "and" do not matter
 export function titleKey(title) {
-  return cleanGameTitle(title)
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/&/g, " and ")
-    .replace(/['’]/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
+  return normalizeIdentityTitle(cleanGameTitle(title));
 }
 
 // Steam entries that are not the game itself; cleaning can strip "Soundtrack"
