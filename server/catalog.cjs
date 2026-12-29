@@ -167,7 +167,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     snapshot=currentRefs;
     refs=currentRefs;
     links=linker.rebuild(refs);
-    refs=currentRefs.map(row=>links.has(row.ref)?sources.linkedArchive(row):row);
+    refs=currentRefs.map(row=>links.has(row.ref)?sources.linkedArchive(row,torrents.enabled):row);
     remoteCanonical=new Map();localLinks=new Map();
     remoteIds=new Map();remoteFiles=new Map();remoteTitles=new Map();remoteSteam=new Map();linkedTitles=new Map();linkedSteam=new Map();
     const keys=new Set();
@@ -238,7 +238,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     const {id,file,title,description,platform,steamAppId,igdbId,version,categories}=g;
     db.prepare("INSERT OR REPLACE INTO imported_packages VALUES (?,?)").run(file,JSON.stringify({id,file,title,description,platform,steamAppId,igdbId,version,categories,verifiedHash:hash,...(info?{verifiedBytes:info.stat.size,verifiedMtime:info.stat.mtimeMs,approval:g.source?.approval||null}:{})}));
   }
-  const torrents=require("./torrent.cjs").createTorrentManager({db,root,isPackage,remember,signal:lifetime.signal,canPublish:file=>!parseManifest().some(g=>g.file.toLowerCase()===file.toLowerCase())});
+  const torrents=require("./torrent.cjs").createTorrentManager({db,root,fetchImpl,isPackage,remember,signal:lifetime.signal,canPublish:file=>!parseManifest().some(g=>g.file.toLowerCase()===file.toLowerCase())});
   function matchesFile(entry,info){
     if(!info)return false;
     if(entry.verifiedBytes!=null&&(entry.verifiedBytes!==info.stat.size||entry.verifiedMtime!==info.stat.mtimeMs))return false;
@@ -480,6 +480,22 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       if (!entry.source) throw Error("Import source unavailable.");
       // URL/length/hash are controlled by the local operator, never by clients.
       const source = entry.source;
+      if(source.btih){
+        const update=db.prepare("UPDATE catalog_jobs SET bytes=?,total=?,updated=? WHERE id=? AND state='preparing'");
+        const actualHash=await torrents.prepareMagnet({id:row.id,entry,temp,abort:controller.signal,
+          progress:(bytes,total)=>{if(!stopped)update.run(bytes,total,now(),row.id);}});
+        controller.signal.throwIfAborted();
+        const current=find(row.game_id);
+        if(current.source?.btih!==source.btih||current.file!==entry.file||current.igdbId!==entry.igdbId)throw Error("Source unavailable");
+        const target=path.join(root,entry.file);
+        fs.linkSync(temp,target);
+        try{
+          const info=localFile(entry.file);
+          remember(entry,actualHash,info);
+          markReady(row.id,entry,info);
+        }catch(e){fs.unlinkSync(target);throw e;}
+        return;
+      }
       const response = await fetchImpl(source.url, { redirect: "error", signal: controller.signal, headers: { "Accept-Encoding": "identity" } });
       if (!response.ok || response.status !== 200 || !response.body) {await response.body?.cancel();throw Object.assign(Error("Source did not return a file."),{reasonCode:"upstream_http",httpStatus:response.status});}
       const declared=response.headers.get("content-length"),encoding=response.headers.get("content-encoding"),type=response.headers.get("content-type")||"";
@@ -515,7 +531,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       markReady(row.id, entry, info);
     } catch (error) {
       controller.abort();
-      const reason = error.reasonCode==="upstream_http" ? "Hébergeur : réponse HTTP "+error.httpStatus+" au lieu d’une archive." :
+      const reason = error.status&&[400,409,502,503].includes(error.status)?error.message:error.reasonCode==="upstream_http" ? "Hébergeur : réponse HTTP "+error.httpStatus+" au lieu d’une archive." :
         error.reasonCode==="invalid_archive" ? "Hébergeur : le contenu reçu n’est pas une archive compatible." :
         error.reasonCode==="invalid_size" ? "Hébergeur : taille incohérente ou en-tête Content-Length absent." :
         error.code === "ENOSPC" ? "Insufficient server storage." :
@@ -567,7 +583,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       if (!stat.isFile() || stat.size !== row.file_size || stat.mtimeMs !== row.file_mtime)
         throw fail(409, "Package changed. Create a new download request.");
       if (!matchesFile(entry,{stat})) throw fail(409, "Package no longer matches the verified import record.");
-      const hash = entry.source?.sha256 || entry.verifiedHash || (entry.source?.approval?receipt(entry.file)?.verifiedHash:null) || null;
+      const hash = (entry.source?.btih?receipt(entry.file)?.verifiedHash:entry.source?.sha256) || entry.verifiedHash || (entry.source?.approval?receipt(entry.file)?.verifiedHash:null) || null;
       const etag='"'+digest(JSON.stringify([row.game_id,entry.file,stat.size,stat.mtimeMs,hash]))+'"';
       if(req.headers["if-match"] && req.headers["if-match"]!==etag)throw fail(409,"Package changed. Create a new download request.");
       let start=0,partial=false;

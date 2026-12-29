@@ -521,10 +521,11 @@ async function selectDebugGame(game){
   renderSelected(game);$("debug-tools").hidden=false;
   await runDiagnostic("inspect",0);
 }
-const downloadReasons={no_link:"Aucun lien fourni",unsupported_protocol:"Lien non HTTPS ou indirect (non pris en charge)",origin_not_allowed:"Origine HTTPS non autorisée : configure uniquement un hébergeur de confiance",unsupported_file:"Aucun nom d’archive compatible",invalid_size:"Taille invalide ou supérieure à 1 Tio",invalid_hash:"SHA-256 fourni mais invalide",missing_hash:"SHA-256 absent : synchronise la source pour analyser la référence",approval_required:"SHA-256 absent : approbation explicite requise",unsupported_unsigned_format:"Format non admis sans SHA-256",torrent_import_required:"Lien BitTorrent détecté. L’administrateur doit importer et vérifier l’archive dans Transferts sur le serveur avant le téléchargement client.",no_authorized_archive:"Aucune archive autorisée pour cette référence. Le serveur ne précise pas le motif",invalid_filename:"Nom d’archive invalide",resync_required:"Diagnostic absent pour cette référence. Vérifie les liens dans le Linker"};
+const downloadReasons={no_link:"Aucun lien fourni",unsupported_protocol:"Lien non HTTPS ou indirect (non pris en charge)",origin_not_allowed:"Origine HTTPS non autorisée : configure uniquement un hébergeur de confiance",unsupported_file:"Aucun nom d’archive compatible",invalid_size:"Taille invalide ou supérieure à 1 Tio",invalid_hash:"SHA-256 fourni mais invalide",missing_hash:"SHA-256 absent : synchronise la source pour analyser la référence",approval_required:"SHA-256 absent : approbation explicite requise",unsupported_unsigned_format:"Format non admis sans SHA-256",torrent_import_required:"Il faut une association active, un magnet BitTorrent v1 et qBittorrent 5 configuré sur le serveur.",no_authorized_archive:"Aucune archive autorisée pour cette référence. Le serveur ne précise pas le motif",invalid_filename:"Nom d’archive invalide",resync_required:"Diagnostic absent pour cette référence. Vérifie les liens dans le Linker"};
 function downloadDescription(item){
   if(item.local)return "Jeu local détecté";
   const d=item.download||{};
+  if(d.protocol==="magnet")return "Magnet · préparation automatique par qBittorrent";
   if(d.automatic)return "Archive liée · origines HTTPS autorisées · intégrité du transfert uniquement";
   if(item.importable)return d.hashProvided?"Archive autorisée · SHA-256 fourni":"Archive approuvée · intégrité du transfert uniquement";
   return downloadReasons[d.reason]||"Archive indisponible : actualise la source";
@@ -665,7 +666,7 @@ async function refreshTorrents(){
       cell(row,(job.progress*100).toFixed(1)+" % · "+size(job.speed)+"/s");
       const actions=cell(row,"");
       if(job.state!=="published"){
-        for(const [op,label] of [["pause","Pause"],["resume","Reprendre"],...(job.progress===1?[["publish","Vérifier et publier"]]:[])]){
+        for(const [op,label] of [["pause","Pause"],["resume","Reprendre"],...(!job.automatic&&job.progress===1?[["publish","Vérifier et publier"]]:[])]){
           const button=makeButton(label,async()=>{if(torrentBusy)return;torrentBusy=true;try{await torrentApi(op,{id:job.id});}catch(e){$("torrent-status").textContent=e.message;return;}finally{torrentBusy=false;}await refreshTorrents();if(op==="publish")refresh();},true);
           actions.append(button);
         }

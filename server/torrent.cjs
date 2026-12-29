@@ -1,5 +1,5 @@
 "use strict";
-// Opt-in, operator-only bridge to a dedicated local qBittorrent 5 instance.
+// Bridge for administrator imports and linked catalog jobs to a dedicated local qBittorrent 5 instance.
 const fs=require("node:fs"), fsp=fs.promises, path=require("node:path"), crypto=require("node:crypto");
 const {pipeline}=require("node:stream/promises");
 const {Transform}=require("node:stream");
@@ -90,6 +90,82 @@ function createTorrentManager({db,root,isPackage,remember,signal,canPublish=()=>
     })();
     return checking;
   }
+  const active=new Map();
+  async function prepareMagnet({id,entry,temp,abort,progress}){
+    const {checkFiles,pack}=require("./magnet.cjs");
+    const {btih,expectedBytes,sha256}=entry.source;
+    if(!enabled||!/^[a-f0-9]{40}$/.test(btih))throw fail(503,"Configure qBittorrent 5 sur le serveur.");
+    const cookie=await login();
+    const row={id,title:entry.title,file:entry.file,state:"queued",bytes:0};
+    const wait=()=>require("node:timers/promises").setTimeout(1500,undefined,{signal:abort});
+    let owned=false,dir;
+    try{
+      fs.mkdirSync(staging,{recursive:true,mode:0o700});
+      if(path.relative(staging,fs.realpathSync(staging))!==""||fs.lstatSync(staging).isSymbolicLink())throw fail(409,"Dossier de torrent non sûr.");
+      fs.mkdirSync(path.join(staging,id),{recursive:true,mode:0o700});
+      dir=dirFor(id);
+      const get=async()=>{
+        const info=await infoFor(row,cookie);
+        if(info&&(info.hash.toLowerCase()!==btih||!info.save_path||path.relative(dir,info.save_path)!==""))throw fail(409,"Torrent hors du dossier réservé.");
+        if(info)owned=true;
+        return info;
+      };
+      let info=await get();
+      abort.throwIfAborted();
+      if(!info){
+        const form=new FormData();
+        for(const [key,value] of Object.entries({urls:"magnet:?xt=urn:btih:"+btih,savepath:dir,tags:"ark-"+id,
+          autoTMM:"false",contentLayout:"NoSubfolder",stopped:"false",stopCondition:"MetadataReceived"}))form.set(key,value);
+        const response=await api("torrents/add",form,cookie);
+        if((await response.text()).trim()!=="Ok.")throw fail(409,"Magnet refusé par qBittorrent.");
+      }
+      active.set(id,row);
+      let files,missing=0;
+      for(;;){
+        info=await get();
+        abort.throwIfAborted();
+        if(!info){
+          if(++missing>12)throw fail(409,"Magnet absent ou déjà présent dans qBittorrent.");
+          await wait();continue;
+        }
+        missing=0;row.info=info;
+        if(["error","missingFiles"].includes(info.state))throw fail(409,"qBittorrent signale une erreur de stockage.");
+        const size=Number(info.total_size);
+        if(size>0&&!files&&!/metaDL/i.test(info.state)){
+          if(size>MAX||expectedBytes&&size!==expectedBytes)throw fail(409,"Taille du torrent non conforme.");
+          files=await (await api("torrents/files?hash="+btih,null,cookie)).json();
+          checkFiles(files,size);
+          if(sha256&&files.length!==1)throw fail(409,"Empreinte individuelle fournie pour plusieurs fichiers.");
+          row.bytes=size;
+          if(info.state==="stoppedDL"&&!row.paused)await control(row,info,"start",cookie);
+        }
+        if(files){
+          if(size!==row.bytes)throw fail(409,"Taille du torrent modifiée.");
+          progress(Math.floor(size*Math.min(1,Math.max(0,Number(info.progress)||0))),size);
+          if(info.progress===1&&info.amount_left===0&&!/checking|moving/i.test(info.state))break;
+        }
+        await wait();
+      }
+      await control(row,info,"stop",cookie);
+      const done=await (await api("torrents/files?hash="+btih,null,cookie)).json();
+      checkFiles(done,row.bytes);
+      if(done.length!==files.length||done.some((f,i)=>f.progress!==1||files[i].name!==f.name||files[i].size!==f.size))throw fail(409,"Fichiers du torrent incomplets.");
+      row.packing=true;
+      return await pack(dirFor(id),done,temp,entry.source,abort);
+    }finally{
+      active.delete(id);
+      if(owned&&!signal?.aborted){
+        try{
+          const info=await infoFor(row,cookie);
+          if(info?.hash.toLowerCase()===btih&&info.save_path&&path.relative(dir,info.save_path)===""){
+            await api("torrents/delete",new URLSearchParams({hashes:btih,deleteFiles:"false"}),cookie);
+            await fsp.rm(dirFor(id),{recursive:true,force:true});
+          }
+        }catch{/* Leave the private staging directory intact if ownership is uncertain. */}
+      }
+      await api("auth/logout",new URLSearchParams(),cookie).catch(()=>{});
+    }
+  }
   async function act(data){
     if(data.op==="list"&&!enabled)return {enabled:false,jobs:[]};
     if(busy)throw fail(409,"Une opération BitTorrent est en cours.");
@@ -97,13 +173,22 @@ function createTorrentManager({db,root,isPackage,remember,signal,canPublish=()=>
     try{
       const cookie=await login();
       if(data.op==="list"){
-        const jobs=[];for(const row of rows()){
+        const jobs=[...active.values()].map(r=>({...view(r,r.info),automatic:true,...(r.packing?{state:"Archivage"}:{})}));
+        for(const row of rows()){
           if(row.state==="published"){jobs.push(view(row));continue;}
           const info=await infoFor(row,cookie);
           if(info&&Number(info.total_size)>row.bytes){await control(row,info,"stop",cookie);jobs.push({...view(row,info),state:"size_mismatch"});}
           else jobs.push(view(row,info));
         }
         return {enabled:true,jobs};
+      }
+      const current=active.get(data.id);
+      if(current){
+        if(current.packing||!current.bytes||!["pause","resume"].includes(data.op))throw fail(409,"Opération indisponible.");
+        const info=await infoFor(current,cookie);
+        if(!info||info.hash!==current.info.hash)throw fail(409,"Torrent introuvable.");
+        await control(current,info,data.op==="pause"?"stop":"start",cookie);
+        current.paused=data.op==="pause";return {ok:true};
       }
       if(data.op==="add"){
         const title=typeof data.title==="string"?data.title.trim():"", file=data.file, bytes=Number(data.bytes),sha=String(data.sha256||"").toLowerCase();
@@ -166,6 +251,6 @@ function createTorrentManager({db,root,isPackage,remember,signal,canPublish=()=>
       return {ok:true};
     }finally{busy=false;}
   }
-  return {act,health,advance};
+  return {act,health,advance,prepareMagnet,enabled};
 }
 module.exports={createTorrentManager};
