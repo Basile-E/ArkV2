@@ -98,13 +98,40 @@ test("Directory, Hydra and Ascendara snapshots, verified server download and off
   docs["/hydra"] = { games: [] };
   await assert.rejects(call({ op: "sync", url }), { status: 400 });
   const list = async () => (await call(null, "/ark/v1/catalog")).games;
-  const games = await list();
-  assert.equal(games.length, 2);
+  assert.deepEqual(await list(), []);
+  const stats = await call(null, "/ark/v1/sources/stats");
+  assert.equal(stats.total, 2);
+  assert.deepEqual(
+    stats.sources.map((s) => s.count),
+    [2, 1],
+  );
+  const resolve = (title) => call({ title }, "/ark/v1/games/resolve");
+  const games = [(await resolve("alpha")).game];
+  assert.equal((await resolve("Gamma")).reason, "not_found");
+  assert.equal((await resolve("Beta")).reason, "unsupported");
   assert.equal(games[0].state, "onDemand");
   assert.deepEqual(games[0].categories, ["Action"]);
-  assert.equal(games[1].state, "missing");
+
   assert(!JSON.stringify(games).includes(origin));
-  await call({ gameId: games[0].id }, "/ark/v1/jobs");
+  const {
+    requestArkJson,
+    DEFAULT_SERVER,
+  } = require("../electron/modules/core/ark-server.js");
+  const { job } = await requestArkJson(
+    DEFAULT_SERVER,
+    "/ark/v1/jobs",
+    {
+      method: "POST",
+      token: "guest-" + "b".repeat(64),
+      data: { gameId: games[0].id },
+    },
+    async (address, options) => {
+      assert.equal(options.method, "POST");
+      return Response.json(
+        await call(JSON.parse(options.body), new URL(address).pathname),
+      );
+    },
+  );
   for (
     let i = 0;
     i < 100 &&
@@ -119,8 +146,28 @@ test("Directory, Hydra and Ascendara snapshots, verified server download and off
   );
   catalog.stop();
   catalog = start();
-  assert.equal((await list()).length, 2);
+  assert.equal((await list()).length, 1);
+  assert.equal((await resolve("Alpha")).game.state, "available");
   await call({ op: "remove", url });
   assert.equal((await call({ op: "list" })).sources.length, 1);
+  assert.equal((await resolve("Alpha")).game.state, "available");
+  const chunks = [];
+  const res = new (require("node:stream").Writable)({
+    write(chunk, encoding, next) {
+      chunks.push(chunk);
+      next();
+    },
+  });
+  res.writeHead = (status, headers) => {
+    assert.equal(status, 200);
+    assert.equal(headers["X-ArkV2-SHA256"], sha256);
+  };
+  await catalog.handle({
+    req: { method: "GET", headers: {} },
+    res,
+    route: "/ark/v1/jobs/" + job.id + "/file",
+    requireCatalogUser: () => ({ id: "device" }),
+  });
+  assert.deepEqual(Buffer.concat(chunks), bytes);
   assert(fs.existsSync(path.join(gamesDir, games[0].fileName)));
 });

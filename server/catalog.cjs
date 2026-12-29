@@ -136,16 +136,57 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     db, allowOrigins, fetchImpl, signal:lifetime.signal, isPackage,
     busy:()=>!!db.prepare("SELECT 1 FROM catalog_jobs WHERE game_id LIKE 'idx-%' AND (state IN ('queued','preparing') OR transfer_state='sending') LIMIT 1").get()
   });
-  function entries({query="",selected="",limit=MAX_GAMES}={}) {
+  // Persist the identity of imported archives independently of subscriptions.
+  db.exec("CREATE TABLE IF NOT EXISTS imported_packages(file TEXT PRIMARY KEY, metadata TEXT NOT NULL)");
+  const titleKey = title => String(title||"").normalize("NFKC").toLowerCase()
+    .replace(/\s*(?:\[(?:v?\d|build\s|repack|multi\d)[^\]]*\]|\((?:v\d|build\s)[^)]*\))\s*$/gi,"")
+    .replace(/[™®©]/g,"").replace(/[^\p{L}\p{N}]+/gu," ").trim();
+  let snapshot, remoteIds, remoteFiles, remoteTitles, remoteSteam, summary;
+  function refreshSources(){
+    const indexed=sources.entries();
+    if(snapshot===indexed)return;
+    snapshot=indexed;
+    remoteIds=new Map();remoteFiles=new Map();remoteTitles=new Map();remoteSteam=new Map();
+    const keys=new Set();
+    function add(map,key,g){
+      if(!key)return;
+      if(!map.has(key))map.set(key,[]);
+      map.get(key).push(g);
+    }
+    for(const g of indexed){
+      const key=titleKey(g.title);
+      keys.add(key||g.id);
+      remoteIds.set(g.id,g);
+      if(g.file)remoteFiles.set(g.file.toLowerCase(),g);
+      add(remoteTitles,key,g);add(remoteSteam,g.steamAppId,g);
+    }
+    summary={total:keys.size,entries:indexed.length};
+  }
+  function sourceStats(){
+    refreshSources();
+    return {...summary,sources:sources.stats()};
+  }
+  function remember(g){
+    const {id,file,title,description,platform,steamAppId,version,categories}=g;
+    db.prepare("INSERT OR REPLACE INTO imported_packages VALUES (?,?)").run(file,JSON.stringify({id,file,title,description,platform,steamAppId,version,categories,verifiedHash:g.source?.sha256}));
+  }
+  function entries({query="",selected="",limit=MAX_GAMES,localOnly=false}={}) {
     const configured = parseManifest();
     const seen = new Set(configured.map(e => e.file.toLowerCase()));
     const ids = new Set(configured.map(e => e.id));
-    const indexed=sources.entries();
-    const indexedFiles=new Set(indexed.map(e=>e.file.toLowerCase()));
+    refreshSources();
+    const saved=new Map(db.prepare("SELECT * FROM imported_packages").all().map(row=>[row.file,JSON.parse(row.metadata)]));
     const directory = fs.opendirSync(root);
     try {
       for (let item; configured.length < MAX_GAMES && (item = directory.readSync()); ) {
-        if (indexedFiles.has(item.name.toLowerCase()) || !item.isFile() || !isPackage(item.name) || seen.has(item.name.toLowerCase()) || !localFile(item.name)) continue;
+        if (!item.isFile() || !isPackage(item.name) || seen.has(item.name.toLowerCase()) || !localFile(item.name)) continue;
+        const imported=saved.get(item.name)||remoteFiles.get(item.name.toLowerCase());
+        if(imported&&!ids.has(imported.id)){
+          if(!saved.has(item.name))remember(imported);
+          ids.add(imported.id);seen.add(item.name.toLowerCase());
+          configured.push({...imported,file:item.name,source:null,indexName:undefined,imported:true});
+          continue;
+        }
         const id = "local-" + digest(item.name).slice(0, 32);
         if (ids.has(id)) continue;
         seen.add(item.name.toLowerCase());
@@ -154,17 +195,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       }
     } finally { directory.closeSync(); }
     const local=[...configured,...discovered.filter(e=>!ids.has(e.id))];
-    const byTitle=new Map(local.map(g=>[g.title.trim().toLowerCase(),g]));
-    const external=[];
-    for(const entry of indexed){
-      const match=byTitle.get(entry.title.toLowerCase());
-      if(match && (!entry.platform || !match.platform || entry.platform===match.platform)){
-        const enriched={...match,description:match.description||entry.description,steamAppId:match.steamAppId||entry.steamAppId,categories:entry.categories};
-        local[local.indexOf(match)]=enriched;
-        byTitle.set(entry.title.toLowerCase(),enriched);
-      }else if(!ids.has(entry.id)&&!seen.has(entry.file.toLowerCase()))external.push(entry);
-    }
-    const all=[...local,...external];
+    const all=localOnly?local.filter(g=>present(g).state==="available"):local;
     const filtered=query?all.filter(g=>[g.title,g.file,g.platform,g.indexName,...(g.categories||[])].join(" ").toLowerCase().includes(query)):all;
     const page=filtered.slice(0,limit);
     const target=selected&&all.find(g=>g.id===selected);
@@ -176,12 +207,12 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     const file = entryFile(entry);
     return { categories:entry.categories,version:entry.version,indexName:entry.indexName,id: entry.id, title: entry.title, fileName: entry.file, description: entry.description,
       platform: entry.platform, steamAppId: entry.steamAppId, bytes: file?.stat.size ?? entry.source?.bytes ?? null,
-      state: entry.folder ? "available" : file ? (entry.source && file.stat.size !== entry.source.bytes ? "missing" : "available") : (entry.source || entry.folder) ? "onDemand" : "missing", ...(entry.discovered ? { discovered: true } : {}) };
+      state: entry.folder ? "available" : file ? (entry.source && file.stat.size !== entry.source.bytes ? "missing" : "available") : (entry.source || entry.folder) ? "onDemand" : "missing", ...(entry.imported?{imported:true}:{}), ...(entry.discovered ? { discovered: true } : {}) };
   }
-  function list() { return entries().map(present); }
+  function list() { return entries({localOnly:true}).map(present); }
   function find(id) {
     if (!gameId.test(id || "")) throw fail(400, "Invalid game ID.");
-    const item = entries({selected:id}).find(entry => entry.id === id);
+    const item = entries({selected:id}).find(entry => entry.id === id)||remoteIds.get(id);
     if (!item) throw fail(404, "Game not found in the server catalog.");
     return item;
   }
@@ -210,7 +241,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     const currentEntries = entries();
     const current = id ? currentEntries.find(entry => entry.id === id) : null;
     if (id && !current) throw fail(404, "Game not found.");
-    if (current?.discovered || current?.indexName) throw fail(409, "Automatically detected entries are read-only.");
+    if (current?.discovered || current?.indexName || current?.imported) throw fail(409, "Automatically detected entries are read-only.");
     if (current && data.revision !== revision(current)) throw fail(409, "Game changed. Reopen the editor before saving.");
     const owned = configured.find(entry => entry.file.toLowerCase() === String(data.fileName).toLowerCase() && entry.id !== id);
     if (owned) throw fail(409, "This package is already associated with another configured game.");
@@ -376,6 +407,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       // Exclusive publish; never replace the operator's existing package.
       await fsp.link(temp, path.join(root, entry.file));
       const info = localFile(entry.file);
+      if(entry.indexName)remember(entry);
       markReady(row.id, entry, info);
     } catch {
       controller.abort();
@@ -423,7 +455,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       if (!stat.isFile() || stat.size !== row.file_size || stat.mtimeMs !== row.file_mtime)
         throw fail(409, "Package changed. Create a new download request.");
       if (entry.source && entry.source.bytes !== stat.size) throw fail(409, "Package no longer matches the operator manifest.");
-      const hash = entry.source?.sha256 || null;
+      const hash = entry.source?.sha256 || entry.verifiedHash || null;
       res.writeHead(200, {
         "Content-Type": "application/octet-stream", "Content-Length": stat.size,
         "Content-Disposition": "attachment; filename*=UTF-8''" + encodeURIComponent(entry.file).replace(/['()*]/g, c => "%" + c.charCodeAt(0).toString(16)),
@@ -460,16 +492,33 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
   }
   async function handle({ req, res, route, requireUser, requireCatalogUser, body, json }) {
     const method = req.method;
+    if(route==="/ark/v1/sources/stats"&&method==="GET"){
+      json(res,200,sourceStats());return true;
+    }
+    if(route==="/ark/v1/games/resolve"&&method==="POST"){
+      const input=await body(req,2048);
+      const key=titleKey(String(input?.title||"").slice(0,200));
+      const steam=validAppId(input?.steamAppId)?Number(input.steamAppId):null;
+      if(!key&&!steam)throw fail(400,"Titre ou identifiant Steam requis.");
+      await ensureScan();
+      const local=entries({limit:Infinity});
+      const match=g=>steam&&g.steamAppId?steam===Number(g.steamAppId):!!key&&titleKey(g.title)===key;
+      const candidates=[...local.filter(match),...(remoteSteam.get(steam)||[]),...(remoteTitles.get(key)||[]).filter(match)];
+      const ready=candidates.find(g=>present(g).state==="available");
+      const choice=ready||candidates.find(g=>g.source&&present(g).state==="onDemand");
+      json(res,200,{game:choice?present(choice):null,reason:choice?null:candidates.length?"unsupported":"not_found"});
+      return true;
+    }
     if(route==="/ark/v1/catalog/search" && method==="POST"){
       const input=await body(req,2048);
       const query=String(input?.query||"").trim().toLowerCase().slice(0,200);
-      const page=entries({query,selected:String(input?.selected||""),limit:200});
+      const page=entries({query,selected:String(input?.selected||""),limit:200,localOnly:true});
       json(res,200,{games:page.map(present),total:page.total});return true;
     }
     if(route==="/ark/v1/directory" && method==="GET") { json(res,200,await sources.publicLibrary()); return true; }
     if (route === "/ark/v1/catalog" && method === "GET") {
       await ensureScan();
-      const page=entries(); json(res, 200, { games: page.map(present), total:page.total }); return true;
+      const page=entries({localOnly:true}); json(res, 200, { games: page.map(present), total:page.total }); return true;
     }
     if (route === "/ark/v1/jobs") {
       // Browsing without a device identity never exposes another device's history.
@@ -548,7 +597,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     if (route === "/ark/v1/admin/catalog" && method === "GET") {
       requireAdmin(req);
       await ensureScan();
-      json(res, 200, { games: list(), scanning: Boolean(scanning), folders: roots, importOrigins: [...allowOrigins], jobs: db.prepare("SELECT catalog_jobs.*,users.username FROM catalog_jobs JOIN users ON user_id=users.id ORDER BY created DESC LIMIT 200").all().map(row => ({ ...jobView(row), username: row.user_id.startsWith("guest-") ? "Guest " + row.user_id.slice(6,14) : row.username })) });
+      json(res, 200, { games: list(), sourceStats:sourceStats(), scanning: Boolean(scanning), folders: roots, importOrigins: [...allowOrigins], jobs: db.prepare("SELECT catalog_jobs.*,users.username FROM catalog_jobs JOIN users ON user_id=users.id ORDER BY created DESC LIMIT 200").all().map(row => ({ ...jobView(row), username: row.user_id.startsWith("guest-") ? "Guest " + row.user_id.slice(6,14) : row.username })) });
       return true;
     }
     if (route === "/ark/v1/admin/games" && method === "POST") {

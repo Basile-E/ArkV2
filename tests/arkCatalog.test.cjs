@@ -102,7 +102,9 @@ test("on-demand operator-approved acquisition is verified, queued and private", 
   ] }));
   const token = await register("alice");
   const listed = await call("/ark/v1/catalog", { token });
-  assert.equal(listed.result.games.find(g => g.id === "ondemand").state, "onDemand");
+  assert.deepEqual(listed.result.games.map(g=>g.fileName), ["Original Test.zip"]);
+  const resolved = await call("/ark/v1/games/resolve", {method:"POST",data:{title:"On demand"}});
+  assert.equal(resolved.result.game.state, "onDemand");
   assert.ok(!JSON.stringify(listed.result).includes(source));
   const requested = await call("/ark/v1/jobs",{method:"POST",data:{gameId:"ondemand",url:"https://attacker.invalid"},token});
   const ready = await until(async () => {

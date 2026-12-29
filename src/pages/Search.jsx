@@ -913,6 +913,7 @@ const Search = memo(({ scrollContainerRef, isVisible = true }) => {
         privateMetadata: game.privateMetadata,
         packageType: game.packageType,
         game: game.game,
+        arkDiscovery: game.arkDiscovery, steamAppId: game.steamAppId,
         gameID: game.gameID,
         imgID: game.imgID,
         version: game.version,
@@ -963,6 +964,7 @@ const Search = memo(({ scrollContainerRef, isVisible = true }) => {
       </div>
       <div className="flex-1 p-8 pb-24">
         <div className="mx-auto max-w-[1400px]">
+          {apiMetadata?.error && <p role="alert">{apiMetadata.error}</p>}
           {apiMetadata && (
             <div className="mb-6 flex flex-col gap-3">
               {!apiMetadata.local && (

@@ -695,6 +695,7 @@ const Home = memo(() => {
     } else {
       const gameToSave = {
         game: game.game,
+        arkDiscovery: game.arkDiscovery, steamAppId: game.steamAppId,
         gameID: game.gameID,
         imgID: game.imgID,
         version: game.version,
@@ -784,6 +785,7 @@ const Home = memo(() => {
           gameService.getAllGames(),
           gameService.getRandomTopGames(),
         ]);
+        if (gamesData.metadata?.error) toast.error(gamesData.metadata.error);
         const games = gamesData.games || [];
 
         // Update caches

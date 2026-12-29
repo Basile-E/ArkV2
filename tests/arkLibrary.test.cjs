@@ -94,9 +94,8 @@ test("Hydra directory is read-only on the LAN, cached and browsable beyond the i
   await call("admin/sources", { op: "subscribe", url }, true);
   assert.equal((await call("directory")).directory[0].added, true);
   const page = await call("catalog/search", { query: "Game 5011" });
-  assert.equal(page.total, 1);
-  assert.equal(page.games[0].title, "Game 5011");
-  assert.equal(page.games[0].state, "missing");
-  assert.equal((await call("catalog/search", {})).games.length, 200);
-  assert.equal((await call("catalog")).total, 5012);
+  assert.equal(page.total,0);
+  assert.equal((await call("catalog")).total,0);
+  assert.equal((await call("sources/stats")).total,5012);
+  assert.equal((await call("games/resolve",{title:"Game 5011"})).reason,"unsupported");
 });
