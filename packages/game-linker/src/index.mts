@@ -51,9 +51,15 @@ const EDITION = /(?:[\s:–—,-]+)((?:(?:digital\s+)?(?:deluxe|ultimate|standar
 const EXTRA = /(?:^|[\s:–—,-])(?:demo|playtest|soundtrack|artbook|dlc|expansion)\s*$/i;
 const DISTINCT = /\b(?:remake|remaster(?:ed)?|definitive edition|enhanced edition|director'?s cut)\b/i;
 
+export function cleanSearchTitle(title: string): string {
+  const cleaned = title.replace(/[\s._-]+(?:vrackfix|crackfix|crack[ ._-]+fix)(?:-[a-z0-9]+)?(?:\.(?:zip|rar|7z))?$/i, "");
+  return (cleaned || title).replace(/(?<!\d)\.|\.(?!\d)|_/g, " ").replace(/\s+/g," ").trim();
+}
+
 export function parseTitle(raw: unknown): ParsedTitle {
   let title = typeof raw === "string" ? raw.trim().slice(0, 500) : "";
   const original = title;
+  title = cleanSearchTitle(title);
   let year: number | null = null, version: string | null = null, edition: string | null = null;
   // Only strip recognized trailing metadata. Unknown subtitles and bracketed
   // text are identity evidence, not noise.
@@ -182,7 +188,7 @@ export function rankCandidates(ref: Identity, games: CanonicalGame[]) {
     .replace(/['’]/gu,"").replace(/&/gu," and ");
   const words = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu," ").trim();
   export function legacyCatalogKey(title: unknown) {
-    let value = plainTitle(title).trim();
+    let value = cleanSearchTitle(plainTitle(title));
     const original = words(value);
     value = value.replace(/^\[(?:fitgirl|dodi|repack|multi\d+)[^\]]*\]\s*/u,"");
     let previous;

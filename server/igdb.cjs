@@ -31,7 +31,7 @@ function createIgdb({db,fetchImpl=globalThis.fetch,signal}){
     if(!token||Date.now()>=token.expires)token=await auth(c);
     // Dots between words are common filename separators, not search syntax.
     // Preserve decimal numbers in real game titles and escape APICalypse input.
-    const normalized=title.replace(/[\x00-\x1f]/g," ").replace(/(?<!\d)\.|\.(?!\d)/g," ").replace(/\s+/g," ").trim();
+    const normalized=require("./game-linker.mjs").cleanSearchTitle(title).replace(/[\x00-\x1f]/g," ").replace(/(?<!\d)\.|\.(?!\d)/g," ").replace(/\s+/g," ").trim();
     if(!normalized&&!igdbId)throw fail("Titre invalide.");
     const literal=JSON.stringify(normalized);
     const fields="fields id,name,first_release_date,platforms,game_type,version_parent,alternative_names.name,game_localizations.name,external_games.uid,external_games.category,external_games.external_game_source.name;";
@@ -65,3 +65,4 @@ function createIgdb({db,fetchImpl=globalThis.fetch,signal}){
   return {status,save,search,searchPage,lookup,clear,disconnect};
 }
 module.exports={createIgdb};
+

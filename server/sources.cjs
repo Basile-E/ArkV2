@@ -205,6 +205,8 @@ function createSources({
       else if(seenPackage)reason="unsupported_unsigned_format";
       else if(seenAllowed)reason="unsupported_file";
       else if(seenHttps)reason="origin_not_allowed";
+      if(!candidate && links.some(link=>/^magnet:\?[^\s]*xt=urn:bt(?:ih|mh):/i.test(link)||/^https:\/\/[^\s]+\.torrent(?:[?#]|$)/i.test(link)) && !seenPackage)
+        reason="torrent_import_required";
       const source=candidate?.sha256?{url:candidate.url,bytes:candidate.bytes,sha256:candidate.sha256}:null;
       const file=source?candidate.file:"";
       const platform = clean(row.platform, 50),

@@ -15,6 +15,8 @@ test("operator-approved torrent is isolated, paused, verified before publication
       const route=new URL(url).pathname.split("/api/v2/")[1];
       if(route==="auth/login")return new Response("Ok.",{headers:{"set-cookie":"SID=fixture; HttpOnly"}});
       assert.equal(opt.headers.Cookie,"SID=fixture");
+      if(route==="app/version")return new Response("v5.1.0");
+      if(route==="auth/logout")return new Response("");
       if(route==="torrents/add"){assert.equal(opt.body.get("stopped"),"true");location=opt.body.get("savepath");info={hash,tags:opt.body.get("tags"),total_size:data.length,progress:0,amount_left:data.length,state:"stoppedDL"};return new Response("Ok.");}
       if(route==="torrents/info")return Response.json(info?[info]:[]);
       if(route==="torrents/start"){info.state="downloading";return new Response("");}
@@ -26,6 +28,7 @@ test("operator-approved torrent is isolated, paused, verified before publication
   assert.deepEqual(await createTorrentManager({...options,env:{}}).act({op:"list"}),{enabled:false,jobs:[]});
   await assert.rejects(manager.act({...payload,authorized:false}),{status:400});
   await assert.rejects(manager.act({...payload,magnet:"https://bad.invalid"}),{status:400});
+  assert.equal(await manager.health(),"connected");
   const {id}=await manager.act(payload);
   assert.equal(location,path.join(root,".ark-torrents",id));
   await manager.act({op:"resume",id});assert.equal(info.state,"downloading");

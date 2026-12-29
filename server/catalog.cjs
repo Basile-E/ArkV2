@@ -613,6 +613,9 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
   }
   async function handle({ req, res, route, requireUser, requireCatalogUser, body, json }) {
     const method = req.method;
+    if(route==="/ark/v1/services/qbittorrent"&&method==="GET"){
+      json(res,200,{status:await torrents.health()});return true;
+    }
     if(route==="/ark/v1/sources/stats"&&method==="GET"){
       json(res,200,sourceStats());return true;
     }

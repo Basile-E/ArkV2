@@ -9,8 +9,8 @@ const reasons = {
   unsupported_unsigned_format: "Format non pris en charge sans SHA-256.",
   invalid_size: "Taille de l’archive invalide ou supérieure à la limite du serveur.",
   invalid_filename: "Nom du fichier d’archive invalide.",
-  no_authorized_archive: "Ancienne référence : synchronise la source pour obtenir le diagnostic détaillé.",
-  resync_required: "Synchronise la source pour obtenir le diagnostic détaillé.",
+  torrent_import_required:"Lien BitTorrent détecté. L’administrateur doit importer et vérifier l’archive dans Transferts sur le serveur avant le téléchargement client.",no_authorized_archive: "Aucune archive autorisée pour cette référence. Le serveur ne précise pas le motif.",
+  resync_required: "Diagnostic absent pour cette référence. Vérifie les liens dans le Linker.",
   local_integrity_mismatch: "Le fichier local ne correspond plus à ses métadonnées de vérification.",
   linked_no_active_reference: "La fiche IGDB existe, mais aucune référence active n’est associée.",
   identity_conflict: "Les identifiants du jeu et de la référence ne correspondent pas. Vérifie l’association dans le Linker.",
@@ -32,3 +32,4 @@ export function describeResolution(result) {
   if (result?.reason === "unsupported") return "Aucune archive autorisée disponible. Consulte le diagnostic du Linker sur le serveur ; actualise le serveur pour obtenir le motif exact.";
   return "Aucune référence active du serveur ne correspond à ce jeu.";
 }
+
