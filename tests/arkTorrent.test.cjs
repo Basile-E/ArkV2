@@ -53,3 +53,16 @@ test("operator-approved torrent is isolated, paused, verified before publication
   const file=Buffer.from("d4:infodee").toString("base64");
   await manager.act({...payload,file:"file.zip",magnet:undefined,torrent:file});
 });
+
+test("feed magnet identities and portable paths are bounded before downloading",()=>{
+  const {btih,checkFiles}=require("../server/magnet.cjs");
+  assert.equal(btih("magnet:?xt=urn:btih:"+"A".repeat(32)),"0".repeat(40));
+  assert.equal(btih("magnet:?xt=urn%3Abtih%3A"+"F".repeat(40)),"f".repeat(40));
+  assert.equal(btih("magnet:?xt=urn:btih:short"),undefined);
+  for(const name of ["../evil","dir/../evil","/root","C:/temp","aux.dat","file:stream","a\\b","a//b","x."]){
+    assert.throws(()=>checkFiles([{name,size:1}],1));
+  }
+  assert.throws(()=>checkFiles([{name:"a",size:1},{name:"A",size:1}],2));
+  assert.throws(()=>checkFiles([{name:"a",size:2}],1));
+  assert.throws(()=>checkFiles([{name:"a",size:1024**4+1}],1024**4+1));
+});

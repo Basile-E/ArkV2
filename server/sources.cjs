@@ -1,5 +1,6 @@
 "use strict";
 const { createHash } = require("node:crypto");
+const {btih}=require("./magnet.cjs");
 const hash = (s) => createHash("sha256").update(s).digest("hex").slice(0, 32);
 const clean = (s, n = 100) =>
   typeof s === "string" ? s.trim().slice(0, n) : "";
@@ -170,6 +171,7 @@ function createSources({
       if (!title) { skipped++; continue; }
       const rawLinks=[row.source?.url,row.magnet,row.magnetUri,row.torrentUrl,row.uri,row.url,row.downloadUrl,row.download_url,...(Array.isArray(row.uris)?row.uris:[row.uris]),...Object.values(row.download_links||{}).flat()];
       const links=rawLinks.map(x=>typeof x==="string"?x:x?.url??x?.href??x?.uri).filter(x=>typeof x==="string"&&x.length<=8192).map(x=>x.trim()).slice(0,100);
+      const magnet=links.map(btih).find(Boolean);
       const rawBytes=row.source?.bytes??row.bytes??row.sizeBytes??row.fileSizeBytes;
       const bytes=rawBytes==null||rawBytes===""?null:typeof rawBytes==="number"?rawBytes:typeof rawBytes==="string"&&/^\d+$/.test(rawBytes)?Number(rawBytes):NaN;
       const rawSha=row.source?.sha256??row.sha256??row.checksum?.sha256??row.hashes?.sha256;
@@ -207,7 +209,7 @@ function createSources({
       else if(seenPackage)reason="unsupported_unsigned_format";
       else if(seenAllowed)reason="unsupported_file";
       else if(seenHttps)reason="origin_not_allowed";
-      if(!candidate && links.some(link=>/^magnet:\?[^\s]*xt=urn:bt(?:ih|mh):/i.test(link)||/^https:\/\/[^\s]+\.torrent(?:[?#]|$)/i.test(link)) && !seenPackage)
+      if(!candidate && (magnet || links.some(link=>/^magnet:\?[^\s]*xt=urn:bt(?:ih|mh):/i.test(link)||/^https:\/\/[^\s]+\.torrent(?:[?#]|$)/i.test(link))) && !seenPackage)
         reason="torrent_import_required";
       const source=candidate?.sha256?{url:candidate.url,bytes:candidate.bytes,sha256:candidate.sha256}:null;
       const file=source?candidate.file:"";
@@ -230,6 +232,7 @@ function createSources({
         source,
         unavailableReason: source ? null : reason,
         candidate, diagnosticHost,
+        magnet:!candidate&&magnet&&!badSize&&!badHash?{btih:magnet,expectedBytes:bytes,sha256:sha}:null,
         igdbId: Number.isSafeInteger(igdbId) && igdbId > 0 ? igdbId : null,
         ...(typeof row.gogId==="string"&&/^[1-9]\d{0,19}$/.test(row.gogId)?{gogId:row.gogId}:{}),
         ...(Number.isInteger(row.year)&&row.year>=1950&&row.year<=2100?{year:row.year}:{}),
@@ -295,7 +298,12 @@ function createSources({
   }
   // Only an active link between a subscribed index and an independently
   // allowed HTTPS archive qualifies. Never persist this as a manual grant.
-  function linkedArchive(row){
+  function linkedArchive(row,qbit=false){
+    if(row.trustedIndex&&row.magnet&&!row.source&&qbit){
+      const fingerprint=hash(JSON.stringify(row.magnet));
+      return {...row,file:"ark-"+fingerprint+".tar.gz",source:{...row.magnet,bytes:null,approval:fingerprint},
+        unavailableReason:null,download:{reason:null,automatic:true,protocol:"magnet",canApprove:false}};
+    }
     const c=row.candidate;
     if(!row.trustedIndex||!row.download?.canApprove||row.download.approved||
        !c||!allowed(c.url)||!/[.](zip|rar|7z|tar[.]gz|tgz)$/i.test(c.file))return row;
@@ -536,7 +544,7 @@ function createSources({
   }
   // Old snapshots discarded the original links. Re-read only affected subscriptions.
   const stale = [...cache].filter(([,s])=>s.games.some(g=>!g.source&&!g.candidate&&
-    (!g.unavailableReason||["resync_required","no_authorized_archive"].includes(g.unavailableReason))));
+    ((g.unavailableReason==="torrent_import_required"&&g.magnet===undefined)||!g.unavailableReason||["resync_required","no_authorized_archive"].includes(g.unavailableReason))));
   async function repair(){
     for(const [url,original] of stale){
       if(signal.aborted||busy())return;

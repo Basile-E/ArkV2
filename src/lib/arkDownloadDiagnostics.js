@@ -9,7 +9,7 @@ const reasons = {
   unsupported_unsigned_format: "Format non pris en charge sans SHA-256.",
   invalid_size: "Taille de l’archive invalide ou supérieure à la limite du serveur.",
   invalid_filename: "Nom du fichier d’archive invalide.",
-  torrent_import_required:"Lien BitTorrent détecté. L’administrateur doit importer et vérifier l’archive dans Transferts sur le serveur avant le téléchargement client.",no_authorized_archive: "Aucune archive autorisée pour cette référence. Le serveur ne précise pas le motif.",
+  torrent_import_required:"Il faut une association active, un magnet BitTorrent v1 et qBittorrent 5 configuré sur le serveur.",no_authorized_archive: "Aucune archive autorisée pour cette référence. Le serveur ne précise pas le motif.",
   resync_required: "Diagnostic absent pour cette référence. Vérifie les liens dans le Linker.",
   local_integrity_mismatch: "Le fichier local ne correspond plus à ses métadonnées de vérification.",
   linked_no_active_reference: "La fiche IGDB existe, mais aucune référence active n’est associée.",

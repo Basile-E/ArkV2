@@ -145,3 +145,63 @@ test("subscribed library index can supply linked archives only from allowed file
   assert.equal(sources.linkedArchive(other).download.reason,"origin_not_allowed");
   assert.equal(sources.linkedArchive(magnet).download.reason,"torrent_import_required");
 });
+
+test("linked Hydra magnet -> local qBittorrent -> automatic client transfer and cache",async t=>{
+  const root=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),"ark-magnet-")));
+  const env={ARKV2_QBIT_PORT:"8899",ARKV2_QBIT_USERNAME:"fixture",ARKV2_QBIT_PASSWORD:"test"};
+  const previous={...process.env};Object.assign(process.env,env);
+  t.after(()=>{for(const key of Object.keys(env)){if(previous[key]===undefined)delete process.env[key];else process.env[key]=previous[key];}});
+  const host="https://feed.invalid",admin="test-admin-token-for-archive-approval",guest="guest-"+"b".repeat(64);
+  const hash="a".repeat(40),payload=Buffer.from("Synthetic game for distribution");
+  let info,adds=0,deleted=false;
+  const server=createServer({dataDir:path.join(root,"data"),publicDir:path.join(root,"public"),gamesDir:path.join(root,"games"),
+    adminToken:admin,importOrigins:[host],fetchImpl:async(url,opt)=>{
+      if(url===host+"/index")return Response.json({name:"Hydra fixture",downloads:[{title:"Public demo",uris:["magnet:?xt=urn:btih:"+hash+"&ws=http://localhost/private"]}]});
+      assert(url.startsWith("http://127.0.0.1:8899/api/v2/"));
+      const route=new URL(url).pathname.split("/api/v2/")[1];
+      if(route==="auth/login")return new Response("Ok.",{headers:{"set-cookie":"SID=demo; HttpOnly"}});
+      if(route==="auth/logout")return new Response("");
+      if(route==="torrents/info")return Response.json(info?[info]:[]);
+      if(route==="torrents/add"){
+        adds++;assert.equal(opt.body.get("urls"),"magnet:?xt=urn:btih:"+hash);
+        info={hash,tags:opt.body.get("tags"),save_path:opt.body.get("savepath"),state:"stoppedDL",progress:0,total_size:payload.length,amount_left:payload.length};
+        return new Response("Ok.");
+      }
+      if(route==="torrents/start"){
+        fs.mkdirSync(path.join(info.save_path,"demo"));
+        fs.writeFileSync(path.join(info.save_path,"demo","hello.txt"),payload);
+        fs.writeFileSync(path.join(info.save_path,"demo","empty.dat"),"");
+        info={...info,state:"uploading",progress:1,amount_left:0};return new Response("");
+      }
+      if(route==="torrents/files")return Response.json([{name:"demo/hello.txt",size:payload.length,progress:info.progress},{name:"demo/empty.dat",size:0,progress:1}]);
+      if(route==="torrents/stop")return new Response("");
+      if(route==="torrents/delete"){deleted=true;info=null;return new Response("");}
+      throw Error(route);
+    }});
+  await new Promise(r=>server.listen(0,"127.0.0.1",r));
+  t.after(async()=>{server.closeAllConnections();await new Promise(r=>server.close(r));fs.rmSync(root,{recursive:true,force:true});});
+  const origin="http://127.0.0.1:"+server.address().port;
+  async function post(route,data,token=admin){
+    const res=await fetch(origin+"/ark/v1/"+route,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(data)});
+    const json=await res.json();assert(res.ok,JSON.stringify(json));return json;
+  }
+  await post("admin/sources",{op:"sync",url:host+"/index"});
+  await post("admin/sources",{op:"linkerImport",games:[{id:654,title:"Public demo"}]});
+  const resolve=()=>post("games/resolve",{title:"Public demo",igdbId:654},guest);
+  const result=await resolve();assert.equal(result.game?.state,"onDemand",JSON.stringify(result));
+  assert(!JSON.stringify(result).includes(hash));assert.equal(adds,0);
+  const manager=createTransferManager({origin,pollMs:25});
+  const dir=path.join(root,"client");fs.mkdirSync(dir);
+  const transfer=await manager.add(result.game.id,guest,dir);
+  let current;
+  for(let i=0;i<350;i++){
+    current=manager.list(guest).find(x=>x.id===transfer.id);
+    if(["complete","failed"].includes(current.state))break;
+    await wait(25);
+  }
+  assert.equal(current.state,"complete",JSON.stringify(current));
+  const file=manager.completedPath(transfer.id,guest);
+  const tar=require("node:zlib").gunzipSync(fs.readFileSync(file));
+  assert(tar.includes(payload));assert(tar.includes(Buffer.from("demo/empty.dat")));
+  assert.equal((await resolve()).game.state,"available");assert.equal(adds,1);assert(deleted);
+});
