@@ -95,6 +95,48 @@ test("Directory, Hydra and Ascendara snapshots, verified server download and off
   await assert.rejects(call({ op: "sync", url: dir[1].url }), { status: 400 });
   await call({ op: "sync", url });
   await call({ op: "sync", url: origin + "/asc" });
+  const lookup = (title, steamAppId) =>
+    call({title, steamAppId}, "/ark/v1/games/resolve");
+  const original = docs["/hydra"];
+  docs["/hydra"] = {
+    name: "Games",
+    downloads: [
+      {...original.downloads[0], title:"Schedule 1 v0.4.8f10 [Portable]"},
+      {title:"Schedule II",uris:["magnet:?xt=test"]},
+      {...original.downloads[0], title:"L’Étoile™ II - Deluxe Edition (v1.2.3 + 3 DLCs) [MULTi12] [FitGirl Repack]"},
+      {title:"Orbit.Build.12973-TENOKE",uris:["magnet:?xt=test"]},
+      {title:"Another title", steam_appid: 456, uris:["magnet:?xt=test"]},
+      {title:"Orbit 2", steamAppId: 789, uris:["magnet:?xt=test"]},
+    ],
+  };
+  await call({op:"sync", url});
+  const schedule = await lookup("Schedule I",3164500);
+  assert.equal(schedule.game?.title,"Schedule 1 v0.4.8f10 [Portable]");
+  assert.equal((await lookup("Schedule I")).game.id,schedule.game.id);
+  assert.equal((await lookup("Schedule 1")).game.id,schedule.game.id);
+  assert.equal((await lookup("Schedule I (0.4.8f10)")).game.id,schedule.game.id);
+  assert.equal((await lookup("Schedule I v0.4.8f10 + Online")).game.id,schedule.game.id);
+  assert.equal((await lookup("Schedule I (Early Access)")).game.id,schedule.game.id);
+  assert.equal((await lookup("Schedule 2")).reason,"unsupported");
+  assert.equal((await lookup("Schedule")).reason,"not_found");
+  const search = {op:"search",title:"Schedule I",steamAppId:3164500};
+  await assert.rejects(call(search,undefined,"bad"),{status:401});
+  const result = await call(search);
+  assert.equal(result.results[0].status,"ready");
+  assert.equal(result.results[1].status,"related");
+  assert(!JSON.stringify(result).includes(origin));
+  assert.equal((await call({op:"search",title:"Schedule 2"})).results[0].status,"unsupported");
+  const found = await lookup("L'Etoile 2");
+  assert.equal(found.game?.state, "onDemand");
+  assert.equal(found.game.indexName, "Games");
+  assert.equal((await lookup("L'Etoile 3")).reason, "not_found");
+  assert.equal((await lookup("Orbit")).reason, "unsupported");
+  assert.equal((await lookup("Orbit 2", 999)).reason, "not_found");
+  assert.equal((await lookup("Orbit 2 DLC")).reason, "not_found");
+  assert.equal((await lookup("Localized name",456)).reason, "unsupported");
+  assert.equal((await lookup("Orbit 2",789)).reason, "unsupported");
+  docs["/hydra"] = original;
+  await call({op:"sync",url});
   docs["/hydra"] = { games: [] };
   await assert.rejects(call({ op: "sync", url }), { status: 400 });
   const list = async () => (await call(null, "/ark/v1/catalog")).games;

@@ -138,9 +138,30 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
   });
   // Persist the identity of imported archives independently of subscriptions.
   db.exec("CREATE TABLE IF NOT EXISTS imported_packages(file TEXT PRIMARY KEY, metadata TEXT NOT NULL)");
-  const titleKey = title => String(title||"").normalize("NFKC").toLowerCase()
-    .replace(/\s*(?:\[(?:v?\d|build\s|repack|multi\d)[^\]]*\]|\((?:v\d|build\s)[^)]*\))\s*$/gi,"")
-    .replace(/[™®©]/g,"").replace(/[^\p{L}\p{N}]+/gu," ").trim();
+  // Match known release metadata only. Keep sequel numbers, years and DLC names.
+  const roman = new Map("i ii iii iv v vi vii viii ix x xi xii xiii xiv xv xvi xvii xviii xix xx".split(" ").map((n,i)=>[n,String(i+1)]));
+  const plainTitle = title => String(title || "").replace(/[™®©]/gu,"")
+    .normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/gu,"")
+    .replace(/['’]/gu,"").replace(/&/gu," and ");
+  const words = text => text.replace(/[^\p{L}\p{N}]+/gu," ").trim();
+  function titleKey(title) {
+    let value = plainTitle(title).trim();
+    const original = words(value);
+    value = value.replace(/^\[(?:fitgirl|dodi|repack|multi\d+)[^\]]*\]\s*/u,"");
+    let previous;
+    do {
+      previous = value;
+      value = value
+        .replace(/\s*(?:\[(?:\d+\.\d+|v\.?\s*\d|build\s*\d|multi\d|repack|fitgirl|dodi|steamrip|gog|early access|portable|dlcs?\b|\d+\s*dlc)[^\]]*\]|\((?:\d+\.\d+|v\.?\s*\d|build\s*\d|multi\d|repack|fitgirl|dodi|gog|early access|portable|dlcs?\b|\d+\s*dlc)[^)]*\))$/u,"")
+        .replace(/[-–—](?:tenoke|rune|codex|skidrow|flt|plaza|razor1911|goldberg|p2p)$/u,"")
+        .replace(/\s+\+\s*(?:all\s+|\d+\s*)?(?:dlcs?|extras|bonus content|soundtrack|online(?: fix)?|multiplayer)\b[^)\]]*$/u,"")
+        .replace(/[\s._–—-]+(?:(?:build|patch|version|update|hotfix)[ ._#:-]*\d+|v[ .]*\d+|\d+\.\d+)(?:[._-]\d+)*(?:[a-z]\d*)?(?:[ ._-]+(?:beta|alpha|early access))?$/u,"")
+        .replace(/[\s._–—:-]+(?:(?:digital[ ._]+)?(?:deluxe|ultimate|standard|gold|complete|goty|game of the year)[ ._]+edition|multi\d+|early[ ._]+access|(?:fitgirl|dodi)[ ._-]+repack)$/u,"")
+        .replace(/[\s:–—-]+$/u,"");
+    } while (previous !== value);
+    const key = words(value) || original;
+    return key.replace(/ ([ivx]+)$/u,(suffix,n)=>roman.has(n)?" "+roman.get(n):suffix);
+  }
   let snapshot, remoteIds, remoteFiles, remoteTitles, remoteSteam, summary;
   function refreshSources(){
     const indexed=sources.entries();
@@ -497,13 +518,17 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     }
     if(route==="/ark/v1/games/resolve"&&method==="POST"){
       const input=await body(req,2048);
-      const key=titleKey(String(input?.title||"").slice(0,200));
+      const title=String(input?.title||"").slice(0,200);
+      const key=titleKey(title);
       const steam=validAppId(input?.steamAppId)?Number(input.steamAppId):null;
       if(!key&&!steam)throw fail(400,"Titre ou identifiant Steam requis.");
       await ensureScan();
       const local=entries({limit:Infinity});
       const match=g=>steam&&g.steamAppId?steam===Number(g.steamAppId):!!key&&titleKey(g.title)===key;
-      const candidates=[...local.filter(match),...(remoteSteam.get(steam)||[]),...(remoteTitles.get(key)||[]).filter(match)];
+      const candidates=[...new Set([...local.filter(match),...(remoteSteam.get(steam)||[]),...(remoteTitles.get(key)||[]).filter(match)])];
+      const exact=words(plainTitle(title));
+      const rank=g=>(steam && steam===g.steamAppId ? 2 : 0)+(words(plainTitle(g.title))===exact ? 1 : 0);
+      candidates.sort((a,b)=>rank(b)-rank(a));
       const ready=candidates.find(g=>present(g).state==="available");
       const choice=ready||candidates.find(g=>g.source&&present(g).state==="onDemand");
       json(res,200,{game:choice?present(choice):null,reason:choice?null:candidates.length?"unsupported":"not_found"});
@@ -591,6 +616,14 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     if (route === "/ark/v1/admin/sources" && method === "POST") {
       requireAdmin(req);
       const data=await body(req,8192);
+      if(data?.op==="search"){
+        const title=String(data.title||"").trim().slice(0,200);
+        const key=titleKey(title);
+        if(!key)throw fail(400,"Saisis un titre de jeu.");
+        const steam=validAppId(data.steamAppId)?Number(data.steamAppId):null;
+        json(res,200,sources.search(title,key,steam,titleKey));
+        return true;
+      }
       json(res,200,await sources.action(data||{}));
       return true;
     }
