@@ -456,7 +456,7 @@ async function loadReview(offset){
     for(const item of r.items){
       const line=document.createElement("p");line.textContent=item.title+" · "+item.ref.slice(0,8)+" · "+(item.status==="ambiguous"?"Ambiguë":"Sans résultat")+" ";
       const select=document.createElement("select");select.setAttribute("aria-label","Choisir une fiche IGDB");select.add(new Option("Sélectionner un jeu",""));
-      for(const c of item.candidates)select.add(new Option(c.title+" · "+c.id+(Number.isFinite(c.score)?" · "+c.score+"/100":""),c.id));
+      for(const c of item.candidates)select.add(new Option(c.title+" · "+(c.releaseDate?new Date(c.releaseDate*1000).toLocaleDateString("fr-FR",{timeZone:"UTC"}):"date inconnue")+" · "+c.id+(Number.isFinite(c.score)?" · "+c.score+"/100":""),c.id));
       const button=document.createElement("button");button.textContent="Confirmer";button.disabled=true;select.onchange=()=>button.disabled=!select.value;
       button.onclick=async()=>{button.disabled=true;try{await sourceApi("linkerLink",{ref:item.ref,igdbId:Number(select.value)});await loadReview(reviewOffset);await refreshIndex();await loadLinked();}catch(e){label.textContent=e.message;button.disabled=false;}};
       if(item.candidates.length)line.append(select,button);

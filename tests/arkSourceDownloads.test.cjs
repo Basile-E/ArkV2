@@ -62,7 +62,18 @@ test("linked legal HTTPS archives: approval, missing metadata, real client trans
   assert.equal((await resolve("Other linked fixture")).game.state,"onDemand");
   assert.equal((await inspect("Fake archive",5))[0].download.approved,false);
   assert.equal((await resolve("Free demo",123)).game.state,"onDemand");
-  await stop();await start();assert.equal((await resolve("Free demo",123)).game.state,"onDemand");
+  await stop();
+  const db=new (require("node:sqlite").DatabaseSync)(path.join(config.dataDir,"arkv2.sqlite"));
+  const old=JSON.parse(db.prepare("SELECT snapshot FROM ark_sources").get().snapshot);
+  const stale=old.games.find(g=>g.title.includes("v1.2"));
+  delete stale.candidate;
+  stale.unavailableReason="no_authorized_archive";
+  db.prepare("UPDATE ark_sources SET snapshot=?").run(JSON.stringify(old));
+  db.close();
+  await start();
+  for(let i=0;i<100&&!(await resolve("Free demo",123)).game;i++)await wait(15);
+  assert.equal((await resolve("Free demo",123)).game.state,"onDemand");
+  assert.equal(requests.filter(u=>u.endsWith("/index")).length,2);
   async function jobFor(title,steam){
     const game=(await resolve(title,steam)).game;assert(game,title);
     const created=await call("/ark/v1/jobs",{gameId:game.id});assert.equal(created.status,201);
@@ -109,3 +120,28 @@ test("linked legal HTTPS archives: approval, missing metadata, real client trans
   assert(requests.every(x=>x.startsWith(upstream+"/")));
 });
 
+
+test("subscribed library index can supply linked archives only from allowed file origins",async t=>{
+  const db=new (require("node:sqlite").DatabaseSync)(":memory:");
+  const controller=new AbortController();
+  t.after(()=>{controller.abort();db.close();});
+  const host="https://files.invalid",url="https://index.invalid/index";
+  const config={db,signal:controller.signal,busy:()=>false,isPackage:require("../server/catalog.cjs").isPackage,
+    allowOrigins:new Set([host,new URL(url).origin]),fetchImpl:async()=>Response.json({name:"Fixtures",downloads:[
+      {title:"Linked demo",uris:[{uri:host+"/demo.zip"}]},
+      {title:"Other origin",uri:"https://other.invalid/demo.zip"},
+      {title:"Magnet demo",magnet:"magnet:?xt=urn:btih:"+"a".repeat(40)}
+    ]})};
+  const {createSources}=require("../server/sources.cjs");
+  await createSources(config).action({op:"sync",url});
+  const data=JSON.parse(db.prepare("SELECT snapshot FROM ark_sources").get().snapshot);
+  data.library=true;
+  db.prepare("UPDATE ark_sources SET snapshot=?").run(JSON.stringify(data));
+  config.allowOrigins.delete(new URL(url).origin);
+  const sources=createSources(config);
+  const [demo,other,magnet]=sources.references();
+  assert.equal(demo.source,null);
+  assert.equal(sources.linkedArchive(demo).source.url,host+"/demo.zip");
+  assert.equal(sources.linkedArchive(other).download.reason,"origin_not_allowed");
+  assert.equal(sources.linkedArchive(magnet).download.reason,"torrent_import_required");
+});

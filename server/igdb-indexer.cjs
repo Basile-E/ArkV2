@@ -137,7 +137,7 @@ function createIgdbIndexer({db,igdb,linker,getRefs,onChange,signal,interval=350,
       if(!result||result.status==="linked")continue;
       for(const ref of group.refs){if(protectedRefs.has(ref))continue;
         if(count++<skip)continue;
-        if(out.length<50)out.push({ref,title:group.row.title,status:result.status,candidates:result.candidates.map(id=>{const game=linker.game(id);return {id,title:game?.title||"IGDB "+id,...(game?linker.compare(group.row,game):{})};})});
+        if(out.length<50)out.push({ref,title:group.row.title,status:result.status,candidates:result.candidates.map(id=>{const game=linker.game(id);return {id,releaseDate:game?.releaseDate??null,title:game?.title||"IGDB "+id,...(game?linker.compare(group.row,game):{})};})});
       }
     }
     return {items:out,total:count,offset:skip};

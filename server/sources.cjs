@@ -168,8 +168,8 @@ function createSources({
     for (const row of rows) {
       const title = clean(row?.game || row?.title || row?.name, 200);
       if (!title) { skipped++; continue; }
-      const rawLinks=[row.source?.url,row.url,row.downloadUrl,row.download_url,...(Array.isArray(row.uris)?row.uris:[]),...Object.values(row.download_links||{}).flat()];
-      const links=rawLinks.map(x=>typeof x==="string"?x:x?.url??x?.href).filter(x=>typeof x==="string"&&x.length<=2048).slice(0,100);
+      const rawLinks=[row.source?.url,row.magnet,row.magnetUri,row.torrentUrl,row.uri,row.url,row.downloadUrl,row.download_url,...(Array.isArray(row.uris)?row.uris:[row.uris]),...Object.values(row.download_links||{}).flat()];
+      const links=rawLinks.map(x=>typeof x==="string"?x:x?.url??x?.href??x?.uri).filter(x=>typeof x==="string"&&x.length<=8192).map(x=>x.trim()).slice(0,100);
       const rawBytes=row.source?.bytes??row.bytes??row.sizeBytes??row.fileSizeBytes;
       const bytes=rawBytes==null||rawBytes===""?null:typeof rawBytes==="number"?rawBytes:typeof rawBytes==="string"&&/^\d+$/.test(rawBytes)?Number(rawBytes):NaN;
       const rawSha=row.source?.sha256??row.sha256??row.checksum?.sha256??row.hashes?.sha256;
@@ -281,18 +281,19 @@ function createSources({
       return {...g,source,file:source?c.file:"",unavailableReason:reason,download:{reason,host:g.diagnosticHost||null,bytes:c.bytes,hashProvided:!!c.sha256,approved:!c.sha256&&approved,canApprove:authorized&&!c.sha256,fingerprint:authorized&&!c.sha256?c.fingerprint:null}};
     }
     const source=allowed(g.source?.url)?g.source:null;
-    const reason=source?null:g.source?"origin_not_allowed":g.unavailableReason||"resync_required";
+    const reason=source?null:g.source?"origin_not_allowed":
+      g.unavailableReason==="no_authorized_archive"?"resync_required":g.unavailableReason||"resync_required";
     return {...g,source,file:source?g.file:"",unavailableReason:reason,download:{reason,host:g.diagnosticHost||null,bytes:source?.bytes??null,hashProvided:!!source?.sha256,approved:false,canApprove:false}};
   }
   function references() {
     const out=[];
     for(const [url,s] of cache){
       if(!allowed(url)&&!s.library)continue;
-      for(const g of s.games){const ref=referenceId(url,g);out.push({...effective(g,ref),trustedIndex:!!allowed(url),ref,indexName:s.meta.name,sourceId:hash(url)});}
+      for(const g of s.games){const ref=referenceId(url,g);out.push({...effective(g,ref),trustedIndex:!!allowed(url)||s.library===true,ref,indexName:s.meta.name,sourceId:hash(url)});}
     }
     return out;
   }
-  // Only an active link between an explicitly allowed index and an independently
+  // Only an active link between a subscribed index and an independently
   // allowed HTTPS archive qualifies. Never persist this as a manual grant.
   function linkedArchive(row){
     const c=row.candidate;
@@ -533,6 +534,17 @@ function createSources({
       pending.delete(url);
     }
   }
+  // Old snapshots discarded the original links. Re-read only affected subscriptions.
+  const stale = [...cache].filter(([,s])=>s.games.some(g=>!g.source&&!g.candidate&&
+    (!g.unavailableReason||["resync_required","no_authorized_archive"].includes(g.unavailableReason))));
+  async function repair(){
+    for(const [url,original] of stale){
+      if(signal.aborted||busy())return;
+      if(cache.get(url)!==original||(!allowed(url)&&!original.library))continue;
+      await action({op:"sync",url}).catch(()=>{});
+    }
+  }
+  if(stale.length)queueMicrotask(repair);
   const timer = setInterval(async () => {
     for (const [url, s] of cache) {
       if (signal.aborted || busy()) return;
