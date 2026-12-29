@@ -5,12 +5,34 @@ const {pipeline}=require("node:stream/promises");
 const {Transform}=require("node:stream");
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const MAX=1024**4;
-function createTorrentManager({db,root,isPackage,remember,canPublish=()=>true,env=process.env,fetchImpl=globalThis.fetch}){
+function createTorrentManager({db,root,isPackage,remember,signal,canPublish=()=>true,env=process.env,fetchImpl=globalThis.fetch}){
   const port=Number(env.ARKV2_QBIT_PORT||0), username=env.ARKV2_QBIT_USERNAME, password=env.ARKV2_QBIT_PASSWORD;
   const enabled=Number.isInteger(port)&&port>0&&port<=65535&&!!username&&!!password;
   const base="http://127.0.0.1:"+port, staging=path.join(root,".ark-torrents");
   db.exec("CREATE TABLE IF NOT EXISTS ark_torrents(id TEXT PRIMARY KEY,title TEXT NOT NULL,file TEXT NOT NULL,bytes INTEGER NOT NULL,sha TEXT NOT NULL,state TEXT NOT NULL)");
   let busy=false;
+  // Only new jobs expressly submitted by the operator are eligible.
+  db.exec("CREATE TABLE IF NOT EXISTS ark_auto_verified(id TEXT PRIMARY KEY)");
+  async function advance(){
+    if(busy||signal?.aborted)return;
+    const pending=db.prepare("SELECT t.id FROM ark_torrents t JOIN ark_auto_verified a ON a.id=t.id WHERE t.state='queued' AND t.bytes>0 AND length(t.sha)=64 LIMIT 10").all();
+    if(!pending.length)return;
+    const {jobs}=await act({op:"list"});
+    for(const {id} of pending){
+      if(signal?.aborted||busy)return;
+      const job=jobs.find(j=>j.id===id);
+      if(job?.progress!==1||job.state==="size_mismatch")continue;
+      try{await act({op:"publish",id});}
+      catch(e){
+        if(!signal?.aborted&&e.status===409)db.prepare("DELETE FROM ark_auto_verified WHERE id=?").run(id);
+      }
+    }
+  }
+  if(enabled&&signal){
+    const timer=setInterval(()=>advance().catch(()=>{}),5000);
+    timer.unref();
+    signal.addEventListener("abort",()=>clearInterval(timer),{once:true});
+  }
   async function api(endpoint,form,cookie){
     const headers={Referer:base+"/",Origin:base,...(cookie?{Cookie:cookie}:{})};
     let response;
@@ -104,9 +126,10 @@ function createTorrentManager({db,root,isPackage,remember,canPublish=()=>true,en
         if(path.relative(staging,fs.realpathSync(staging))!==""||fs.lstatSync(staging).isSymbolicLink())throw fail(409,"Dossier de torrent non sûr.");
         fs.mkdirSync(path.join(staging,id),{mode:0o700});const dir=dirFor(id);
         db.prepare("INSERT INTO ark_torrents VALUES(?,?,?,?,?,?)").run(id,title,file,bytes,sha,"queued");
-        form.set("savepath",dir);form.set("tags","ark-"+id);form.set("autoTMM","false");form.set("contentLayout","NoSubfolder");form.set("stopped","true");
+        form.set("savepath",dir);form.set("tags","ark-"+id);form.set("autoTMM","false");form.set("contentLayout","NoSubfolder");form.set("stopped",data.autoVerified===true?"false":"true");
         try{const r=await api("torrents/add",form,cookie);if((await r.text()).trim()!=="Ok.")throw fail(502,"Torrent refusé ou en double.");}
         catch(e){db.prepare("UPDATE ark_torrents SET state='failed' WHERE id=?").run(id);throw e;}
+        if(data.autoVerified===true&&!signal?.aborted)db.prepare("INSERT INTO ark_auto_verified VALUES(?)").run(id);
         return {id};
       }
       const row=db.prepare("SELECT * FROM ark_torrents WHERE id=?").get(String(data.id||""));
@@ -132,6 +155,7 @@ function createTorrentManager({db,root,isPackage,remember,canPublish=()=>true,en
         const hash=crypto.createHash("sha256");let bytes=0;
         await pipeline(handle.createReadStream({autoClose:false}),new Transform({transform(chunk,_,cb){bytes+=chunk.length;if(bytes>row.bytes)return cb(fail(409,"Taille dépassée."));hash.update(chunk);cb(null,chunk);}}),fs.createWriteStream(temp,{flags:"wx",mode:0o640}));
         if(bytes!==row.bytes||hash.digest("hex")!==row.sha)throw fail(409,"SHA-256 ou taille non conforme.");
+        signal?.throwIfAborted();
         if(!canPublish(row.file))throw fail(409,"Nom réservé par le catalogue.");
         fs.linkSync(temp,target);linked=true;
         const stat=fs.statSync(target);
@@ -142,6 +166,6 @@ function createTorrentManager({db,root,isPackage,remember,canPublish=()=>true,en
       return {ok:true};
     }finally{busy=false;}
   }
-  return {act,health};
+  return {act,health,advance};
 }
 module.exports={createTorrentManager};

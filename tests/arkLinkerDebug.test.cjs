@@ -44,6 +44,11 @@ test("game-centric diagnostic scans every active reference, paginates, applies e
   assert(!JSON.stringify(sourceList).includes(origin));
   assert(!JSON.stringify(list).includes(origin));
   await assert.rejects(call({op:"igdbLinked"},"wrong"),{status:401});
+  let resolved;
+  await catalog.handle({req:{method:"POST",headers:{}},route:"/ark/v1/games/resolve",body:async()=>({title:"Schedule I",igdbId:100}),json:(_,__,obj)=>resolved=obj});
+  assert.deepEqual(resolved.providers.map(p=>p.name),["Source 0","Source 1"]);
+  assert.equal(resolved.providers.flatMap(p=>p.files).length,55);
+  assert(!JSON.stringify(resolved.providers).includes(origin));
   const linked=run.items[0].ref;
   await debug("unlink",{ref:linked,expectedId:100});
   assert.equal((await debug()).linked,54);assert.equal((await call({op:"igdbLinked"})).totalReferences,54);

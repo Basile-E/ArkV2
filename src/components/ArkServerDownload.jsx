@@ -32,7 +32,7 @@ export default function ArkServerDownload({ game }) {
   }, [resolve, token]);
   const id = match?.game?.id;
   const local = match?.game?.state === "available";
-  async function start() {
+  async function start(fileId) {
     const current = generation.current;
     setBusy(true); setError("");
     try {
@@ -40,9 +40,12 @@ export default function ArkServerDownload({ game }) {
       if (current !== generation.current) return;
       setMatch(result);
       if (!result.game) return;
+      if(fileId&&!result.providers?.some(p=>p.files.some(f=>f.id===fileId&&["available","onDemand"].includes(f.state)))){
+        setError("Cette source n’est plus disponible.");return;
+      }
       // The native transfer manager imports an eligible remote archive, waits
       // for verification, then transfers it to the selected client directory.
-      const item = await window.electron.arkCatalog.start(result.game.id, token);
+      const item = await window.electron.arkCatalog.start(fileId||result.game.id, token);
       if (current === generation.current && item) setTransfer(item);
     } catch (e) {
       if (current === generation.current) setError(e.message);
@@ -88,8 +91,19 @@ export default function ArkServerDownload({ game }) {
           : match?.game ? "Archive distante autorisée · " + (match.game.indexName || "Import configuré")
           : match?.linked ? "Association IGDB trouvée · téléchargement indisponible" : "Absent du catalogue local"}
       </p>
+      {match?.providers?.length>0 && <div className="space-y-2">
+        <h3 className="text-sm font-semibold">Sources associées ({match.providers.length})</h3>
+        {match.providers.map(p=><details key={p.id} className="rounded-lg border p-3">
+          <summary className="cursor-pointer text-sm">{p.name} · {p.files.filter(f=>f.state!=="missing").length}/{p.files.length} disponibles</summary>
+          {p.files.map(f=><div key={f.id} className="mt-2 flex items-center justify-between gap-2 text-sm">
+            <span className="break-all">{f.title}</span>
+            {f.state==="missing"?<span className="text-muted-foreground">{describeResolution({details:[f.reason]})}</span>:
+              <Button size="sm" disabled={busy||checking||sending} onClick={()=>start(f.id)}>Télécharger</Button>}
+          </div>)}
+        </details>)}
+      </div>}
       {sending && <progress className="w-full" value={transfer.total ? transfer.bytes : undefined} max={transfer.total || 1} />}
-      <Button className="w-full gap-2" disabled={busy || checking || sending} onClick={start}>
+      <Button className="w-full gap-2" disabled={busy || checking || sending} onClick={()=>start()}>
         <Download size={16} />
         {preparing ? "Préparation…" : sending ? "Transfert en cours…" : match?.game ? "Télécharger sur cet appareil" : "Revérifier la disponibilité"}
       </Button>
@@ -100,3 +114,4 @@ export default function ArkServerDownload({ game }) {
     </section>
   );
 }
+

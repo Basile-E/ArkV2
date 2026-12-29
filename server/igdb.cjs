@@ -61,7 +61,7 @@ function createIgdb({db,fetchImpl=globalThis.fetch,signal}){
   const disconnect=()=>exclusive(async()=>{db.exec("DELETE FROM igdb_credentials");token=null;return status();});
   const search=title=>queryGames(title);
   const searchPage=(title,offset=0)=>queryGames(title,null,offset);
-  const lookup=(row,title)=>queryGames(title,Number(row.igdbId));
+  const lookup=(row,title)=>queryGames(title,Number(row.igdbId),0);
   return {status,save,search,searchPage,lookup,clear,disconnect};
 }
 module.exports={createIgdb};

@@ -10,7 +10,7 @@ function createIgdbIndexer({db,igdb,linker,getRefs,onChange,signal,interval=350,
   const results=new Map(db.prepare("SELECT * FROM igdb_index_results").all().map(r=>[r.key,{status:r.status,id:r.game_id,candidates:JSON.parse(r.candidates),updated:r.updated}]));
   const keyOf=row=>{
     const parsed=parseTitle(row.title);
-    const key=[parsed.key,validId(row.igdbId),validId(row.steamAppId)];
+    const key=["identity-v2",parsed.kind,parsed.key,validId(row.igdbId),validId(row.steamAppId)];
     if(row.gogId||row.year||parsed.year||row.platformId)key.push(row.gogId||null,row.year||parsed.year||null,row.platformId||null);
     return createHash("sha256").update(JSON.stringify(key)).digest("hex");
   };
@@ -73,9 +73,22 @@ function createIgdbIndexer({db,igdb,linker,getRefs,onChange,signal,interval=350,
     if(!group)return;
     const generation=epoch;running=true;currentTitle=group.row.title;
     try{
-      const data=await igdb.lookup(group.row,parseTitle(group.row.title).title||group.row.title);
-      if(closed||signal.aborted||generation!==epoch)return;
-      const decision=choose(group.row,data.games);
+      const parsed=parseTitle(group.row.title);
+      const queries=[parsed.title||group.row.title];
+      if(!group.row.igdbId){
+        if(parsed.key!==parsed.title.toLowerCase())queries.push(parsed.key);
+        const base=parsed.title.split(/\s*[:–—]\s*|\s+-\s+/)[0].trim();
+        if(base.length>=4&&base!==parsed.title)queries.push(base);
+      }
+      const games=[];
+      let decision;
+      for(const query of new Set(queries)){
+        const data=await igdb.lookup(group.row,query);
+        if(closed||signal.aborted||generation!==epoch)return;
+        games.push(...data.games);
+        decision=choose(group.row,games);
+        if(decision.status==="linked")break;
+      }
       if(decision.games.length)linker.importGames(decision.games);
       if(decision.status==="linked"&&linker.match(group.row)?.id!==decision.id){
         decision.status="ambiguous";decision.id=null;
@@ -148,3 +161,4 @@ function createIgdbIndexer({db,igdb,linker,getRefs,onChange,signal,interval=350,
   return {status,start,pause,retry,reset,wake:()=>{cursor=0;},review,outcome,exportResults,importResults,tick,close};
 }
 module.exports={createIgdbIndexer};
+

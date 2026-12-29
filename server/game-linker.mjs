@@ -53,14 +53,24 @@ const EXTRA = /(?:^|[\s:–—,-])(?:demo|playtest|soundtrack|artbook|dlc|expans
 const DISTINCT = /\b(?:remake|remaster(?:ed)?|definitive edition|enhanced edition|director'?s cut)\b/i;
 
 export function cleanSearchTitle(title        )         {
-  const cleaned = title.replace(/[\s._-]+(?:vrackfix|crackfix|crack[ ._-]+fix)(?:-[a-z0-9]+)?(?:\.(?:zip|rar|7z))?$/i, "");
+  let cleaned=title.trim().slice(0,500).replace(/\.(?:zip|7z|rar|iso|torrent|tar\.gz)$/i,"");
+  // Peel only known trailing release markers. Preserve real subtitles, years and editions.
+  for(let i=0;i<12;i++){
+    const next=cleaned
+      .replace(/-EMPRESS$/i,"")
+      .replace(/(?:[\s._-]+|\s*\[)(?:repack|multi[0-9]{1,2}|win(?:32|64)|x(?:64|86)|proper|crack[ ._-]*fix|vrackfix|hotfix[ ._-]*\d+|build[ ._-]*\d+|v\d+(?:[._]\d+)+)(?:\])?$/i,"")
+      .replace(/\s*\((?:multi\d+|repack|x64|win64)\)$/i,"")
+      .replace(/[\s._-]+(?:vrackfix|crack[ ._-]*fix)-[a-z0-9]+$/i,"").trim();
+    if(!next||next===cleaned)break;
+    cleaned=next;
+  }
   return (cleaned || title).replace(/(?<!\d)\.|\.(?!\d)|_/g, " ").replace(/\s+/g," ").trim();
 }
 
 export function parseTitle(raw         )              {
   let title = typeof raw === "string" ? raw.trim().slice(0, 500) : "";
   const original = title;
-  title = cleanSearchTitle(title);
+  title = title.replace(/\.(?:zip|rar|7z|iso|torrent)$/i,"");
   let year                = null, version                = null, edition                = null;
   // Only strip recognized trailing metadata. Unknown subtitles and bracketed
   // text are identity evidence, not noise.
@@ -81,6 +91,7 @@ export function parseTitle(raw         )              {
     // IGDB product; the stripped form is only used to suggest a candidate.
     const editionMatch = title.match(EDITION);
     if (editionMatch) edition ??= editionMatch[1];
+    if(before===title)title=cleanSearchTitle(title);
     if (before === title) break;
   }
   title = title.trim() || original;

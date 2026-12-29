@@ -15,6 +15,9 @@ test("linked legal HTTPS archives: approval, missing metadata, real client trans
     {title:"Free demo v1.2",uris:[upstream+"/demo-"+version+".zip"]},
     {title:"Original.Fixture.Identifier",uris:[upstream+"/manual.zip"],sha256:sha},
     {title:"Torrent fixture",uris:["magnet:?xt=urn:btih:"+"a".repeat(40)]},
+    {title:"Opaque payload",uris:[upstream+"/blob"],bytes:bytes.length,sha256:sha},
+    {title:"Opaque missing hash",uris:[upstream+"/opaque.bin"],bytes:bytes.length},
+    {title:"Opaque wrong hash",uris:[upstream+"/other.bin"],bytes:bytes.length,sha256:"e".repeat(64)},
     {title:"Verified demo",uris:[upstream+"/verified.zip"],sha256:sha},
     {title:"Broken checksum demo",uris:[upstream+"/wrong.zip"],sha256:"f".repeat(64),bytes:bytes.length},
     {title:"Bad metadata",uris:[upstream+"/bad.zip"],sha256:"not-a-hash"},
@@ -92,6 +95,12 @@ test("linked legal HTTPS archives: approval, missing metadata, real client trans
   const downloaded=await downloadPackage({origin:base(),job,token:guest,directory:client});
   assert.deepEqual(fs.readFileSync(downloaded),bytes);
   const head=await fetch(base()+"/ark/v1/jobs/"+job.id+"/file",{method:"HEAD",headers:{Authorization:"Bearer "+guest}});assert.equal(head.headers.get("X-ArkV2-SHA256"),sha);
+  const raw=await jobFor("Opaque payload");
+  assert.equal(raw.state,"ready");
+  assert.match(raw.fileName,/\.arkdata$/);
+  assert.deepEqual(fs.readFileSync(await downloadPackage({origin:base(),job:raw,token:guest,directory:client})),bytes);
+  assert.equal((await resolve("Opaque missing hash")).game,null);
+  assert.equal((await jobFor("Opaque wrong hash")).state,"failed");
   assert.equal((await jobFor("Verified demo")).state,"ready");
   assert.equal((await jobFor("Broken checksum demo")).state,"failed");
   for(const [title,id] of [["Fake archive",5],["No HTTP size",6]]){await approve((await inspect(title,id))[0]);assert.equal((await jobFor(title)).state,"failed");}

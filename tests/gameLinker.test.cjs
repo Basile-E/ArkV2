@@ -111,3 +111,12 @@ test("safe local discovery enters the same review flow without exposing paths or
   let result;await catalog.handle({req:{method:"GET",headers:{}},route:"/ark/v1/catalog",json:(_,__,obj)=>result=obj});
   assert.equal(result.games[0].igdbId,99);assert.equal(result.games[0].state,"available");
 });
+
+test("Release suffixes peel in layers while subtitles and numbered sequels remain distinct",()=>{
+  for(const name of ["resident.evil.4.vrackfix-EMPRESS","Resident_Evil_4.Build.1234-EMPRESS.iso","Resident Evil 4 [MULTI12] [Repack]","Resident.Evil.4.v1.2.3-EMPRESS"]){
+    assert.equal(parseTitle(name).key,"resident evil 4",name);
+  }
+  assert.notEqual(parseTitle("Resident Evil 4 Remake").key,"resident evil 4");
+  assert.notEqual(parseTitle("Resident Evil 5").key,"resident evil 4");
+  assert.equal(parseTitle("The Empress").key,"the empress");
+});

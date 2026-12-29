@@ -10,7 +10,7 @@ const { background, safeFile } = require("./discovery.cjs");
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const gameId = /^[a-z0-9][a-z0-9_-]{0,95}$/;
 const uuid = /^[a-f0-9-]{36}$/;
-const packageName = /^[^/\\\x00-\x1f\x7f:<>|"*?]{1,180}\.(zip|7z|rar|tar\.gz|tgz|iso|dmg|exe|msi|pkg|appimage)$/i;
+const packageName = /^[^/\\\x00-\x1f\x7f:<>|"*?]{1,180}\.(zip|7z|rar|tar\.gz|tgz|iso|dmg|exe|msi|pkg|appimage|arkdata)$/i;
 const isPackage = name => typeof name === "string" && packageName.test(name) && !name.startsWith(".") && !/[. ]$/.test(name) && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(name);
 const validAppId = value => Number.isSafeInteger(Number(value)) && Number(value) > 0;
 const digest = value => crypto.createHash("sha256").update(value).digest("hex");
@@ -227,7 +227,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       if(q&&[row.title,row.indexName].some(n=>normalizeTitle(n).includes(q)))group.matches=true;
     }
     const all=[...groups.values()].filter(g=>g.matches).sort((a,b)=>a.game.title.localeCompare(b.game.title)||a.game.id-b.game.id);
-    return {offset,total:all.length,totalReferences:all.reduce((n,g)=>n+g.references,0),items:all.slice(offset,offset+50).map(({matches,sources,...g})=>({...g,sources:[...sources].sort().slice(0,10)}))};
+    return {offset,total:all.length,totalReferences:all.reduce((n,g)=>n+g.references,0),items:all.slice(offset,offset+50).map(({matches,sources,...g})=>({...g,sources:[...sources].sort()}))};
   }
   function receipt(file){
     const row=db.prepare("SELECT metadata FROM imported_packages WHERE file=?").get(file);
@@ -237,7 +237,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     const {id,file,title,description,platform,steamAppId,igdbId,version,categories}=g;
     db.prepare("INSERT OR REPLACE INTO imported_packages VALUES (?,?)").run(file,JSON.stringify({id,file,title,description,platform,steamAppId,igdbId,version,categories,verifiedHash:hash,...(info?{verifiedBytes:info.stat.size,verifiedMtime:info.stat.mtimeMs,approval:g.source?.approval||null}:{})}));
   }
-  const torrents=require("./torrent.cjs").createTorrentManager({db,root,isPackage,remember,canPublish:file=>!parseManifest().some(g=>g.file.toLowerCase()===file.toLowerCase())});
+  const torrents=require("./torrent.cjs").createTorrentManager({db,root,isPackage,remember,signal:lifetime.signal,canPublish:file=>!parseManifest().some(g=>g.file.toLowerCase()===file.toLowerCase())});
   function matchesFile(entry,info){
     if(!info)return false;
     if(entry.verifiedBytes!=null&&(entry.verifiedBytes!==info.stat.size||entry.verifiedMtime!==info.stat.mtimeMs))return false;
@@ -690,9 +690,17 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       const rank=g=>(g.source?.sha256?4:0)+(steam&&steam===g.steamAppId?2:0)+(normalizeTitle(g.title)===exact?1:0);
       candidates.sort((a,b)=>rank(b)-rank(a));
       const evaluated=candidates.map(g=>({g,view:present(g)}));
+      const providers=new Map();
+      for(const {g,view} of evaluated){
+        if(!g.sourceId||!g.indexName)continue;
+        if(!providers.has(g.sourceId))providers.set(g.sourceId,{id:g.sourceId,name:g.indexName,files:[]});
+        providers.get(g.sourceId).files.push({id:g.id,title:g.title,state:view.state,bytes:view.bytes,
+          reason:view.state==="missing"?(g.unavailableReason||"not_available"):null});
+      }
+      const providersList=[...providers.values()].sort((a,b)=>a.name.localeCompare(b.name));
       const choice=evaluated.find(x=>x.view.state==="available")||evaluated.find(x=>x.g.source&&x.view.state==="onDemand");
       if(choice){
-        json(res,200,{game:{...choice.view,...(canonical?{igdbId:canonical.id}:{})},reason:null,linked:!!canonical});return true;
+        json(res,200,{providers:providersList,game:{...choice.view,...(canonical?{igdbId:canonical.id}:{})},reason:null,linked:!!canonical});return true;
       }
       const counts=new Map();
       for(const {g,view} of evaluated){
@@ -700,7 +708,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
         counts.set(reason,(counts.get(reason)||0)+1);
       }
       if(!candidates.length&&canonical)counts.set(beforeFilter?"identity_conflict":"linked_no_active_reference",1);
-      json(res,200,{game:null,reason:counts.size?"unsupported":"not_found",linked:!!canonical,...(canonical?{igdbId:canonical.id}:{}),details:[...counts.keys()],diagnostics:[...counts].map(([code,count])=>({code,count}))});
+      json(res,200,{providers:providersList,game:null,reason:counts.size?"unsupported":"not_found",linked:!!canonical,...(canonical?{igdbId:canonical.id}:{}),details:[...counts.keys()],diagnostics:[...counts].map(([code,count])=>({code,count}))});
       return true;
     }
     if(route==="/ark/v1/catalog/search" && method==="POST"){

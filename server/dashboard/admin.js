@@ -682,7 +682,7 @@ $("torrent-form").onsubmit=async e=>{
     if(f&&f.size>512*1024)throw Error("Fichier torrent trop volumineux.");
     let torrent;
     if(f){const bytes=new Uint8Array(await f.arrayBuffer());let data="";for(let i=0;i<bytes.length;i+=8192)data+=String.fromCharCode(...bytes.subarray(i,i+8192));torrent=btoa(data);}
-    await torrentApi("add",{title:$("torrent-title").value,file:$("torrent-name").value,bytes:Number($("torrent-bytes").value),sha256:$("torrent-sha").value,authorized:$("torrent-legal").checked,magnet:magnet||undefined,torrent});
+    await torrentApi("add",{title:$("torrent-title").value,file:$("torrent-name").value,bytes:Number($("torrent-bytes").value),sha256:$("torrent-sha").value,authorized:$("torrent-legal").checked,autoVerified:true,magnet:magnet||undefined,torrent});
     $("torrent-form").reset();
   }catch(e){$("torrent-status").textContent=e.message;return;}
   finally{torrentBusy=false;}
