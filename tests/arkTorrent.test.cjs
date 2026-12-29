@@ -7,7 +7,7 @@ test("operator-approved torrent is isolated, paused, verified before publication
   const root=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),"ark-torrent-"))),db=new DatabaseSync(":memory:");
   t.after(()=>{db.close();fs.rmSync(root,{recursive:true,force:true});});
   const data=Buffer.from("A legally distributed synthetic archive fixture"),sha=crypto.createHash("sha256").update(data).digest("hex");
-  let info,location,remembered;const hash="a".repeat(40);
+  let info,location,remembered,automatic=false;const hash="a".repeat(40);
   const options={db,root,isPackage:n=>typeof n==="string"&&/^[\w-]+\.zip$/.test(n),remember:(g,h,i)=>remembered={g,h,i},
     env:{ARKV2_QBIT_PORT:"8080",ARKV2_QBIT_USERNAME:"fixture",ARKV2_QBIT_PASSWORD:"secret"},
     fetchImpl:async(url,opt)=>{
@@ -17,7 +17,7 @@ test("operator-approved torrent is isolated, paused, verified before publication
       assert.equal(opt.headers.Cookie,"SID=fixture");
       if(route==="app/version")return new Response("v5.1.0");
       if(route==="auth/logout")return new Response("");
-      if(route==="torrents/add"){assert.equal(opt.body.get("stopped"),"true");location=opt.body.get("savepath");info={hash,tags:opt.body.get("tags"),total_size:data.length,progress:0,amount_left:data.length,state:"stoppedDL"};return new Response("Ok.");}
+      if(route==="torrents/add"){assert.equal(opt.body.get("stopped"),automatic?"false":"true");location=opt.body.get("savepath");info={hash,tags:opt.body.get("tags"),total_size:data.length,progress:0,amount_left:data.length,state:"stoppedDL"};return new Response("Ok.");}
       if(route==="torrents/info")return Response.json(info?[info]:[]);
       if(route==="torrents/start"){info.state="downloading";return new Response("");}
       if(route==="torrents/stop"){info.state="stoppedDL";return new Response("");}
@@ -41,6 +41,15 @@ test("operator-approved torrent is isolated, paused, verified before publication
   await createTorrentManager(options).act({op:"publish",id});
   assert.equal(remembered.h,sha);assert.deepEqual(fs.readFileSync(path.join(root,"approved.zip")),data);
   const state=await manager.act({op:"list"});assert.equal(state.jobs[0].state,"published");assert(!JSON.stringify(state).includes("secret"));
+  automatic=true;
+  await manager.act({...payload,file:"automatic.zip",autoVerified:true});
+  await manager.advance();
+  assert(!fs.existsSync(path.join(root,"automatic.zip")));
+  fs.writeFileSync(path.join(location,"payload.zip"),data);
+  info.progress=1;info.amount_left=0;
+  await manager.advance();
+  assert.deepEqual(fs.readFileSync(path.join(root,"automatic.zip")),data);
+  automatic=false;
   const file=Buffer.from("d4:infodee").toString("base64");
   await manager.act({...payload,file:"file.zip",magnet:undefined,torrent:file});
 });

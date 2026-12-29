@@ -188,12 +188,14 @@ function createSources({
         let basename=u.pathname.split("/").pop();
         try{basename=decodeURIComponent(basename);}catch{}
         const name=clean(row.file||row.fileName||row.source?.fileName||basename,250);
-        if(!isPackage(name)||name.length>184)continue;
+        // A trusted digest and exact length permit an opaque, non-installable payload.
+        const raw=!isPackage(name)||name.length>184||/\.arkdata$/i.test(name);
+        if(raw&&(!sha||badHash||bytes===null||badSize||/\.torrent$/i.test(basename)))continue;
         seenPackage=true;
         if(badSize||badHash)continue;
         // Downloads without a publisher hash are restricted to recognizable archive containers.
         if(!sha&&!/\.(?:zip|7z|rar|tar\.gz|tgz)$/i.test(name))continue;
-        const ext=name.match(/\.(?:tar\.gz|[^.]+)$/i)[0].toLowerCase();
+        const ext=raw?".arkdata":name.match(/\.(?:tar\.gz|[^.]+)$/i)[0].toLowerCase();
         const fingerprint=createHash("sha256").update(JSON.stringify([u.href,bytes,sha,ext,title])).digest("hex");
         candidate={url:u.href,bytes,sha256:sha,fingerprint,file:"ark-"+(sha||fingerprint).slice(0,32)+ext};
         diagnosticHost=u.hostname;

@@ -10,7 +10,7 @@ const { background, safeFile } = require("./discovery.cjs");
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const gameId = /^[a-z0-9][a-z0-9_-]{0,95}$/;
 const uuid = /^[a-f0-9-]{36}$/;
-const packageName = /^[^/\\\x00-\x1f\x7f:<>|"*?]{1,180}\.(zip|7z|rar|tar\.gz|tgz|iso|dmg|exe|msi|pkg|appimage)$/i;
+const packageName = /^[^/\\\x00-\x1f\x7f:<>|"*?]{1,180}\.(zip|7z|rar|tar\.gz|tgz|iso|dmg|exe|msi|pkg|appimage|arkdata)$/i;
 const isPackage = name => typeof name === "string" && packageName.test(name) && !name.startsWith(".") && !/[. ]$/.test(name) && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(name);
 const validAppId = value => Number.isSafeInteger(Number(value)) && Number(value) > 0;
 const digest = value => crypto.createHash("sha256").update(value).digest("hex");
@@ -237,7 +237,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     const {id,file,title,description,platform,steamAppId,igdbId,version,categories}=g;
     db.prepare("INSERT OR REPLACE INTO imported_packages VALUES (?,?)").run(file,JSON.stringify({id,file,title,description,platform,steamAppId,igdbId,version,categories,verifiedHash:hash,...(info?{verifiedBytes:info.stat.size,verifiedMtime:info.stat.mtimeMs,approval:g.source?.approval||null}:{})}));
   }
-  const torrents=require("./torrent.cjs").createTorrentManager({db,root,isPackage,remember,canPublish:file=>!parseManifest().some(g=>g.file.toLowerCase()===file.toLowerCase())});
+  const torrents=require("./torrent.cjs").createTorrentManager({db,root,isPackage,remember,signal:lifetime.signal,canPublish:file=>!parseManifest().some(g=>g.file.toLowerCase()===file.toLowerCase())});
   function matchesFile(entry,info){
     if(!info)return false;
     if(entry.verifiedBytes!=null&&(entry.verifiedBytes!==info.stat.size||entry.verifiedMtime!==info.stat.mtimeMs))return false;
