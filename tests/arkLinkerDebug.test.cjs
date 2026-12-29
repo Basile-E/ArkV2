@@ -28,9 +28,17 @@ test("game-centric diagnostic scans every active reference, paginates, applies e
   assert.ok(!JSON.stringify(preview).includes(origin));assert.equal((await call({op:"linkerExport"})).games.length,0);
   const run=await debug("run");assert.equal(run.applied,55);assert.equal(run.linked,55);assert.equal(run.recommended,0);
   assert.equal((await call({op:"igdbIndexStatus"})).linked,55);
+  const list=await call({op:"igdbLinked"});
+  assert.equal(list.total,1);assert.equal(list.totalReferences,55);assert.equal(list.items[0].game.id,100);
+  assert.equal(list.items[0].blocked,55);assert.equal(list.items[0].authorized,0);
+  assert.equal((await call({op:"igdbLinked",query:"Source 1"})).total,1);
+  assert.equal((await call({op:"igdbLinked",query:"missing"})).total,0);
+  assert.equal((await call({op:"igdbLinked",offset:50})).items.length,0);
+  assert(!JSON.stringify(list).includes(origin));
+  await assert.rejects(call({op:"igdbLinked"},"wrong"),{status:401});
   const linked=run.items[0].ref;
   await debug("unlink",{ref:linked,expectedId:100});
-  assert.equal((await debug()).linked,54);
+  assert.equal((await debug()).linked,54);assert.equal((await call({op:"igdbLinked"})).totalReferences,54);
   assert.equal((await call({op:"igdbIndexStatus"})).excluded,1);
   assert.equal((await debug("run")).applied,0);
   const manual=(await debug("inspect",{query:"Different title"})).items[0];
@@ -51,7 +59,7 @@ test("game-centric diagnostic scans every active reference, paginates, applies e
   const local=await call({op:"igdbSearch",local:true,title:"Schedule",offset:0});assert.equal(local.games.length,2);
   await call({op:"igdbSave",clientId:"testclientid",clientSecret:"testsecret123"});
   await assert.rejects(call({op:"linkerReset"}),{status:400});
-  const reset=await call({op:"linkerReset",confirm:"RESET_IGDB"});assert.equal(reset.pending,58);assert.equal(reset.enabled,false);
+  const reset=await call({op:"linkerReset",confirm:"RESET_IGDB"});assert.equal((await call({op:"igdbLinked"})).total,0);assert.equal(reset.pending,58);assert.equal(reset.enabled,false);
   const cleared=await call({op:"linkerExport"});assert.deepEqual(cleared.games,[]);assert.deepEqual(cleared.links,[]);assert.deepEqual(cleared.results,[]);
   assert.equal((await call({op:"igdbStatus"})).configured,true);
   assert.equal((await debug()).recommended,55);assert.equal((await debug("run")).applied,55);

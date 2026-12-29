@@ -9,6 +9,7 @@ function showPage(name){
   for(const node of document.querySelectorAll("[data-view]")){const active=node.dataset.view===name;node.classList.toggle("active",active);if(active)node.setAttribute("aria-current","page");else node.removeAttribute("aria-current");}
   [$("page-title").textContent,$("page-description").textContent]=pages[name];
   window.scrollTo(0,0);
+  if(name==="linker"&&token)loadLinked(0);
 }
 for(const node of document.querySelectorAll("[data-view],[data-go]"))node.addEventListener("click",()=>showPage(node.dataset.view||node.dataset.go));
 function size(bytes) { if (bytes == null) return "—"; if (bytes < 1024) return bytes + " o"; const i = Math.min(4, Math.floor(Math.log(bytes) / Math.log(1024))); return (bytes / 1024 ** i).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " " + ["o","Kio","Mio","Gio","Tio"][i]; }
@@ -405,13 +406,43 @@ async function refreshIndex(){try{const session=token,r=await sourceApi("igdbInd
 async function indexAction(op){
   if(indexActionBusy)return;
   indexActionBusy=true;
-  try{renderIndex(await sourceApi(op));if(reviewVisible)await loadReview(0);}
+  try{renderIndex(await sourceApi(op));if(reviewVisible)await loadReview(0);await loadLinked();}
   catch(e){$("igdb-index-status").textContent=e.message;}
   finally{indexActionBusy=false;if(indexStatus)renderIndex(indexStatus);}
 }
 $("igdb-autolink").onclick=()=>indexAction("igdbIndexStart");
 $("igdb-pause").onclick=()=>indexAction("igdbIndexPause");
 $("igdb-retry").onclick=()=>indexAction("igdbIndexRetry");
+let linkedOffset=0, linkedGeneration=0, linkedQuery="";
+async function loadLinked(offset=linkedOffset){
+  if(!token)return;
+  const gen=++linkedGeneration,session=token;
+  $("linked-status").textContent="Actualisation…";
+  try{
+    const r=await sourceApi("igdbLinked",{offset,query:linkedQuery});
+    if(gen!==linkedGeneration||session!==token)return;
+    if(r.offset&&!r.items.length)return loadLinked(Math.max(0,r.offset-50));
+    linkedOffset=r.offset;
+    $("linked-status").textContent=r.total+" jeu(x) lié(s) · "+r.totalReferences+" référence(s) active(s)";
+    $("linked-page").textContent=r.total?(r.offset+1)+"–"+(r.offset+r.items.length)+" / "+r.total:"0";
+    $("linked-prev").disabled=r.offset===0;$("linked-next").disabled=r.offset+r.items.length>=r.total;
+    const out=$("linked-results");out.replaceChildren();
+    if(!r.items.length){out.textContent="Aucun jeu lié pour cette recherche.";return;}
+    for(const item of r.items){
+      const entry=document.createElement("div");entry.className="game-result";
+      const heading=document.createElement("strong");heading.textContent=item.game.title;
+      const meta=document.createElement("small");meta.textContent="IGDB #"+item.game.id+" · "+item.references+" référence(s)";
+      const availability=document.createElement("small");availability.textContent=item.local+" locale(s) · "+item.authorized+" archive(s) autorisée(s) · "+item.blocked+" sans archive autorisée";
+      const sources=document.createElement("small");sources.textContent=item.sources.join(" · ");
+      const button=makeButton("Examiner les références",async()=>{if(diagnosticBusy)return;reviewSourceQuery="";await selectDebugGame(item.game);$("game-diagnostic").scrollIntoView({block:"start"});});
+      entry.append(heading,meta,availability,sources,button);out.append(entry);
+    }
+  }catch(e){if(gen===linkedGeneration&&session===token)$("linked-status").textContent=e.message;}
+}
+$("linked-form").onsubmit=e=>{e.preventDefault();linkedQuery=$("linked-query").value.trim();loadLinked(0);};
+$("linked-refresh").onclick=()=>loadLinked();
+$("linked-prev").onclick=()=>loadLinked(Math.max(0,linkedOffset-50));
+$("linked-next").onclick=()=>loadLinked(linkedOffset+50);
 async function loadReview(offset){
   const out=$("igdb-review-results");
   reviewVisible=true;
@@ -426,7 +457,7 @@ async function loadReview(offset){
       const select=document.createElement("select");select.setAttribute("aria-label","Choisir une fiche IGDB");select.add(new Option("Sélectionner un jeu",""));
       for(const c of item.candidates)select.add(new Option(c.title+" · "+c.id+(Number.isFinite(c.score)?" · "+c.score+"/100":""),c.id));
       const button=document.createElement("button");button.textContent="Confirmer";button.disabled=true;select.onchange=()=>button.disabled=!select.value;
-      button.onclick=async()=>{button.disabled=true;try{await sourceApi("linkerLink",{ref:item.ref,igdbId:Number(select.value)});await loadReview(reviewOffset);await refreshIndex();}catch(e){label.textContent=e.message;button.disabled=false;}};
+      button.onclick=async()=>{button.disabled=true;try{await sourceApi("linkerLink",{ref:item.ref,igdbId:Number(select.value)});await loadReview(reviewOffset);await refreshIndex();await loadLinked();}catch(e){label.textContent=e.message;button.disabled=false;}};
       if(item.candidates.length)line.append(select,button);
       const manual=document.createElement("button");manual.textContent="Recherche manuelle";manual.onclick=()=>{showPage("linker");$("igdb-query").value=item.title;reviewSourceQuery=item.title;$("igdb-search-form").requestSubmit();};line.append(" ",manual);out.append(line);
     }
@@ -442,6 +473,7 @@ $("linker-export").onclick=async()=>{
 };
 let selectedGame=null, searchGeneration=0, searchOffset=0, searchTerms="", searchMode="online", debugOffset=0, diagnosticBusy=false, diagnosticGeneration=0, reviewSourceQuery="";
 function resetDiagnostic(){
+  linkedGeneration++;linkedOffset=0;linkedQuery="";$("linked-query").value="";$("linked-results").replaceChildren();$("linked-status").textContent="";$("linked-page").textContent="—";$("linked-prev").disabled=$("linked-next").disabled=true;
   searchGeneration++;diagnosticGeneration++;selectedGame=null;diagnosticBusy=false;searchOffset=0;debugOffset=0;reviewSourceQuery="";
   $("igdb-results").replaceChildren();$("debug-selected").textContent="Sélectionne un jeu dans les résultats.";
   $("debug-results").textContent="Choisis une fiche pour analyser les correspondances."; $("debug-tools").hidden=true;$("debug-pager").hidden=true;
@@ -550,7 +582,7 @@ async function runDiagnostic(action,offset=0,item=null){
     if(generation!==diagnosticGeneration||session!==token)return;
     renderDiagnostic(r);
     debugNotice(action==="inspect"?"Diagnostic actualisé. Aucune association modifiée.":action==="run"?r.applied+" nouvelle(s) association(s) enregistrée(s). Les conflits restent à vérifier.":"Association enregistrée.");
-    if(action!=="inspect"){refreshIndex();refresh();}
+    if(action!=="inspect"){refreshIndex();refresh();loadLinked();}
   }catch(e){if(generation===diagnosticGeneration)debugNotice(e.message);}
   finally{if(generation===diagnosticGeneration){diagnosticBusy=false;buttons.forEach(b=>b.disabled=false);$("debug-prev").disabled=debugOffset===0;$("debug-next").disabled=debugOffset+50>=Number($("debug-count").textContent.split(" ")[0]||0);}}
 }
@@ -581,7 +613,7 @@ $("linker-import").onclick=async()=>{
       for(let i=0;i<rows.length;i+=50){const r=await sourceApi("linkerImport",{games:rows.slice(i,i+50)});imported+=r.imported;}
     }
     await refresh();$("backup-status").textContent=imported+" entrées importées.";
-    if(reviewVisible)await loadReview(0);
+    if(reviewVisible)await loadReview(0);await loadLinked();
   }catch(e){$("backup-status").textContent=imported+" entrées importées · "+e.message;}
   finally{button.disabled=false;}
 };
@@ -593,7 +625,7 @@ $("linker-reset-confirm-button").onclick=async()=>{
   try{
     const r=await sourceApi("linkerReset",{confirm:"RESET_IGDB"});
     resetDiagnostic();reviewVisible=false;reviewOffset=0;$("igdb-review-results").replaceChildren();$("igdb-prev").hidden=$("igdb-next").hidden=true;
-    renderIndex(r);$("linker-reset-confirm").hidden=true;await refresh();
+    renderIndex(r);$("linker-reset-confirm").hidden=true;await refresh();await loadLinked(0);
     $("linker-reset-status").textContent="Base IGDB réinitialisée. Clique sur Indexer toutes les références pour repartir de zéro.";
   }catch(e){$("linker-reset-status").textContent=e.message;}
   finally{indexActionBusy=false;button.disabled=false;$("linker-reset-cancel").disabled=false;if(indexStatus)renderIndex(indexStatus);}

@@ -143,7 +143,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
   const linker=require("./linker.cjs").createLinker({db,titleKey,outcomeFor:row=>indexer?.outcome(row)});
   const igdb=require("./igdb.cjs").createIgdb({db,fetchImpl,signal:lifetime.signal});
   let links=new Map(), refs=[], remoteCanonical=new Map(), localLinks=new Map();
-  let snapshot, remoteIds, remoteFiles, remoteTitles, remoteSteam, summary;
+  let snapshot, remoteIds, remoteFiles, remoteTitles, remoteSteam, linkedTitles, linkedSteam, summary;
   let indexSourceIdentity,indexDiscoveryIdentity,indexRefs=[];
   function getIndexRefs(){
     const identity=sources.entries();
@@ -168,7 +168,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     refs=currentRefs;
     links=linker.rebuild(refs);
     remoteCanonical=new Map();localLinks=new Map();
-    remoteIds=new Map();remoteFiles=new Map();remoteTitles=new Map();remoteSteam=new Map();
+    remoteIds=new Map();remoteFiles=new Map();remoteTitles=new Map();remoteSteam=new Map();linkedTitles=new Map();linkedSteam=new Map();
     const keys=new Set();
     function add(map,key,g){
       if(!key)return;
@@ -185,8 +185,12 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     }
     for(const row of refs){
       const linked=links.get(row.ref);
-      if(row.localGameId){localLinks.set(row.localGameId,linked?.id||null);continue;}
+      if(row.localGameId)localLinks.set(row.localGameId,linked?.id||null);
       if(!linked)continue;
+      const parsed=parseTitle(row.title);
+      add(linkedTitles,JSON.stringify([parsed.key,row.year??parsed.year,parsed.kind]),{...row,canonicalId:linked.id});
+      add(linkedSteam,row.steamAppId,{...row,canonicalId:linked.id});
+      if(row.localGameId)continue;
       const {ref,...data}=row;
       const g={...data,id:"idx-"+ref,igdbId:linked.id};
       remoteIds.set(g.id,g);add(remoteCanonical,linked.id,g);
@@ -201,6 +205,29 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
   function sourceStats(){
     refreshSources();
     return {...summary,sources:sources.stats()};
+  }
+  function linkedResults(data){
+    refreshSources();
+    const offset=Number(data.offset??0),query=String(data.query||"").trim().slice(0,200);
+    if(!Number.isSafeInteger(offset)||offset<0||offset>1000000)throw fail(400,"Page invalide.");
+    const q=normalizeTitle(query),groups=new Map(),seen=new Set();
+    for(const row of refs){
+      if(seen.has(row.ref))continue;seen.add(row.ref);
+      const link=links.get(row.ref),game=link&&linker.game(link.id);
+      if(!game)continue;
+      let group=groups.get(game.id);
+      if(!group){
+        group={game,references:0,local:0,authorized:0,blocked:0,methods:{},sources:new Set(),matches:!query||String(game.id)===query||[game.title,...game.aliases].some(n=>q&&normalizeTitle(n).includes(q))};
+        groups.set(game.id,group);
+      }
+      group.references++;
+      if(row.localGameId)group.local++;else if(row.source)group.authorized++;else group.blocked++;
+      group.methods[link.method]=(group.methods[link.method]||0)+1;
+      if(row.indexName)group.sources.add(row.indexName);
+      if(q&&[row.title,row.indexName].some(n=>normalizeTitle(n).includes(q)))group.matches=true;
+    }
+    const all=[...groups.values()].filter(g=>g.matches).sort((a,b)=>a.game.title.localeCompare(b.game.title)||a.game.id-b.game.id);
+    return {offset,total:all.length,totalReferences:all.reduce((n,g)=>n+g.references,0),items:all.slice(offset,offset+50).map(({matches,sources,...g})=>({...g,sources:[...sources].sort().slice(0,10)}))};
   }
   function receipt(file){
     const row=db.prepare("SELECT metadata FROM imported_packages WHERE file=?").get(file);
@@ -452,15 +479,15 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       // URL/length/hash are controlled by the local operator, never by clients.
       const source = entry.source;
       const response = await fetchImpl(source.url, { redirect: "error", signal: controller.signal, headers: { "Accept-Encoding": "identity" } });
-      if (!response.ok || response.status !== 200 || !response.body) throw Error("Source did not return a file.");
+      if (!response.ok || response.status !== 200 || !response.body) {await response.body?.cancel();throw Object.assign(Error("Source did not return a file."),{reasonCode:"upstream_http",httpStatus:response.status});}
       const declared=response.headers.get("content-length"),encoding=response.headers.get("content-encoding"),type=response.headers.get("content-type")||"";
       const headerBytes=declared!==null&&/^\d+$/.test(declared)?Number(declared):null;
       const expected=source.bytes??headerBytes;
       if(encoding&&encoding.toLowerCase()!=="identity"||!source.sha256&&/^(?:text\/html|application\/json|text\/plain)(?:;|$)/i.test(type)){
-        await response.body.cancel();throw Error("Source did not return an archive.");
+        await response.body.cancel();throw Object.assign(Error("Source did not return an archive."),{reasonCode:"invalid_archive"});
       }
       if(!Number.isSafeInteger(expected)||expected<=0||expected>MAX_PACKAGE_BYTES||(declared!==null&&headerBytes!==expected)){
-        await response.body.cancel();throw Error("Unexpected source size or missing Content-Length.");
+        await response.body.cancel();throw Object.assign(Error("Unexpected source size or missing Content-Length."),{reasonCode:"invalid_size"});
       }
       if(!source.sha256&&!source.approval){await response.body.cancel();throw Error("Import source unavailable.");}
       db.prepare("UPDATE catalog_jobs SET total=? WHERE id=? AND state='preparing'").run(expected,row.id);
@@ -477,7 +504,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       await pipeline(Readable.fromWeb(response.body),counter,fs.createWriteStream(temp,{flags:"wx",mode:0o640}),{signal:controller.signal});
       const actualHash=hash.digest("hex");
       if(bytes!==expected||source.sha256&&actualHash!==source.sha256)throw Error("Import integrity check failed.");
-      if(!source.sha256&&!archiveSignature(header,entry.file))throw Error("Source did not return an archive.");
+      if(!source.sha256&&!archiveSignature(header,entry.file))throw Object.assign(Error("Source did not return an archive."),{reasonCode:"invalid_archive"});
       if (stopped || controller.signal.aborted) throw Error("Import cancelled.");
       // Exclusive publish; never replace the operator's existing package.
       await fsp.link(temp, path.join(root, entry.file));
@@ -486,7 +513,10 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       markReady(row.id, entry, info);
     } catch (error) {
       controller.abort();
-      const reason = error.code === "ENOSPC" ? "Insufficient server storage." :
+      const reason = error.reasonCode==="upstream_http" ? "Hébergeur : réponse HTTP "+error.httpStatus+" au lieu d’une archive." :
+        error.reasonCode==="invalid_archive" ? "Hébergeur : le contenu reçu n’est pas une archive compatible." :
+        error.reasonCode==="invalid_size" ? "Hébergeur : taille incohérente ou en-tête Content-Length absent." :
+        error.code === "ENOSPC" ? "Insufficient server storage." :
         error.code === "EACCES" || error.code === "EPERM" ? "Server storage permission denied." :
         /integrity|size|exceeded/i.test(error.message) ? "Source size or SHA-256 verification failed." :
         /return a file|unavailable/i.test(error.message) ? "Source unavailable or did not return an archive." :
@@ -590,7 +620,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       const title=String(input?.title||"").slice(0,200);
       const key=titleKey(title);
       const steam=validAppId(input?.steamAppId)?Number(input.steamAppId):null;
-      if(!key&&!steam)throw fail(400,"Titre ou identifiant Steam requis.");
+      if(!key&&!steam&&!validAppId(input?.igdbId))throw fail(400,"Titre ou identifiant requis.");
       await ensureScan();
       const local=entries({limit:Infinity});
       const match=g=>{
@@ -601,22 +631,53 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
         return requested.year===(g.year??candidate.year);
       };
       let candidates=[...new Set([...local.filter(match),...(remoteSteam.get(steam)||[]).filter(match),...(remoteTitles.get(key)||[]).filter(match)])];
-      const canonical=linker.match({title,steamAppId:steam,igdbId:input?.igdbId});
+      const requestedId=validAppId(input?.igdbId)?Number(input.igdbId):null;
+      const parsed=parseTitle(title);
+      let canonical=linker.match({title,steamAppId:steam,igdbId:requestedId});
+      // The client may display the original linked source title instead of the
+      // IGDB name. Resolve only exact active links; never use similarity here.
+      const linkedMatches=[...(linkedTitles.get(JSON.stringify([parsed.key,parsed.year,parsed.kind]))||[]),...(linkedSteam.get(steam)||[])]
+        .filter(row=>(!steam||!row.steamAppId||Number(row.steamAppId)===steam)&&(!requestedId||row.canonicalId===requestedId));
+      const linkedIds=new Set(linkedMatches.map(row=>row.canonicalId));
+      if(!canonical&&requestedId&&linker.game(requestedId)){
+        json(res,200,{game:null,reason:"identity_conflict",linked:true,igdbId:requestedId,details:["identity_conflict"]});return true;
+      }
+      if(linkedIds.size>1||(!requestedId&&canonical&&linkedIds.size&& !linkedIds.has(canonical.id))){
+        json(res,200,{game:null,reason:"ambiguous",linked:true,details:["ambiguous"]});return true;
+      }
+      if(!canonical&&linkedIds.size===1){
+        const id=[...linkedIds][0],game=linker.game(id);
+        const evidence=linker.compare({title,steamAppId:steam,igdbId:requestedId},game);
+        if(evidence.conflicts.length){
+          json(res,200,{game:null,reason:"identity_conflict",linked:true,igdbId:id,details:["identity_conflict"]});return true;
+        }
+        canonical={id,method:"linked-reference"};
+      }
       if(canonical){
         const localMatches=local.filter(g=>canonicalId(g)===canonical.id);
         candidates=[...new Set([...localMatches,...(remoteCanonical.get(canonical.id)||[])])];
       }
+      const beforeFilter=candidates.length;
       if(steam&&canonical)candidates=candidates.filter(g=>!g.steamAppId||Number(g.steamAppId)===steam);
-      else if (steam && candidates.some(g=>Number(g.steamAppId)===steam)) candidates=candidates.filter(g=>Number(g.steamAppId)===steam);
-      if (!steam && new Set(candidates.map(g=>g.steamAppId).filter(Boolean)).size>1) {
-        json(res,200,{game:null,reason:"ambiguous"});return true;
+      else if(steam&&candidates.some(g=>Number(g.steamAppId)===steam))candidates=candidates.filter(g=>Number(g.steamAppId)===steam);
+      if(!steam&&!canonical&&new Set(candidates.map(g=>g.steamAppId).filter(Boolean)).size>1){
+        json(res,200,{game:null,reason:"ambiguous",details:["ambiguous"]});return true;
       }
       const exact=normalizeTitle(title);
-      const rank=g=>(g.source?.sha256?4:0)+(steam && steam===g.steamAppId ? 2 : 0)+(normalizeTitle(g.title)===exact ? 1 : 0);
+      const rank=g=>(g.source?.sha256?4:0)+(steam&&steam===g.steamAppId?2:0)+(normalizeTitle(g.title)===exact?1:0);
       candidates.sort((a,b)=>rank(b)-rank(a));
-      const ready=candidates.find(g=>present(g).state==="available");
-      const choice=ready||candidates.find(g=>g.source&&present(g).state==="onDemand");
-      json(res,200,{game:choice?{...present(choice),...(canonical?{igdbId:canonical.id}: {})}:null,reason:choice?null:candidates.length?"unsupported":"not_found",...(!choice&&candidates.length?{details:[...new Set(candidates.map(g=>g.unavailableReason||"not_available"))]}:{})});
+      const evaluated=candidates.map(g=>({g,view:present(g)}));
+      const choice=evaluated.find(x=>x.view.state==="available")||evaluated.find(x=>x.g.source&&x.view.state==="onDemand");
+      if(choice){
+        json(res,200,{game:{...choice.view,...(canonical?{igdbId:canonical.id}:{})},reason:null,linked:!!canonical});return true;
+      }
+      const counts=new Map();
+      for(const {g,view} of evaluated){
+        const reason=(g.source||g.verifiedBytes!=null)&&view.state==="missing"?"local_integrity_mismatch":g.unavailableReason||"not_available";
+        counts.set(reason,(counts.get(reason)||0)+1);
+      }
+      if(!candidates.length&&canonical)counts.set(beforeFilter?"identity_conflict":"linked_no_active_reference",1);
+      json(res,200,{game:null,reason:counts.size?"unsupported":"not_found",linked:!!canonical,...(canonical?{igdbId:canonical.id}:{}),details:[...counts.keys()],diagnostics:[...counts].map(([code,count])=>({code,count}))});
       return true;
     }
     if(route==="/ark/v1/catalog/search" && method==="POST"){
@@ -732,6 +793,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
         if(data.confirm!=="RESET_IGDB")throw fail(400,"Confirmation de réinitialisation requise.");
         const status=indexer.reset();snapshot=null;refreshSources();json(res,200,status);return true;
       }
+      if(data?.op==="igdbLinked"){json(res,200,linkedResults(data));return true;}
       if(data?.op==="igdbReview"){json(res,200,indexer.review(Number(data.offset)||0));return true;}
       if(data?.op==="linkerExport"){
         refreshSources();

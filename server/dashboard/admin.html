@@ -87,7 +87,17 @@
         <progress id="igdb-index-progress" value="0" max="1" aria-label="Progression de l’indexation IGDB"></progress>
         <p id="igdb-index-status" role="status"></p>
           </section>
-          <section class="panel linker-panel">
+          <section class="panel" id="linked-panel">
+            <div class="section-title"><h2>Associations réussies</h2><button type="button" class="secondary" id="linked-refresh">Actualiser</button></div>
+            <form id="linked-form" class="search-bar">
+              <input id="linked-query" type="search" placeholder="Titre, source ou identifiant IGDB…" aria-label="Filtrer les jeux liés" maxlength="200">
+              <button type="submit">Rechercher</button>
+            </form>
+            <p id="linked-status" role="status"></p>
+            <div id="linked-results" class="debug-results"></div>
+            <div class="pager"><button type="button" class="secondary" id="linked-prev" disabled>‹ Précédent</button><span id="linked-page">—</span><button type="button" class="secondary" id="linked-next" disabled>Suivant ›</button></div>
+          </section>
+          <section class="panel linker-panel" id="game-diagnostic">
             <div class="section-title"><h2>Diagnostic par jeu</h2></div>
             <form id="igdb-search-form" class="search-bar">
               <input id="igdb-query" type="search" placeholder="Rechercher un jeu, ex. Schedule I" aria-label="Recherche IGDB" required maxlength="200">

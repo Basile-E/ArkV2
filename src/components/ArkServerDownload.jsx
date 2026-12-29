@@ -1,202 +1,102 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import { Download, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { arkRequest, getCatalogToken } from "@/services/app/arkAccountService";
+import { describeResolution } from "@/lib/arkDownloadDiagnostics";
 
-const waiting = (s) => s === "queued" || s === "preparing";
+const active = (state) => ["queued", "preparing", "downloading", "paused", "pausing", "resuming"].includes(state);
 export default function ArkServerDownload({ game }) {
   const token = getCatalogToken();
   const [match, setMatch] = useState(null);
-  const [job, setJob] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(true);
   const [transfer, setTransfer] = useState(null);
+  const generation = useRef(0);
   const title = game.game || game.name;
   const steamAppId = game.steamAppId || game.steam_appid || game.appid;
   const igdbId = game.igdbId || game.igdb_id || game.igdb?.id;
   const resolve = useCallback(
-    () =>
-      arkRequest("/ark/v1/games/resolve", {
-        method: "POST",
-        data: { title, steamAppId, igdbId },
-      }),
+    () => arkRequest("/ark/v1/games/resolve", { method: "POST", data: { title, steamAppId, igdbId } }),
     [title, steamAppId, igdbId],
   );
   useEffect(() => {
-    let live = true;
+    const current = ++generation.current;
+    setMatch(null); setTransfer(null); setError(""); setBusy(false); setChecking(true);
     resolve()
-      .then((result) => {
-        if (live) setMatch(result);
-      })
-      .catch((e) => {
-        if (live) setError(e.message);
-      })
-      .finally(() => {
-        if (live) setChecking(false);
-      });
-    return () => {
-      live = false;
-    };
-  }, [resolve]);
+      .then(result => { if (current === generation.current) setMatch(result); })
+      .catch(e => { if (current === generation.current) setError(e.message); })
+      .finally(() => { if (current === generation.current) setChecking(false); });
+    return () => { generation.current++; };
+  }, [resolve, token]);
   const id = match?.game?.id;
-  useEffect(() => {
-    if (!id) return;
-    let live = true,
-      timer;
-    async function poll() {
-      try {
-        const { jobs } = await arkRequest("/ark/v1/jobs", { token });
-        if (!live) return;
-        const item = jobs.find(
-          (x) => x.gameId === id && (x.id === job?.id || waiting(x.state)),
-        );
-        if (item) {
-          setJob(item);
-          if (item.state === "ready") {
-            const result = await resolve();
-            if (live) setMatch(result);
-          }
-          if (item.state === "failed" || item.state === "cancelled")
-            setError(item.error || "Import interrompu.");
-          if (waiting(item.state)) timer = setTimeout(poll, 1600);
-        }
-      } catch (e) {
-        if (live) {
-          setError(e.message);
-          timer = setTimeout(poll, 5000);
-        }
-      }
-    }
-    poll();
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [id, token, resolve, job?.id]);
   const local = match?.game?.state === "available";
   async function start() {
-    setBusy(true);
-    setError("");
+    const current = generation.current;
+    setBusy(true); setError("");
     try {
-      const current = await resolve();
-      setMatch(current);
-      if (!current.game) {
-        setError(
-          current.reason === "ambiguous"
-            ? "Plusieurs jeux correspondent : vérifie la liaison dans le serveur."
-            : current.reason === "unsupported"
-              ? "Jeu référencé, mais aucune archive compatible et vérifiable n’est disponible."
-              : "Aucune source du serveur ne propose ce jeu.",
-        );
-        return;
-      }
-      if (current.game.state === "available") {
-        const result = await window.electron.arkCatalog.start(
-          current.game.id,
-          token,
-        );
-        if (result) setTransfer(result);
-      } else {
-        const result = await arkRequest("/ark/v1/jobs", {
-          method: "POST",
-          data: { gameId: current.game.id },
-          token,
-        });
-        setJob(result.job);
-        if (result.job.state === "ready") setMatch(await resolve());
-      }
+      const result = await resolve();
+      if (current !== generation.current) return;
+      setMatch(result);
+      if (!result.game) return;
+      // The native transfer manager imports an eligible remote archive, waits
+      // for verification, then transfers it to the selected client directory.
+      const item = await window.electron.arkCatalog.start(result.game.id, token);
+      if (current === generation.current && item) setTransfer(item);
     } catch (e) {
-      setError(e.message);
+      if (current === generation.current) setError(e.message);
     } finally {
-      setBusy(false);
+      if (current === generation.current) setBusy(false);
     }
   }
   useEffect(() => {
     if (!transfer?.id) return;
-    let live = true;
-    const timer = setInterval(async () => {
+    let live = true, timer;
+    async function poll() {
       try {
-        const item = (await window.electron.arkCatalog.transfers(token)).find(
-          (x) => x.id === transfer.id,
-        );
-        if (!live || !item) return;
-        setTransfer(item);
-        if (["complete", "failed", "cancelled"].includes(item.state)) {
-          clearInterval(timer);
-          if (item.error) setError(item.error);
+        const item = (await window.electron.arkCatalog.transfers(token)).find(x => x.id === transfer.id);
+        if (!live) return;
+        if (item) {
+          setTransfer(item);
+          if (item.state === "failed") {
+            setError(item.error || "Le transfert a échoué. Consulte la page Transferts.");
+          } else if (item.state === "complete" || active(item.state)) {
+            setError("");
+          }
         }
+        // Keep watching so a transfer retried from the transfer page is visible.
       } catch (e) {
-        if (live) setError(e.message);
-        clearInterval(timer);
+        if (live) setError("Suivi du transfert : " + e.message);
       }
-    }, 1000);
-    return () => {
-      live = false;
-      clearInterval(timer);
-    };
+      if (live) timer = setTimeout(poll, 1200);
+    }
+    poll();
+    return () => { live = false; clearTimeout(timer); };
   }, [transfer?.id, token]);
-  const preparing = waiting(job?.state),
-    sending =
-      transfer &&
-      ["queued", "preparing", "downloading", "paused", "pausing", "resuming"].includes(transfer.state);
-  const progress = preparing ? job : sending ? transfer : null;
+  const sending = active(transfer?.state);
+  const preparing = ["queued", "preparing"].includes(transfer?.state);
+  const diagnostic = error || (!checking && match && !match.game ? describeResolution(match) : "");
   return (
     <section className="space-y-4 rounded-xl border bg-card p-5">
-      <h2 className="flex items-center gap-2 font-semibold">
-        <Server size={18} />
-        Serveur ArkV2
-      </h2>
+      <h2 className="flex items-center gap-2 font-semibold"><Server size={18} />Serveur ArkV2</h2>
       <p className="text-sm text-muted-foreground" aria-live="polite">
-        {checking
-          ? "Vérification…"
-          : preparing
-            ? "Import sur le serveur…"
-            : local
-              ? "Disponible dans le catalogue local"
-              : match?.game
-                ? "Source · " + (match.game.indexName || "Import configuré")
-                : "Absent du catalogue local"}
+        {checking ? "Vérification…" : preparing ? "Import et vérification sur le serveur…"
+          : transfer?.state === "downloading" ? "Téléchargement sur cet appareil…"
+          : transfer?.state === "paused" ? "Transfert en pause"
+          : local ? "Disponible dans le catalogue local"
+          : match?.game ? "Archive distante autorisée · " + (match.game.indexName || "Import configuré")
+          : match?.linked ? "Association IGDB trouvée · téléchargement indisponible" : "Absent du catalogue local"}
       </p>
-      {progress && (
-        <progress
-          className="w-full"
-          value={progress.total ? progress.bytes : undefined}
-          max={progress.total || 1}
-        />
-      )}
-      <Button
-        className="w-full gap-2"
-        disabled={busy || checking || preparing || !!sending}
-        onClick={start}
-      >
+      {sending && <progress className="w-full" value={transfer.total ? transfer.bytes : undefined} max={transfer.total || 1} />}
+      <Button className="w-full gap-2" disabled={busy || checking || sending} onClick={start}>
         <Download size={16} />
-        {sending
-          ? "Transfert en cours…"
-          : preparing
-            ? "Préparation…"
-            : local
-              ? "Télécharger sur cet appareil"
-              : "Télécharger sur le serveur"}
+        {preparing ? "Préparation…" : sending ? "Transfert en cours…" : match?.game ? "Télécharger sur cet appareil" : "Revérifier la disponibilité"}
       </Button>
       {transfer && <Link className="block text-sm text-primary" to="/server-catalog?tab=transfers">Gérer le transfert</Link>}
-      {transfer?.state === "complete" && (
-        <p className="text-sm text-emerald-500">Transfert terminé.</p>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-red-500">
-          {error}
-        </p>
-      )}
-      {local && (
-        <Link
-          className="block text-sm text-primary"
-          to={"/server-catalog?game=" + encodeURIComponent(id)}
-        >
-          Voir dans le catalogue local
-        </Link>
-      )}
+      {transfer?.state === "complete" && <p className="text-sm text-emerald-500">Transfert terminé.</p>}
+      {diagnostic && <p role="alert" className="whitespace-pre-line text-sm text-red-500">{diagnostic}</p>}
+      {local && <Link className="block text-sm text-primary" to={"/server-catalog?game=" + encodeURIComponent(id)}>Voir dans le catalogue local</Link>}
     </section>
   );
 }
