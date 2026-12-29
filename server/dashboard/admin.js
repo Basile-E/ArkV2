@@ -564,6 +564,19 @@ $("linker-import").onclick=async()=>{
   }catch(e){$("backup-status").textContent=imported+" entrées importées · "+e.message;}
   finally{button.disabled=false;}
 };
+$("linker-reset-open").onclick=()=>{$("linker-reset-confirm").hidden=false;$("linker-reset-status").textContent="";};
+$("linker-reset-cancel").onclick=()=>{$("linker-reset-confirm").hidden=true;};
+$("linker-reset-confirm-button").onclick=async()=>{
+  if(diagnosticBusy||indexActionBusy||$("linker-import").disabled){$("linker-reset-status").textContent="Attends la fin de l’action en cours.";return;}
+  indexActionBusy=true;const button=$("linker-reset-confirm-button");button.disabled=true;$("linker-reset-cancel").disabled=true;
+  try{
+    const r=await sourceApi("linkerReset",{confirm:"RESET_IGDB"});
+    resetDiagnostic();reviewVisible=false;reviewOffset=0;$("igdb-review-results").replaceChildren();$("igdb-prev").hidden=$("igdb-next").hidden=true;
+    renderIndex(r);$("linker-reset-confirm").hidden=true;await refresh();
+    $("linker-reset-status").textContent="Base IGDB réinitialisée. Clique sur Indexer toutes les références pour repartir de zéro.";
+  }catch(e){$("linker-reset-status").textContent=e.message;}
+  finally{indexActionBusy=false;button.disabled=false;$("linker-reset-cancel").disabled=false;if(indexStatus)renderIndex(indexStatus);}
+};
 $("browse-sources").onclick=async()=>{
   $("sources-dialog").showModal();
   $("directory-origins").textContent="Origines autorisées : "+(allowedOrigins.join(", ")||"aucune — ajoute une origine dans Configuration du serveur.");

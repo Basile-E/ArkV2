@@ -692,6 +692,10 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
       if(data?.op==="igdbIndexPause"){json(res,200,indexer.pause());return true;}
       if(data?.op==="igdbIndexRetry"){json(res,200,indexer.retry());return true;}
       if(data?.op==="igdbIndexStatus"){json(res,200,indexer.status());return true;}
+      if(data?.op==="linkerReset"){
+        if(data.confirm!=="RESET_IGDB")throw fail(400,"Confirmation de réinitialisation requise.");
+        const status=indexer.reset();snapshot=null;refreshSources();json(res,200,status);return true;
+      }
       if(data?.op==="igdbReview"){json(res,200,indexer.review(Number(data.offset)||0));return true;}
       if(data?.op==="linkerExport"){
         refreshSources();

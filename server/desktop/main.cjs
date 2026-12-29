@@ -228,7 +228,19 @@ async function smokeTest() {
   if((await sourceAction({op:"igdbIndexPause"})).enabled!==false)throw Error("Packaged indexer did not pause.");
   const backup=await sourceAction({op:"linkerExport"});
   if(backup.format!=="arkv2-igdb-mappings"||backup.games[0]?.id!==987654||Object.keys(backup).length!==5)throw Error("Packaged export failed.");
-  finishSmoke(true, "native Windows server, LAN mode, admin login, upload, edit, IGDB diagnostic UI, manual link, unlink, indexer and backup");
+  const resetUi=await win.webContents.executeJavaScript(`(async()=>{
+    document.getElementById('linker-reset-open').click();
+    if(document.getElementById('linker-reset-confirm').hidden)return false;
+    document.getElementById('linker-reset-confirm-button').click();
+    for(let i=0;i<200;i++){if(document.getElementById('linker-reset-status').textContent.includes('réinitialisée'))return true;await new Promise(r=>setTimeout(r,100));}
+    return false;
+  })()`);
+  if(!resetUi)throw Error("Packaged linker reset UI failed.");
+  const cleared=await sourceAction({op:"linkerExport"});
+  if(cleared.games.length||cleared.links.length||cleared.results.length)throw Error("Packaged linker reset did not clear the database.");
+  const resetStatus=await sourceAction({op:"igdbIndexStatus"});
+  if(resetStatus.enabled||resetStatus.total!==2||resetStatus.pending!==2)throw Error("Packaged linker reset did not preserve the sources.");
+  finishSmoke(true, "native Windows server, LAN, admin, upload, edit, diagnostic UI, manual link, unlink, indexer, backup and reset");
 }
 function finishSmoke(ok, message) {
   fs.mkdirSync(root, { recursive: true });

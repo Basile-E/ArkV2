@@ -9,7 +9,7 @@ function createIgdbIndexer({db,igdb,linker,titleKey,getRefs,onChange,signal,inte
     INSERT OR IGNORE INTO igdb_index_state VALUES(1,0,0,0,'');`);
   const results=new Map(db.prepare("SELECT * FROM igdb_index_results").all().map(r=>[r.key,{status:r.status,id:r.game_id,candidates:JSON.parse(r.candidates),updated:r.updated}]));
   const keyOf=row=>createHash("sha256").update(JSON.stringify([titleKey(row.title),validId(row.igdbId),validId(row.steamAppId)])).digest("hex");
-  let sourceSnapshot=null, groups=[], cursor=0, timer=null, running=false,currentTitle="",closed=false;
+  let sourceSnapshot=null, groups=[], cursor=0, timer=null, running=false,currentTitle="",closed=false,epoch=0;
   const state=()=>db.prepare("SELECT enabled,retry_at,failures,last_error FROM igdb_index_state WHERE id=1").get();
   const outcome=row=>results.get(keyOf(row));
   function sync(){
@@ -58,17 +58,17 @@ function createIgdbIndexer({db,igdb,linker,titleKey,getRefs,onChange,signal,inte
     let group;
     while(cursor<groups.length){const g=groups[cursor++];if(!results.has(g.key)&&[...g.refs].some(ref=>!protectedRefs.has(ref))){group=g;break;}}
     if(!group)return;
-    running=true;currentTitle=group.row.title;
+    const generation=epoch;running=true;currentTitle=group.row.title;
     try{
       const data=await igdb.lookup(group.row,titleKey(group.row.title)||group.row.title);
-      if(closed||signal.aborted)return;
+      if(closed||signal.aborted||generation!==epoch)return;
       const decision=choose(group.row,data.games);
       if(decision.games.length)linker.importGames(decision.games);
       save(group.key,{status:decision.status,id:decision.id,candidates:decision.candidates,updated:Date.now()});
       db.prepare("UPDATE igdb_index_state SET retry_at=0,failures=0,last_error='' WHERE id=1").run();
       onChange();
     }catch(error){
-      if(closed||signal.aborted)return;
+      if(closed||signal.aborted||generation!==epoch)return;
       cursor=0;
       const failures=st.failures+1;
       const delay=Math.max(Number(error.retryAfterMs)||0,Math.min(300000,1000*2**Math.min(failures,8)));
@@ -86,6 +86,18 @@ function createIgdbIndexer({db,igdb,linker,titleKey,getRefs,onChange,signal,inte
     db.exec("DELETE FROM igdb_index_results WHERE status IN ('ambiguous','unmatched')");
     for(const [key,result] of results)if(result.status!=="linked")results.delete(key);
     cursor=0;onChange();return start();
+  }
+  function reset(){
+    // Invalidate any API response that was already in flight.
+    epoch++;
+    db.exec("BEGIN");
+    try{
+      linker.resetAll();
+      db.exec("DELETE FROM igdb_index_results; UPDATE igdb_index_state SET enabled=0,retry_at=0,failures=0,last_error='' WHERE id=1");
+      db.exec("COMMIT");
+    }catch(error){db.exec("ROLLBACK");throw error;}
+    results.clear();cursor=0;currentTitle="";onChange();
+    return status();
   }
   function review(offset=0){
     sync();const skip=Math.max(0,Number.isSafeInteger(offset)?offset:0),out=[];
@@ -117,6 +129,6 @@ function createIgdbIndexer({db,igdb,linker,titleKey,getRefs,onChange,signal,inte
   }
   function close(){closed=true;clearTimeout(timer);}
   signal.addEventListener("abort",close,{once:true});schedule();
-  return {status,start,pause,retry,wake:()=>{cursor=0;},review,outcome,exportResults,importResults,tick,close};
+  return {status,start,pause,retry,reset,wake:()=>{cursor=0;},review,outcome,exportResults,importResults,tick,close};
 }
 module.exports={createIgdbIndexer};

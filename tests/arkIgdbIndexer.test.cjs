@@ -45,3 +45,16 @@ test("transient error persists backoff without marking the reference processed",
   index.start();await index.tick();assert.equal(index.status().phase,"retrying");assert.equal(index.status().pending,1);assert.ok(index.status().retryAt>Date.now()+59000);assert.doesNotMatch(index.status().error,/sensitive/);
   await index.tick();assert.equal(calls,1);index.close();db.close();
 });
+test("reset clears all canonical metadata, decisions and manual exclusions, including a request in flight",async()=>{
+  const db=new DatabaseSync(":memory:");const linker=createLinker({db,titleKey});
+  const refs=[{ref:ref(1),title:"One"},{ref:ref(2),title:"Two"},{ref:ref(3),title:"Three"}];
+  linker.importGames([{id:1,title:"One"},{id:2,title:"Two"}]);linker.manual(ref(1),1,refs);linker.exclude(ref(2),2,refs);
+  let resolve;
+  const index=createIgdbIndexer({db,linker,titleKey,getRefs:()=>refs,onChange:()=>{},signal:new AbortController().signal,autoSchedule:false,igdb:{status:()=>({configured:true}),lookup:()=>new Promise(r=>resolve=r)}});
+  index.start();const pending=index.tick();assert.equal(index.status().running,true);
+  const reset=index.reset();assert.equal(reset.enabled,false);assert.equal(reset.pending,3);
+  assert.equal(linker.count(),0);assert.deepEqual(linker.exportLinks(),[]);assert.deepEqual(index.exportResults(),[]);
+  resolve({games:[{id:3,name:"Three"}]});await pending;
+  assert.equal(linker.count(),0);assert.equal(index.status().processed,0);assert.equal(index.status().pending,3);
+  index.close();db.close();
+});

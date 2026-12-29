@@ -83,3 +83,8 @@ Dans **Linker IGDB**, recherche une fiche du catalogue IGDB en ligne (ou des fic
 **Lancer le linker sur ce jeu** enregistre uniquement les correspondances exactes sans conflit ; les associations ambiguës ou contradictoires restent à confirmer. Les références déjà liées à une autre fiche ne sont jamais réaffectées par ce bouton. **Associer / Réassocier** confirme une référence, même si le titre diffère. **Délier** conserve une exclusion persistante (y compris dans le JSON) pour empêcher une nouvelle association automatique. **Retour auto** retire l’exclusion ou le verrou manuel. Le diagnostic ne télécharge aucun fichier et ne révèle aucun lien de téléchargement.
 
 L’interface est organisée en Vue d’ensemble, Catalogue, Sources, Linker IGDB, Transferts et Paramètres. Les fiches et liens 0.2.7 restent dans la SQLite existante. Les sauvegardes JSON 0.2.7 restent importables ; les exclusions ajoutées en 0.2.8 nécessitent cette version ou une version ultérieure.
+
+
+## 0.2.9 — Réinitialisation complète du linker
+
+Dans Linker IGDB, **Tout réinitialiser…** demande une confirmation avant d’effacer les fiches canoniques, associations (manuelles incluses), exclusions et résultats de l’indexation. La tâche d’arrière-plan est arrêtée ; même une réponse IGDB déjà en cours ne peut pas repeupler la base après le reset. Les sources d’index, archives, réglages, comptes et identifiants Twitch ne sont pas modifiés. Exporte les associations avant cette action si tu veux pouvoir les restaurer. Clique ensuite sur **Indexer toutes les références** pour repartir de zéro.

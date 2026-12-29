@@ -115,7 +115,12 @@ function createLinker({db, titleKey, outcomeFor=()=>null}) {
     rows.sort((a,b)=>Number(titleKey(b.title)===key)-Number(titleKey(a.title)===key)||a.title.localeCompare(b.title));
     return {games:rows.slice(offset,offset+50),offset,hasMore:rows.length>offset+50};
   }
+  // Caller may include these deletes in a transaction with the indexer tables.
+  function resetAll(){
+    db.exec("DELETE FROM source_game_links; DELETE FROM canonical_games");
+    revision++;
+  }
   function clear(ref) {db.prepare("DELETE FROM source_game_links WHERE ref=?").run(ref);}
-  return {normalizeGame,importGames,match,rebuild,manual,manualMany,exclude,excludedRefs,searchGames,clear,exportGames,exportLinks,protectedRefs,importLinks,game:id=>indexes().ids.get(id),count:()=>indexes().ids.size};
+  return {normalizeGame,importGames,match,rebuild,manual,manualMany,exclude,excludedRefs,searchGames,resetAll,clear,exportGames,exportLinks,protectedRefs,importLinks,game:id=>indexes().ids.get(id),count:()=>indexes().ids.size};
 }
 module.exports={createLinker};

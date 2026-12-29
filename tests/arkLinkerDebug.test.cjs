@@ -11,7 +11,7 @@ test("game-centric diagnostic scans every active reference, paginates, applies e
   const docs={};
   for(let i=0;i<2;i++)docs[origin+"/source-"+i]={name:"Source "+i,downloads:Array.from({length:i===0?28:27},(_,j)=>({title:"Schedule 1 v1.2."+j,uris:["magnet:?xt=fixture"]}))};
   docs[origin+"/other"]={name:"Other",downloads:[{title:"Schedule II",steamAppId:200,uris:["magnet:?xt=fixture"]},{title:"Different title",uris:["magnet:?xt=fixture"]},{title:"Schedule I",steamAppId:999,uris:["magnet:?xt=fixture"]}]};
-  const start=()=>createCatalog({db,gamesDir:dir,adminToken,importOrigins:[origin],fetchImpl:async url=>Response.json(docs[url])});
+  const start=()=>createCatalog({db,gamesDir:dir,adminToken,importOrigins:[origin],fetchImpl:async url=>url.includes("oauth2")?Response.json({access_token:"test-access-token",expires_in:3600}):Response.json(docs[url])});
   let catalog=start();
   t.after(()=>{catalog.stop();db.close();fs.rmSync(dir,{recursive:true,force:true});});
   async function call(data,token=adminToken){
@@ -49,4 +49,10 @@ test("game-centric diagnostic scans every active reference, paginates, applies e
   const restored=await debug("inspect",{query:"Schedule 1",offset:50});assert.ok(restored.items.some(x=>x.ref===linked&&x.state==="excluded"));
   await debug("reset",{ref:linked});assert.equal((await debug()).linked,57);
   const local=await call({op:"igdbSearch",local:true,title:"Schedule",offset:0});assert.equal(local.games.length,2);
+  await call({op:"igdbSave",clientId:"testclientid",clientSecret:"testsecret123"});
+  await assert.rejects(call({op:"linkerReset"}),{status:400});
+  const reset=await call({op:"linkerReset",confirm:"RESET_IGDB"});assert.equal(reset.pending,58);assert.equal(reset.enabled,false);
+  const cleared=await call({op:"linkerExport"});assert.deepEqual(cleared.games,[]);assert.deepEqual(cleared.links,[]);assert.deepEqual(cleared.results,[]);
+  assert.equal((await call({op:"igdbStatus"})).configured,true);
+  assert.equal((await debug()).recommended,55);assert.equal((await debug("run")).applied,55);
 });

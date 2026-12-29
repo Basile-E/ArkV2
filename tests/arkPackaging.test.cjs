@@ -91,4 +91,6 @@ test("the packaged server starts with isolated SQLite, IGDB and canonical linker
   assert.equal(backup.format,"arkv2-igdb-mappings");assert.equal(backup.games[0].id,123);
   assert.deepEqual(Object.keys(backup),["format","version","games","links","results"]);
   assert.equal((await call({op:"linkerImportBackup",format:backup.format,version:backup.version,kind:"games",rows:backup.games})).imported,1);
+  assert.equal((await call({op:"linkerReset",confirm:"RESET_IGDB"})).processed,0);
+  assert.equal((await call({op:"linkerExport"})).games.length,0);
 });

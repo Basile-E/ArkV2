@@ -125,6 +125,15 @@
           <span id="backup-status" role="status"></span>
         </div>
           </details>
+          <section class="panel reset-panel">
+            <div class="section-title"><h2>Réinitialiser le linker</h2><button id="linker-reset-open" class="secondary danger" type="button">Tout réinitialiser…</button></div>
+            <p class="fine">Efface les fiches IGDB, résultats, associations manuelles et exclusions. Les sources, jeux et identifiants IGDB sont conservés.</p>
+            <div id="linker-reset-confirm" hidden>
+              <p>Cette action est irréversible sans export JSON. L’indexation sera arrêtée et pourra être relancée depuis zéro.</p>
+              <div class="actions left"><button id="linker-reset-confirm-button" class="danger-button" type="button">Effacer toutes les associations</button><button id="linker-reset-cancel" class="secondary" type="button">Annuler</button></div>
+            </div>
+            <p id="linker-reset-status" role="status"></p>
+          </section>
         </div>
         <div data-page="transfers" hidden>
       <section class="panel">
