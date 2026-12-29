@@ -11,6 +11,22 @@ const epoch=year=>Date.UTC(year,0,1)/1000;
 test("generated runtime is synchronized with TypeScript source",()=>{
   execFileSync(process.execPath,["scripts/build-game-linker.cjs","--check"],{cwd:require("node:path").resolve(__dirname,"..")});
 });
+test("generated runtime check is cross-platform and still rejects real drift",t=>{
+  const fs=require("node:fs"),os=require("node:os"),path=require("node:path");
+  const root=path.resolve(__dirname,"..");
+  const temp=fs.mkdtempSync(path.join(os.tmpdir(),"ark-linker-crlf-"));
+  t.after(()=>fs.rmSync(temp,{recursive:true,force:true}));
+  for(const name of ["scripts/build-game-linker.cjs","packages/game-linker/src/index.mts","server/game-linker.mjs"]){
+    const target=path.join(temp,name);
+    fs.mkdirSync(path.dirname(target),{recursive:true});
+    const text=fs.readFileSync(path.join(root,name),"utf8").replace(/\r?\n/g,"\r\n");
+    fs.writeFileSync(target,text);
+  }
+  const args=[path.join(temp,"scripts/build-game-linker.cjs"),"--check"];
+  execFileSync(process.execPath,args,{stdio:"pipe"});
+  fs.appendFileSync(path.join(temp,"server/game-linker.mjs"),"\r\n// unexpected drift\r\n");
+  assert.throws(()=>execFileSync(process.execPath,args,{stdio:"pipe"}),/Game linker runtime is stale/);
+});
 test("Unicode, punctuation, versions and release years are separate from identity",()=>{
   assert.equal(normalizeTitle("Pokémon™ & 龍"),"pokemon and 龍");
   assert.equal(parseTitle("Civilization VI v1.2.3").key,"civilization 6");

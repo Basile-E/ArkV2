@@ -1,2 +1,6 @@
 # Plugin files are pinned by hash in plugins/index.json, so keep their exact bytes.
 plugins/** -text
+
+# Keep generated identity engine and its TypeScript source cross-platform.
+packages/game-linker/src/index.mts text eol=lf
+server/game-linker.mjs text eol=lf
