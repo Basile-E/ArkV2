@@ -47,12 +47,14 @@ function pax(key,value){
 }
 const pad=n=>Buffer.alloc((512-n%512)%512);
 async function pack(dir,files,temp,source,signal){
+  // Normalize both sides with the same native resolver (Windows 8.3 aliases).
+  const canonicalDir=await fs.promises.realpath(dir);
   const hash=crypto.createHash("sha256");
   let bytes=0;
   async function* contents(){
     for(const [i,{name,size}] of files.entries()){
       signal.throwIfAborted();
-      const file=path.join(dir,name);
+      const file=path.join(canonicalDir,name);
       if(path.relative(file,await fs.promises.realpath(file))!=="")throw Error("Unsafe path");
       const st=await fs.promises.lstat(file);
       if(!st.isFile()||st.nlink!==1||st.size!==size)throw Error("Unexpected file");
