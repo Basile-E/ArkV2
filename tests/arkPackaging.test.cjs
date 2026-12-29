@@ -6,7 +6,7 @@ const os=require("node:os");
 const path=require("node:path");
 const {resolveVersion}=require("../scripts/arkv2-version.cjs");
 const {createDesktopConfig}=require("../scripts/package-mac-app.cjs");
-const {createServerConfig,prepareStage}=require("../scripts/package-server-win.cjs");
+const {createServerConfig,prepareStage,validateStage}=require("../scripts/package-server-win.cjs");
 const {loadConfig,saveConfig,normalizeOrigins}=require("../server/desktop/config.cjs");
 const base=require("../package.json").build;
 test("one ArkV2 version tag identifies distinct Mac and Windows server artifacts",()=>{
@@ -35,6 +35,11 @@ test("portable server staging is independent of client and private data",t=>{
   assert.equal(pkg.version,release.version);
   assert.ok(fs.existsSync(path.join(dir,"server","catalog.cjs")));
   assert.ok(fs.existsSync(path.join(dir,"server","network.cjs")));
+  assert.ok(fs.existsSync(path.join(dir,"server","linker.cjs")));
+  assert.ok(fs.existsSync(path.join(dir,"server","igdb.cjs")));
+  assert.ok(validateStage(dir)>=9);
+  fs.unlinkSync(path.join(dir,"server","linker.cjs"));
+  assert.throws(()=>validateStage(dir),/linker\.cjs/);
   assert.ok(fs.existsSync(path.join(dir,"server","dashboard","admin.html")));
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir,"server","version.json"),"utf8")).tag,release.tag);
   for(const name of ["data","games","public"]) assert.ok(!fs.existsSync(path.join(dir,"server",name)));
@@ -51,4 +56,28 @@ test("desktop server admin and storage preferences survive executable updates",t
   assert.throws(()=>normalizeOrigins(["http://example.invalid"]));
   assert.throws(()=>normalizeOrigins(["https://example.invalid/path"]));
   assert.throws(()=>normalizeOrigins(["https://user:pass@example.invalid"]));
+});
+
+
+test("the packaged server starts with isolated SQLite, IGDB and canonical linker",async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),"ark-server-staged-http-"));
+  const release=resolveVersion({env:{GITHUB_SHA:"a".repeat(40)}});
+  const dir=prepareStage(release,path.join(root,"app"));
+  const {createServer}=require(path.join(dir,"server","server.cjs"));
+  const adminToken="synthetic-packaging-test-admin-token";
+  const server=createServer({dataDir:path.join(root,"data"),publicDir:path.join(root,"public"),adminToken,releaseTag:release.tag});
+  t.after(async()=>{server.closeAllConnections();await new Promise(r=>server.close(r));fs.rmSync(root,{recursive:true,force:true});});
+  await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
+  const origin="http://127.0.0.1:"+server.address().port;
+  const get=async route=>{const res=await fetch(origin+route);assert.equal(res.status,200);return res;};
+  const health=await (await get("/health")).json();
+  assert.equal(health.appVer,release.version);assert.equal(health.releaseTag,release.tag);
+  assert.match(await (await get("/admin")).text(),/igdb-form/);
+  const call=async data=>{
+    const res=await fetch(origin+"/ark/v1/admin/sources",{method:"POST",headers:{Authorization:"Bearer "+adminToken,"Content-Type":"application/json"},body:JSON.stringify(data)});
+    assert.equal(res.status,200);return res.json();
+  };
+  assert.deepEqual(await call({op:"igdbStatus"}),{configured:false});
+  assert.equal((await call({op:"linkerImport",games:[{id:123,name:"Synthetic fixture"}]})).imported,1);
+  assert.equal((await (await get("/ark/v1/sources/stats")).json()).linker.games,1);
 });

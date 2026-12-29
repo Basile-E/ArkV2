@@ -186,7 +186,18 @@ async function smokeTest() {
   if (manifest.games[0]?.title !== "Edited smoke fixture") throw Error("Catalog changes were not persisted.");
   const info = await fetch(origin + "/health").then(res => res.json());
   if (!info.localAdminOnly || server.address().address !== "0.0.0.0") throw Error("LAN mode was not enabled.");
-  finishSmoke(true, "native Windows server, LAN mode, automatic admin login, upload and edit");
+  if(info.appVer!==version.version || info.releaseTag!==version.tag)throw Error("Unexpected packaged release version.");
+  const sourceAction=async data=>{
+    const response=await fetch(origin+"/ark/v1/admin/sources",{method:"POST",headers:{Authorization:"Bearer "+config.adminToken,"Content-Type":"application/json"},body:JSON.stringify(data)});
+    if(!response.ok)throw Error("Packaged source API HTTP "+response.status);
+    return response.json();
+  };
+  if((await sourceAction({op:"igdbStatus"})).configured!==false)throw Error("Unexpected IGDB configuration in test profile.");
+  if((await sourceAction({op:"linkerImport",games:[{id:987654,name:"Synthetic packaging test"}]})).imported!==1)
+    throw Error("Packaged linker import failed.");
+  const stats=await fetch(origin+"/ark/v1/sources/stats").then(res=>res.json());
+  if(stats.linker?.games!==1)throw Error("Packaged linker database failed.");
+  finishSmoke(true, "native Windows server, LAN mode, admin login, upload, edit, IGDB and canonical linker");
 }
 function finishSmoke(ok, message) {
   fs.mkdirSync(root, { recursive: true });
