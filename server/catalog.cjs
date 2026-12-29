@@ -167,6 +167,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     snapshot=currentRefs;
     refs=currentRefs;
     links=linker.rebuild(refs);
+    refs=currentRefs.map(row=>links.has(row.ref)?sources.linkedArchive(row):row);
     remoteCanonical=new Map();localLinks=new Map();
     remoteIds=new Map();remoteFiles=new Map();remoteTitles=new Map();remoteSteam=new Map();linkedTitles=new Map();linkedSteam=new Map();
     const keys=new Set();
@@ -199,7 +200,7 @@ function createCatalog({ db, gamesDir, additionalGamesDirs = [], importOrigins =
     summary={total:keys.size,entries:indexed.length,linker:{games:linker.count(),linked:links.size,references:new Set(refs.map(r=>r.ref)).size}};
   }
   const linkerDebug=require("./linker-debug.cjs").createLinkerDebug({
-    linker,titleKey,getRefs:getIndexRefs,getLinks:()=>{refreshSources();return links;},
+    linker,titleKey,getRefs:()=>{refreshSources();return refs;},getLinks:()=>{refreshSources();return links;},
     outcomeFor:row=>indexer.outcome(row),changed:()=>{indexer.wake();snapshot=null;refreshSources();}
   });
   function sourceStats(){

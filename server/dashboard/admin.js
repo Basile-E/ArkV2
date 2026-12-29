@@ -525,6 +525,7 @@ const downloadReasons={no_link:"Aucun lien fourni",unsupported_protocol:"Lien no
 function downloadDescription(item){
   if(item.local)return "Jeu local détecté";
   const d=item.download||{};
+  if(d.automatic)return "Archive liée · origines HTTPS autorisées · intégrité du transfert uniquement";
   if(item.importable)return d.hashProvided?"Archive autorisée · SHA-256 fourni":"Archive approuvée · intégrité du transfert uniquement";
   return downloadReasons[d.reason]||"Archive indisponible : actualise la source";
 }

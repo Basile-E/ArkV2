@@ -288,9 +288,18 @@ function createSources({
     const out=[];
     for(const [url,s] of cache){
       if(!allowed(url)&&!s.library)continue;
-      for(const g of s.games){const ref=referenceId(url,g);out.push({...effective(g,ref),ref,indexName:s.meta.name,sourceId:hash(url)});}
+      for(const g of s.games){const ref=referenceId(url,g);out.push({...effective(g,ref),trustedIndex:!!allowed(url),ref,indexName:s.meta.name,sourceId:hash(url)});}
     }
     return out;
+  }
+  // Only an active link between an explicitly allowed index and an independently
+  // allowed HTTPS archive qualifies. Never persist this as a manual grant.
+  function linkedArchive(row){
+    const c=row.candidate;
+    if(!row.trustedIndex||!row.download?.canApprove||row.download.approved||
+       !c||!allowed(c.url)||!/[.](zip|rar|7z|tar[.]gz|tgz)$/i.test(c.file))return row;
+    return {...row,file:c.file,source:{url:c.url,bytes:c.bytes,sha256:null,approval:c.fingerprint},
+      unavailableReason:null,download:{...row.download,reason:null,automatic:true,canApprove:false,fingerprint:null}};
   }
   function approve(ref,fingerprint,enabled){
     if(busy())invalid("Attends la fin des transferts.");
@@ -555,7 +564,7 @@ function createSources({
     }
     return {results:hits.concat(related).slice(0,30)};
   }
-  return { entries, references, approve, action, stats, search, publicLibrary: () => library(true) };
+  return { entries, references, approve, linkedArchive, action, stats, search, publicLibrary: () => library(true) };
 }
 module.exports = { createSources };
 
